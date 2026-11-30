@@ -21,6 +21,7 @@ import AnnouncementsView from '../views/AnnouncementsView.vue';
 import NotificationsView from '../views/NotificationsView.vue';
 import ScheduleView from '../views/ScheduleView.vue';
 import ProfileView from '../views/ProfileView.vue';
+import ArchiveView from '../views/ArchiveView.vue';
 import LoginView from '../views/LoginView.vue';
 
 const routes = [
@@ -279,6 +280,12 @@ const routes = [
         name: 'Profile',
         component: ProfileView,
         meta: { title: 'Settings', requiresAuth: true },
+      },
+      {
+        path: 'archive',
+        name: 'Archive',
+        component: ArchiveView,
+        meta: { title: 'Archive', requiresAuth: true },
       },
     ],
   },

@@ -2,11 +2,11 @@
   <div class="my-modules-page">
     <!-- Page Header -->
     <div class="modules-header">
-      <h1 class="page-title">Akong mga Module</h1>
+      <h1 class="page-title">My Modules</h1>
       <p class="page-subtitle">Pilia ang module nga gusto nimong tun-an.</p>
     </div>
 
-    <!-- Three Simple Horizontal Filter Buttons -->
+    <!-- Four Simple Filter Buttons -->
     <div class="filter-row" role="tablist" aria-label="Filter sa mga Module">
       <button
         type="button"
@@ -16,7 +16,19 @@
         :class="{ active: currentFilter === 'all' }"
         @click="currentFilter = 'all'"
       >
-        Tanan
+        <span class="filter-btn-title">All</span>
+        <span class="filter-btn-desc">Tanan nimong modules.</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="currentFilter === 'not_started'"
+        class="filter-btn"
+        :class="{ active: currentFilter === 'not_started' }"
+        @click="currentFilter = 'not_started'"
+      >
+        <span class="filter-btn-title">Not Started</span>
+        <span class="filter-btn-desc">Wala pa nasugdan.</span>
       </button>
       <button
         type="button"
@@ -26,7 +38,8 @@
         :class="{ active: currentFilter === 'in_progress' }"
         @click="currentFilter = 'in_progress'"
       >
-        Gipadayon
+        <span class="filter-btn-title">In Progress</span>
+        <span class="filter-btn-desc">Wala pa nahuman.</span>
       </button>
       <button
         type="button"
@@ -36,7 +49,8 @@
         :class="{ active: currentFilter === 'completed' }"
         @click="currentFilter = 'completed'"
       >
-        Nahuman
+        <span class="filter-btn-title">Completed</span>
+        <span class="filter-btn-desc">Nahuman na nimo.</span>
       </button>
     </div>
 
@@ -63,57 +77,65 @@
         {{
           currentFilter === 'completed'
             ? 'Wala pay nahuman nga module'
-            : 'Wala pay gipadayon nga module'
+            : currentFilter === 'not_started'
+              ? 'Walay module nga wala pa nasugdan'
+              : 'Wala pay gipadayon nga module'
         }}
       </h2>
       <p class="state-desc">
         {{
           currentFilter === 'completed'
             ? 'Kung mahuman nimo ang usa ka module, makita nimo kini dinhi.'
-            : 'Pindota ang Tanan aron makita ug masugdan ang imong mga module.'
+            : currentFilter === 'not_started'
+              ? 'Nasugdan o nahuman na nimo ang tanang module.'
+              : 'Pindota ang All aron makita ug masugdan ang imong mga module.'
         }}
       </p>
       <button type="button" class="state-action-btn" @click="currentFilter = 'all'">
-        Tan-awa ang Tanan
+        Tan-awa ang All
       </button>
     </div>
 
     <!-- Module Cards List -->
     <div v-else class="modules-list">
-      <article v-for="mod in filteredModules" :key="mod.id" class="module-card">
-        <div class="module-card-top">
-          <div class="module-thumb-wrap">
-            <ModuleThumbnail
-              :file-url="mod.fileUrl"
-              :cover-image-url="mod.coverImageUrl"
-              :title="mod.title"
-              :module-id="mod.id"
-            />
-          </div>
+      <router-link
+        v-for="mod in filteredModules"
+        :key="mod.id"
+        :to="`/modules/${mod.id}`"
+        class="module-card"
+      >
+        <div class="module-thumb-wrap">
+          <ModuleThumbnail
+            :file-url="mod.fileUrl"
+            :cover-image-url="mod.coverImageUrl"
+            :title="mod.title"
+            :module-id="mod.id"
+          />
+        </div>
 
-          <div class="module-info-col">
-            <h2 class="module-title">{{ mod.title }}</h2>
-            <p class="module-strand">{{ getModuleStrandLabel(mod) }}</p>
+        <div class="module-info-col">
+          <h2 class="module-title">{{ mod.title }}</h2>
+          <p v-if="getModuleDescription(mod)" class="module-desc">
+            {{ getModuleDescription(mod) }}
+          </p>
+          <p class="module-strand">{{ getModuleStrandName(mod) }}</p>
 
-            <div class="module-status-row">
-              <span class="status-badge" :class="getStatusClass(mod)">
-                {{ getStatusLabel(mod) }}
-              </span>
-              <span v-if="shouldShowProgress(mod)" class="progress-label">
-                Progress: {{ getProgressPercent(mod) }}%
-              </span>
-            </div>
-
-            <div v-if="shouldShowProgress(mod)" class="progress-track" aria-hidden="true">
-              <div class="progress-fill" :style="{ width: `${getProgressPercent(mod)}%` }"></div>
-            </div>
+          <div class="module-badges-row">
+            <span v-if="getModuleStrandCode(mod)" class="strand-code-badge">
+              {{ getModuleStrandCode(mod) }}
+            </span>
+            <span class="status-badge" :class="getStatusClass(mod)">
+              {{ getStatusLabel(mod) }}
+            </span>
           </div>
         </div>
 
-        <router-link :to="`/modules/${mod.id}`" class="module-action-btn">
-          {{ getActionButtonLabel(mod) }}
-        </router-link>
-      </article>
+        <div class="module-chevron" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </div>
+      </router-link>
     </div>
   </div>
 </template>
@@ -123,6 +145,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import api from '../api/axios';
 import ModuleThumbnail from '../components/ModuleThumbnail.vue';
 import { formatStrandCode, formatStrandName } from '../utils/formatStrand.js';
+import { stripRichTextToPlain } from '../utils/sanitizeRichText.js';
 
 const currentFilter = ref('all');
 const rawModules = ref([]);
@@ -184,6 +207,9 @@ function isModuleInProgress(mod) {
 
 const filteredModules = computed(() => {
   const list = allModules.value;
+  if (currentFilter.value === 'not_started') {
+    return list.filter((m) => !isModuleCompleted(m) && !isModuleInProgress(m));
+  }
   if (currentFilter.value === 'in_progress') {
     return list.filter((m) => isModuleInProgress(m));
   }
@@ -193,43 +219,34 @@ const filteredModules = computed(() => {
   return list;
 });
 
-function getModuleStrandLabel(mod) {
+function getModuleDescription(mod) {
+  if (!mod || typeof mod !== 'object') return '';
+  const raw = mod.instructions || mod.description || '';
+  return stripRichTextToPlain(raw);
+}
+
+function getModuleStrandCode(mod) {
+  if (!mod || typeof mod !== 'object') return '';
+  return formatStrandCode(mod.learningArea?.code || mod.strandCode || mod.strand?.code || '');
+}
+
+function getModuleStrandName(mod) {
   if (!mod || typeof mod !== 'object') return 'General Strand';
-  const code = formatStrandCode(mod.learningArea?.code || mod.strandCode || '');
-  const rawName = mod.learningArea?.name || mod.strand || 'General Strand';
-  const name = formatStrandName(rawName, code);
-  if (code && name) return `${code} – ${name}`;
-  return code || name || 'General Strand';
+  const code = getModuleStrandCode(mod);
+  const rawName = mod.learningArea?.name || mod.strand?.name || mod.strand || 'General Strand';
+  return formatStrandName(rawName, code) || 'General Strand';
 }
 
 function getStatusLabel(mod) {
-  if (isModuleCompleted(mod)) return 'Nahuman';
-  if (isModuleInProgress(mod)) return 'Padayon';
-  return 'Wala Pa Nasugdi';
+  if (isModuleCompleted(mod)) return 'Completed';
+  if (isModuleInProgress(mod)) return 'In Progress';
+  return 'Not Started';
 }
 
 function getStatusClass(mod) {
   if (isModuleCompleted(mod)) return 'status-completed';
   if (isModuleInProgress(mod)) return 'status-in-progress';
   return 'status-not-started';
-}
-
-function getProgressPercent(mod) {
-  if (isModuleCompleted(mod)) return 100;
-  const pct = Math.round(Number(mod?.progress ?? 0));
-  return Math.max(0, Math.min(100, pct));
-}
-
-function shouldShowProgress(mod) {
-  if (isModuleCompleted(mod)) return true;
-  if (isModuleInProgress(mod)) return mod?.progress != null;
-  return Number(mod?.progress ?? 0) > 0;
-}
-
-function getActionButtonLabel(mod) {
-  if (isModuleCompleted(mod)) return 'Tan-awa';
-  if (isModuleInProgress(mod)) return 'Padayon';
-  return 'Sugdi';
 }
 
 async function loadModules() {
@@ -291,26 +308,48 @@ onUnmounted(() => {
   line-height: 1.4;
 }
 
-/* Three Simple Horizontal Filter Buttons */
+/* Four Simple Filter Buttons */
 .filter-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+  align-items: stretch;
 }
 
 .filter-btn {
-  min-height: 44px;
-  padding: 0.6rem 0.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  height: 100%;
+  min-height: 68px;
+  padding: 0.6rem 0.35rem;
   background: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 12px;
-  font-size: 0.925rem;
-  font-weight: 700;
-  color: #334155;
   text-align: center;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   -webkit-tap-highlight-color: transparent;
+}
+
+.filter-btn-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+
+.filter-btn-desc {
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: #64748b;
+  line-height: 1.28;
+  overflow-wrap: break-word;
+  max-width: 100%;
 }
 
 .filter-btn:hover {
@@ -321,7 +360,49 @@ onUnmounted(() => {
 .filter-btn.active {
   background: #165dfc;
   border-color: #165dfc;
+}
+
+.filter-btn.active .filter-btn-title {
   color: #ffffff;
+}
+
+.filter-btn.active .filter-btn-desc {
+  color: #dbeafe;
+}
+
+@media (max-width: 420px) {
+  .filter-row {
+    gap: 0.35rem;
+  }
+  .filter-btn {
+    min-height: 62px;
+    padding: 0.5rem 0.25rem;
+    border-radius: 10px;
+  }
+  .filter-btn-title {
+    font-size: 0.76rem;
+  }
+  .filter-btn-desc {
+    font-size: 0.63rem;
+    line-height: 1.22;
+  }
+}
+
+@media (max-width: 339px) {
+  .filter-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+  .filter-btn {
+    min-height: 60px;
+    padding: 0.55rem 0.45rem;
+  }
+  .filter-btn-title {
+    font-size: 0.84rem;
+  }
+  .filter-btn-desc {
+    font-size: 0.68rem;
+  }
 }
 
 /* State Cards */
@@ -363,7 +444,7 @@ onUnmounted(() => {
   margin-top: 1rem;
   min-height: 44px;
   padding: 0.6rem 1.25rem;
-  background: #165dfc;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   font-size: 0.95rem;
   font-weight: 700;
@@ -374,75 +455,122 @@ onUnmounted(() => {
 .modules-list {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 0.75rem;
 }
 
 .module-card {
   display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
+  align-items: center;
+  gap: 0.85rem;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 1rem;
+  border-radius: 14px;
+  padding: 0.9rem 0.95rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.module-card-top {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.85rem;
+.module-card:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.module-card:active {
+  background: #eff6ff;
+  border-color: #93c5fd;
 }
 
 .module-thumb-wrap {
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
 }
 
 .module-thumb-wrap :deep(.module-thumb-box) {
-  width: 64px;
-  height: 82px;
+  width: 68px;
+  min-width: 68px;
+  max-width: 68px;
+  height: 90px;
+  aspect-ratio: 3 / 4;
   border-radius: 10px;
+  box-shadow: none;
 }
 
 .module-info-col {
   flex: 1;
   min-width: 0;
+  min-height: 90px;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  justify-content: space-between;
+  gap: 0.15rem;
 }
 
 .module-title {
-  font-size: 1.05rem;
+  font-size: 0.94rem;
   font-weight: 800;
   color: #0b1e36;
-  line-height: 1.3;
+  line-height: 1.2;
   margin: 0;
   word-break: break-word;
 }
 
-.module-strand {
-  font-size: 0.85rem;
-  font-weight: 600;
+.module-desc {
+  font-size: 0.77rem;
+  font-weight: 400;
   color: #475569;
-  line-height: 1.35;
+  line-height: 1.3;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+}
+
+.module-strand {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.2;
   margin: 0;
 }
 
-.module-status-row {
+.module-badges-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.15rem;
+  gap: 0.35rem;
+  margin-top: 0;
+}
+
+.strand-code-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
 }
 
 .status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.25rem 0.6rem;
-  border-radius: 8px;
-  font-size: 0.8rem;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
   font-weight: 700;
+  line-height: 1.25;
 }
 
 .status-not-started {
@@ -463,46 +591,29 @@ onUnmounted(() => {
   border: 1px solid #bbf7d0;
 }
 
-.progress-label {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #0b1e36;
-}
-
-.progress-track {
-  width: 100%;
-  height: 7px;
-  background: #e2e8f0;
-  border-radius: 9999px;
-  overflow: hidden;
-  margin-top: 0.2rem;
-}
-
-.progress-fill {
-  height: 100%;
-  background: #165dfc;
-  border-radius: 9999px;
-}
-
-.module-action-btn {
+.module-chevron {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  min-height: 48px;
-  padding: 0.75rem 1rem;
-  background: #165dfc;
-  color: #ffffff;
-  font-size: 1rem;
-  font-weight: 700;
-  border-radius: 12px;
-  text-decoration: none;
-  text-align: center;
-  transition: background-color 0.15s ease;
-  -webkit-tap-highlight-color: transparent;
+  align-self: center;
+  color: #94a3b8;
+  flex-shrink: 0;
 }
 
-.module-action-btn:hover {
-  background: #0d4ed8;
+@media (max-width: 359px) {
+  .module-card {
+    gap: 0.7rem;
+    padding: 0.85rem;
+  }
+  .module-info-col {
+    min-height: 80px;
+  }
+  .module-thumb-wrap :deep(.module-thumb-box) {
+    width: 60px;
+    min-width: 60px;
+    max-width: 60px;
+    height: 80px;
+    aspect-ratio: 3 / 4;
+  }
 }
 </style>

@@ -112,7 +112,7 @@ function handlePrintReport() {
   justify-content: center;
   gap: 0.65rem;
   padding: 0.75rem 1.75rem;
-  background-color: #2563eb;
+  background-color: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   font-size: 0.95rem;
   font-weight: 600;
@@ -124,9 +124,9 @@ function handlePrintReport() {
 }
 
 .btn-generate-pdf:hover:not(:disabled) {
-  background-color: #1d4ed8;
+  background-color: var(--btn-primary-hover, #1e40af);
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.45);
+  /* standardized without glow */
 }
 
 .btn-generate-pdf:disabled {

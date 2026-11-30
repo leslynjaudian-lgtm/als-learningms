@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import prisma from '../config/prisma.js';
 import { optionalAuth } from '../middleware/authMiddleware.js';
 import { formatLearnerName } from './learners.js';
+import { resolveSchoolYear, getActiveSchoolYear } from '../utils/schoolYearHelper.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,7 +58,10 @@ router.get('/', optionalAuth, async (req, res, next) => {
       strandName,
       fromDate,
       toDate,
+      schoolYearId,
     } = req.query;
+
+    const resolvedSy = await resolveSchoolYear(schoolYearId);
 
     let effectiveTeacherId = teacherId;
     let teacherSpecialization = null;
@@ -100,6 +104,9 @@ router.get('/', optionalAuth, async (req, res, next) => {
 
     // Process only authoritative saved AF2 records
     for (const rec of af2Records) {
+      if (resolvedSy && rec.schoolYearId && Number(rec.schoolYearId) !== Number(resolvedSy.id)) {
+        continue;
+      }
       const lid = Number(rec.learnerId);
       const recId = String(rec.id || '');
       const modKeyId = rec.moduleId ? `${lid}_${rec.moduleId}` : null;

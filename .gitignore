@@ -30,3 +30,8 @@ teacher-portal/public/uploads/
 translation-service/.venv/
 translation-service/__pycache__/
 translation-service/service.log
+
+# Database backups and temporary scratch files
+backups/
+backend/backups/
+scratch/

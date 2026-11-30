@@ -547,7 +547,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
 import {
@@ -1041,10 +1041,8 @@ async function confirmDeleteAnnouncement() {
   }
 }
 
-onMounted(async () => {
-  window.addEventListener('keydown', handleGlobalKeydown);
-  window.addEventListener('click', closeSplitMenu);
-  await loadAnnouncements();
+function handleRouteQuery() {
+  if (loading.value) return;
   if (route.query.action === 'create') {
     openCreateModal();
     router.replace({ path: route.path, query: {} });
@@ -1058,6 +1056,20 @@ onMounted(async () => {
     }
     router.replace({ path: route.path, query: {} });
   }
+}
+
+watch(
+  [() => route.query.action, () => route.query.view, () => route.query.id, loading],
+  () => {
+    handleRouteQuery();
+  }
+);
+
+onMounted(async () => {
+  window.addEventListener('keydown', handleGlobalKeydown);
+  window.addEventListener('click', closeSplitMenu);
+  await loadAnnouncements();
+  handleRouteQuery();
 });
 
 onBeforeUnmount(() => {
@@ -1100,12 +1112,12 @@ onBeforeUnmount(() => {
 }
 
 .btn-primary {
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-primary:disabled {
@@ -1819,24 +1831,24 @@ onBeforeUnmount(() => {
 }
 
 .split-btn-group.is-active .btn-split-main {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border-color: var(--btn-primary-border, #1d4ed8);
   border-right-color: rgba(255, 255, 255, 0.35);
 }
 
 .split-btn-group.is-active .btn-split-main:hover:not(:disabled) {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .split-btn-group.is-active .btn-split-toggle {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border-color: var(--btn-primary-border, #1d4ed8);
 }
 
 .split-btn-group.is-active .btn-split-toggle:hover:not(:disabled) {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-split-main:hover:not(:disabled) {

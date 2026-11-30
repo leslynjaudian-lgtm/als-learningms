@@ -132,3 +132,63 @@ export function handleModuleFileUpload(req, res, next) {
     next();
   });
 }
+
+// ==========================================
+// LEARNER ACTIVITY SUBMISSION IMAGES UPLOAD
+// Supports ONLY: JPG, JPEG, PNG (15MB per file)
+// ==========================================
+const submissionUploadsDir = path.join(BACKEND_ROOT, 'uploads/submissions');
+if (!fs.existsSync(submissionUploadsDir)) {
+  fs.mkdirSync(submissionUploadsDir, { recursive: true });
+}
+
+const submissionStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, submissionUploadsDir);
+  },
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    const base = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    cb(null, `${base}-${uniqueSuffix}${ext}`);
+  },
+});
+
+const submissionImageFilter = (_req, file, cb) => {
+  const allowedExts = ['.jpg', '.jpeg', '.png'];
+  const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png'];
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase();
+
+  if (!allowedExts.includes(ext) || (mime && !allowedMimes.includes(mime))) {
+    return cb(new Error('Picture ra ang pwede i-upload (JPG, JPEG, PNG).'), false);
+  }
+  cb(null, true);
+};
+
+export const uploadSubmissionImage = multer({
+  storage: submissionStorage,
+  fileFilter: submissionImageFilter,
+  limits: {
+    fileSize: 15 * 1024 * 1024, // 15MB
+  },
+});
+
+export function handleSubmissionImageUpload(req, res, next) {
+  const upload = uploadSubmissionImage.single('file');
+
+  upload(req, res, (err) => {
+    if (err) {
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(400).json({ error: 'File must be 15MB or smaller.' });
+        }
+        return res.status(400).json({ error: `File upload error: ${err.message}` });
+      }
+      return res.status(400).json({
+        error: err.message || 'Picture ra ang pwede i-upload (JPG, JPEG, PNG).',
+      });
+    }
+    next();
+  });
+}

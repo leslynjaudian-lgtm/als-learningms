@@ -6,6 +6,7 @@ import prisma from '../config/prisma.js';
 import { authenticate, requireRole } from '../middleware/authMiddleware.js';
 import { formatLearnerName } from './learners.js';
 import { buildLearnerModuleProgressSummary } from '../utils/moduleProgressStatus.js';
+import { resolveSchoolYear, getTeacherLearnerIdsForSchoolYear } from '../utils/schoolYearHelper.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,8 +58,11 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
       toDate,
       month,
       schoolYear,
+      schoolYearId,
       year,
     } = req.query;
+
+    const resolvedSy = await resolveSchoolYear(schoolYearId);
 
     // Dynamically calculate fromDate and toDate if month or schoolYear is provided and not explicitly set
     if (month && month !== 'all' && month !== 'All Months') {
@@ -110,26 +114,41 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
     const userRole = req.user.role;
     const teacherId = req.user.profileId;
 
+    const useSyAssignments = Boolean(resolvedSy && (schoolYearId || resolvedSy.status === 'ARCHIVED'));
+
     // 1. Build base learner query with strict backend role-based access control
     const learnerWhere = {};
+    const syAssignWhere = resolvedSy ? { schoolYearId: resolvedSy.id } : {};
 
     // Role-based scoping: Teacher can ONLY see assigned learners (or at their CLC if unassigned)
     if (userRole === 'TEACHER') {
       const teacherProfileId = req.user.profileId;
       const teacherUserId = req.user.userId || req.user.id;
-      const teacherCenterId = req.user.teacherProfile?.learningCenterId;
-
-      learnerWhere.OR = [
-        { assignedTeacherId: teacherProfileId },
-      ];
-      if (teacherUserId && teacherUserId !== teacherProfileId) {
-        learnerWhere.OR.push({ assignedTeacherId: teacherUserId });
+      const syLearnerIds = resolvedSy
+        ? await getTeacherLearnerIdsForSchoolYear(teacherProfileId, resolvedSy)
+        : [];
+      if (useSyAssignments) {
+        learnerWhere.id = { in: syLearnerIds.length > 0 ? syLearnerIds : [-1] };
+        syAssignWhere.teacherId = teacherProfileId;
+      } else {
+        const teacherCenterId = req.user.teacherProfile?.learningCenterId;
+        learnerWhere.OR = [
+          { assignedTeacherId: teacherProfileId },
+        ];
+        if (teacherUserId && teacherUserId !== teacherProfileId) {
+          learnerWhere.OR.push({ assignedTeacherId: teacherUserId });
+        }
+        if (teacherCenterId) {
+          learnerWhere.OR.push({
+            learningCenterId: teacherCenterId,
+            assignedTeacherId: null,
+          });
+        }
       }
-      if (teacherCenterId) {
-        learnerWhere.OR.push({
-          learningCenterId: teacherCenterId,
-          assignedTeacherId: null,
-        });
+    } else if (userRole === 'ADMIN' && useSyAssignments) {
+      if (req.query.teacherId) {
+        const tid = parseInt(req.query.teacherId, 10);
+        if (!isNaN(tid)) syAssignWhere.teacherId = tid;
       }
     } else if (userRole === 'ADMIN' && req.query.teacherId) {
       const tid = parseInt(req.query.teacherId, 10);
@@ -144,7 +163,8 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
       const trimmed = String(centerParam).trim();
       const asNum = parseInt(trimmed, 10);
       if (!isNaN(asNum) && /^\d+$/.test(trimmed)) {
-        learnerWhere.learningCenterId = asNum;
+        if (useSyAssignments) syAssignWhere.learningCenterId = asNum;
+        else learnerWhere.learningCenterId = asNum;
       } else {
         const centerObj = await prisma.learningCenter.findFirst({
           where: {
@@ -155,9 +175,11 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
           },
         });
         if (centerObj) {
-          learnerWhere.learningCenterId = centerObj.id;
+          if (useSyAssignments) syAssignWhere.learningCenterId = centerObj.id;
+          else learnerWhere.learningCenterId = centerObj.id;
         } else {
-          learnerWhere.learningCenter = { name: trimmed };
+          if (useSyAssignments) syAssignWhere.learningCenter = { name: trimmed };
+          else learnerWhere.learningCenter = { name: trimmed };
         }
       }
     }
@@ -167,9 +189,11 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
     if (targetLevel && targetLevel !== 'All' && targetLevel !== 'All Program Levels' && targetLevel !== 'All ALS Levels') {
       const norm = String(targetLevel).toUpperCase().trim();
       if (norm.includes('ELEM')) {
-        learnerWhere.level = 'ELEMENTARY';
+        if (useSyAssignments) syAssignWhere.level = 'ELEMENTARY';
+        else learnerWhere.level = 'ELEMENTARY';
       } else if (norm.includes('JUNIOR') || norm.includes('HIGH') || norm.includes('JHS') || norm.includes('SEC')) {
-        learnerWhere.level = 'JUNIOR';
+        if (useSyAssignments) syAssignWhere.level = 'JUNIOR';
+        else learnerWhere.level = 'JUNIOR';
       }
     }
 
@@ -260,24 +284,56 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
 
     // 2. Fetch learners matching criteria with their relations
     // NOTE: Date filtering (fromDate / toDate) applies strictly to learning performance records, NOT to learner enrollment!
-    const learners = await prisma.learner.findMany({
-      where: learnerWhere,
-      include: {
-        learningCenter: { select: { id: true, name: true, code: true } },
-        assignedTeacher: { select: { id: true, fullName: true, position: true } },
-      },
-      orderBy: [
-        { lastName: 'asc' },
-        { firstName: 'asc' },
-        { fullName: 'asc' },
-      ],
-    });
+    let learners = [];
+    if (useSyAssignments) {
+      const syRows = await prisma.learnerSchoolYearAssignment.findMany({
+        where: syAssignWhere,
+        include: {
+          learner: true,
+          learningCenter: { select: { id: true, name: true, code: true } },
+          teacher: { select: { id: true, fullName: true, position: true } },
+        },
+        orderBy: [
+          { learner: { lastName: 'asc' } },
+          { learner: { firstName: 'asc' } },
+          { learner: { fullName: 'asc' } },
+        ],
+      });
+      learners = syRows.map((sa) => ({
+        ...sa.learner,
+        level: sa.level,
+        learningCenterId: sa.learningCenterId,
+        learningCenter: sa.learningCenter,
+        assignedTeacherId: sa.teacherId,
+        assignedTeacher: sa.teacher,
+        continuationStatus: sa.continuationStatus,
+      }));
+    } else {
+      learners = await prisma.learner.findMany({
+        where: learnerWhere,
+        include: {
+          learningCenter: { select: { id: true, name: true, code: true } },
+          assignedTeacher: { select: { id: true, fullName: true, position: true } },
+        },
+        orderBy: [
+          { lastName: 'asc' },
+          { firstName: 'asc' },
+          { fullName: 'asc' },
+        ],
+      });
+    }
 
     // 3. Load authoritative saved performance records and database module/progress records
-    const allSavedRecords = readAf2Records();
+    const rawSavedRecords = readAf2Records();
+    const allSavedRecords = resolvedSy
+      ? rawSavedRecords.filter((r) => !r.schoolYearId || Number(r.schoolYearId) === Number(resolvedSy.id))
+      : rawSavedRecords;
     const learnerIds = learners.map((l) => l.id);
 
     const moduleWhere = {};
+    if (resolvedSy) {
+      moduleWhere.schoolYearId = resolvedSy.id;
+    }
     if (userRole === 'TEACHER') {
       const tIds = [req.user.profileId, req.user.userId, req.user.id].filter((v) => v != null && !isNaN(Number(v))).map(Number);
       if (tIds.length > 0) {
@@ -512,33 +568,43 @@ router.get('/module-progress/learner/:id', authenticate, requireRole(['ADMIN', '
     }
 
     // Role check: Teacher can ONLY view assigned learners matching their authorization
+    const resolvedSy = req.query.schoolYearId ? await resolveSchoolYear(req.query.schoolYearId) : null;
     if (req.user.role === 'TEACHER') {
       const currentTeacherId = req.user.profileId;
       const currentUserId = req.user.userId || req.user.id;
       const teacherCenterId = req.user.teacherProfile?.learningCenterId;
 
-      const isAssigned =
+      let isAssigned =
         learner.assignedTeacherId === currentTeacherId ||
         learner.assignedTeacherId === currentUserId ||
         (teacherCenterId && learner.learningCenterId === teacherCenterId && !learner.assignedTeacherId);
 
       if (!isAssigned) {
-        return res.status(403).json({ error: 'Access denied. You can only view details of your assigned learners.' });
+        const histWhere = { learnerId: learner.id, teacherId: currentTeacherId };
+        if (resolvedSy) histWhere.schoolYearId = resolvedSy.id;
+        const histAssign = await prisma.learnerSchoolYearAssignment.findFirst({
+          where: histWhere,
+          select: { id: true },
+        });
+        isAssigned = Boolean(histAssign);
       }
-      const spec = String(req.user.teacherProfile?.specialization || 'Both').toLowerCase().trim();
-      const allowsElem = spec.includes('elem') || spec.includes('both');
-      const allowsJhs = spec.includes('junior') || spec.includes('jhs') || spec.includes('sec') || spec.includes('both');
-      const isElem = learner.level === 'ELEMENTARY' || String(learner.level || '').toUpperCase().includes('ELEM');
-      if ((isElem && !allowsElem) || (!isElem && !allowsJhs)) {
-        return res.status(403).json({ error: 'Access denied. Learner ALS level is not authorized for your account.' });
+
+      if (!isAssigned) {
+        return res.status(403).json({ error: 'Access denied. You can only view details of your assigned learners.' });
       }
     }
 
     // Load saved records strictly for this learner from authoritative saved AF2 records
-    const allSavedRecords = readAf2Records();
+    const rawSavedRecords = readAf2Records();
+    const allSavedRecords = resolvedSy
+      ? rawSavedRecords.filter((r) => !r.schoolYearId || Number(r.schoolYearId) === Number(resolvedSy.id))
+      : rawSavedRecords;
     const { fromDate, toDate } = req.query;
 
     const moduleWhere = {};
+    if (resolvedSy) {
+      moduleWhere.schoolYearId = resolvedSy.id;
+    }
     if (req.user.role === 'TEACHER') {
       const tIds = [req.user.profileId, req.user.userId, req.user.id].filter((v) => v != null && !isNaN(Number(v))).map(Number);
       if (tIds.length > 0) {

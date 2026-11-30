@@ -376,12 +376,186 @@
     "viewMode": "long"
   },
   "18_46": {
-    "currentPage": 1,
+    "currentPage": 29,
     "pagesRead": [
       1,
       2
     ],
-    "highestPageReached": 2,
-    "viewMode": "wide"
+    "highestPageReached": 29,
+    "viewMode": "long"
+  },
+  "18_47": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "18_48": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "18_49": {
+    "currentPage": 3,
+    "pagesRead": [
+      1,
+      2,
+      3
+    ],
+    "highestPageReached": 3,
+    "viewMode": "long"
+  },
+  "22_47": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "57_47": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "57_48": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "57_49": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "58_47": {
+    "currentPage": 3,
+    "pagesRead": [
+      1,
+      2,
+      3
+    ],
+    "highestPageReached": 3,
+    "viewMode": "long"
+  },
+  "59_50": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "59_51": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "59_52": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "60_50": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "60_51": {
+    "currentPage": 3,
+    "pagesRead": [
+      1,
+      2,
+      3
+    ],
+    "highestPageReached": 3,
+    "viewMode": "long"
+  },
+  "62_51": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
+  },
+  "62_52": {
+    "currentPage": 5,
+    "pagesRead": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "highestPageReached": 5,
+    "viewMode": "long"
   }
 }

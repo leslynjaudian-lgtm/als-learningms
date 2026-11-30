@@ -78,17 +78,14 @@
       </div>
     </div>
 
-    <!-- Search and Status Filter (One Row) -->
+    <!-- School Year, Status and Search Filter (One Row) -->
     <div class="report-filter-bar">
       <div class="report-filter-controls">
-        <div class="filter-field-col filter-field-search">
-          <label>Search</label>
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="Search learning center or assigned teacher..."
-          />
-        </div>
+        <SchoolYearFilter
+          v-model="selectedSchoolYearId"
+          @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+          @change="onSchoolYearChange"
+        />
 
         <div class="filter-field-col filter-field-status">
           <label>Status</label>
@@ -98,11 +95,19 @@
             <option value="inactive">Inactive</option>
           </select>
         </div>
+
+        <div class="filter-field-col filter-field-search">
+          <label>Search</label>
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="Search learning center or assigned teacher..."
+          />
+        </div>
       </div>
 
       <div class="filter-actions">
         <ClearFiltersButton
-          v-if="searchQuery || statusFilter"
           @click="resetFilters"
         />
       </div>
@@ -216,6 +221,7 @@
 import { ref, computed, onMounted } from 'vue';
 import ReportsPageHeader from '../components/ReportsPageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
+import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { getLearningCenters } from '../api/learningCenters.js';
 import { getTeachers } from '../api/teachers.js';
 import { getLearners } from '../api/learners.js';
@@ -226,16 +232,24 @@ const teachers = ref([]);
 const learners = ref([]);
 const attendanceLogs = ref([]);
 
+const selectedSchoolYearId = ref('');
+const activeSchoolYearId = ref('');
 const searchQuery = ref('');
 const statusFilter = ref('');
 
+function onSchoolYearChange() {
+  statusFilter.value = '';
+  loadData();
+}
+
 async function loadData() {
   try {
+    const syParams = selectedSchoolYearId.value ? { schoolYearId: selectedSchoolYearId.value } : {};
     const [centersRes, teachersRes, learnersRes, attData] = await Promise.all([
-      getLearningCenters().catch(() => ({ data: [] })),
-      getTeachers().catch(() => ({ data: [] })),
-      getLearners().catch(() => ({ data: [] })),
-      getAttendanceRecords().catch(() => []),
+      getLearningCenters(syParams).catch(() => ({ data: [] })),
+      getTeachers(syParams).catch(() => ({ data: [] })),
+      getLearners(syParams).catch(() => ({ data: [] })),
+      getAttendanceRecords(syParams).catch(() => []),
     ]);
 
     learningCenters.value = Array.isArray(centersRes.data) ? centersRes.data : [];
@@ -254,6 +268,10 @@ onMounted(() => {
 function resetFilters() {
   searchQuery.value = '';
   statusFilter.value = '';
+  if (activeSchoolYearId.value && selectedSchoolYearId.value !== activeSchoolYearId.value) {
+    selectedSchoolYearId.value = activeSchoolYearId.value;
+    loadData();
+  }
 }
 
 const centerRows = computed(() => {
@@ -468,6 +486,7 @@ const filteredAvgAttendanceRate = computed(() => {
   align-items: flex-end;
   gap: 14px; /* 12-16px horizontal spacing */
   flex-wrap: wrap;
+  flex: 1;
 }
 
 .filter-field-col {
@@ -484,10 +503,8 @@ const filteredAvgAttendanceRate = computed(() => {
 }
 
 .filter-field-search {
-  flex: 0 0 320px;
-  width: 320px;
+  flex: 1;
   min-width: 220px;
-  max-width: 380px;
 }
 
 .filter-field-status {

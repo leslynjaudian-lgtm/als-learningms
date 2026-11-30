@@ -3,8 +3,8 @@ import api from './axios.js';
 /**
  * Get all learning centers.
  */
-export function getLearningCenters() {
-  return api.get('/learning-centers');
+export function getLearningCenters(params = {}) {
+  return api.get('/learning-centers', { params });
 }
 
 /**

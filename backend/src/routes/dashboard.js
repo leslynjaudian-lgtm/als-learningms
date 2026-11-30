@@ -5,6 +5,8 @@ import prisma from '../config/prisma.js';
 import { optionalAuth } from '../middleware/authMiddleware.js';
 import { readTeacherActivities } from '../utils/teacherActivityLogger.js';
 import { isSubmissionDeadlinePassed } from '../utils/dateUtils.js';
+import { evaluateLearnerModuleStatus, isValidCompletedSubmission } from '../utils/moduleProgressStatus.js';
+import { resolveSchoolYear } from '../utils/schoolYearHelper.js';
 
 const router = Router();
 const AF2_FILE = path.resolve(process.cwd(), 'data', 'af2_records.json');
@@ -192,12 +194,15 @@ router.get('/admin', async (req, res, next) => {
   try {
     const {
       schoolYear = '',
+      schoolYearId = '',
       level = '',
       learningCenterId = '',
     } = req.query;
 
+    const activeSy = await resolveSchoolYear(schoolYearId || schoolYear);
+
     // 1. Fetch live database records in parallel
-    const [
+    let [
       allLearningCenters,
       allTeachers,
       allLearnersRaw,
@@ -206,6 +211,7 @@ router.get('/admin', async (req, res, next) => {
       announcements,
       allSchedules,
       allSubmissions,
+      allAdmins,
     ] = await Promise.all([
       prisma.learningCenter
         .findMany({
@@ -295,7 +301,13 @@ router.get('/admin', async (req, res, next) => {
             learningCenter: { select: { id: true, name: true } },
             learningArea: { select: { id: true, code: true, name: true } },
             assignments: { select: { learnerId: true, dueDate: true } },
-            assessments: { select: { id: true, type: true } },
+            assessments: {
+              select: {
+                id: true,
+                type: true,
+                _count: { select: { questions: true } },
+              },
+            },
           },
         })
         .catch((err) => {
@@ -323,6 +335,7 @@ router.get('/admin', async (req, res, next) => {
           include: {
             author: {
               select: {
+                id: true,
                 username: true,
                 role: true,
                 adminProfile: { select: { fullName: true } },
@@ -375,9 +388,70 @@ router.get('/admin', async (req, res, next) => {
           console.error('Admin dashboard submissions query warning:', err.message);
           return [];
         }),
+      prisma.admin
+        .findMany({
+          select: { id: true, userId: true, fullName: true },
+          orderBy: { id: 'asc' },
+        })
+        .catch(() => []),
     ]);
 
-    const af2RecordsAll = readAf2RecordsSafe();
+    if (activeSy) {
+      const [syTeacherAssigns, syLearnerAssigns] = await Promise.all([
+        prisma.teacherSchoolYearAssignment.findMany({
+          where: { schoolYearId: activeSy.id },
+          include: { learningCenter: { select: { id: true, name: true } } },
+        }),
+        prisma.learnerSchoolYearAssignment.findMany({
+          where: { schoolYearId: activeSy.id },
+          include: {
+            learningCenter: { select: { id: true, name: true } },
+            teacher: { select: { id: true, fullName: true } },
+          },
+        }),
+      ]);
+      const taMap = new Map(syTeacherAssigns.map((ta) => [ta.teacherId, ta]));
+      const laMap = new Map(syLearnerAssigns.map((la) => [la.learnerId, la]));
+
+      allTeachers = allTeachers
+        .filter((t) => activeSy.status !== 'ARCHIVED' || taMap.has(t.id))
+        .map((t) => {
+          const ta = taMap.get(t.id);
+          return ta
+            ? { ...t, learningCenterId: ta.learningCenterId, learningCenter: ta.learningCenter || t.learningCenter }
+            : t;
+        });
+
+      allLearnersRaw = allLearnersRaw
+        .filter((l) => {
+          if (laMap.has(l.id)) return true;
+          return activeSy.status === 'ACTIVE' && (l.status || 'Active').toLowerCase() === 'active';
+        })
+        .map((l) => {
+          const la = laMap.get(l.id);
+          return la
+            ? {
+                ...l,
+                level: la.level,
+                learningCenterId: la.learningCenterId,
+                learningCenter: la.learningCenter || l.learningCenter,
+                assignedTeacherId: la.teacherId,
+                assignedTeacher: la.teacher || l.assignedTeacher,
+              }
+            : l;
+        });
+
+      allModules = allModules.filter((m) => !m.schoolYearId || Number(m.schoolYearId) === Number(activeSy.id));
+      allAttendanceRecords = allAttendanceRecords.filter(
+        (a) => !a.schoolYearId || Number(a.schoolYearId) === Number(activeSy.id)
+      );
+      allSchedules = allSchedules.filter((s) => !s.schoolYearId || Number(s.schoolYearId) === Number(activeSy.id));
+      allSubmissions = allSubmissions.filter((s) => !s.schoolYearId || Number(s.schoolYearId) === Number(activeSy.id));
+    }
+
+    const af2RecordsAll = readAf2RecordsSafe().filter(
+      (r) => !activeSy || !r.schoolYearId || Number(r.schoolYearId) === Number(activeSy.id)
+    );
     const teacherActivityLogs = readTeacherActivities();
 
     // 2. Deduplicate learners by unique ID to prevent duplicate counts
@@ -1309,9 +1383,24 @@ router.get('/admin', async (req, res, next) => {
     // COMMUNITY LEARNING CENTER OVERVIEW
     // ==========================================
     const clcOverview = learningCenters.map((clc) => {
+      const uniqueTeachers = new Set((clc.teachers || []).map((t) => t.id).filter(Boolean));
       const assignedTeachers = clc.teachers.map((t) => t.fullName).filter(Boolean);
-      const uniqueCenterLearners = new Set((clc.learners || []).map((l) => l.id).filter(Boolean));
-      const clcTotalLearners = uniqueCenterLearners.size;
+
+      const uniqueLearnerMap = new Map();
+      for (const l of clc.learners || []) {
+        if (l && l.id && !uniqueLearnerMap.has(l.id)) {
+          uniqueLearnerMap.set(l.id, l);
+        }
+      }
+      const uniqueCenterLearnersList = Array.from(uniqueLearnerMap.values());
+      const elementaryLearners = uniqueCenterLearnersList.filter(
+        (l) => normalizeLevelKey(l.level) === 'ELEMENTARY'
+      ).length;
+      const juniorHighLearners = uniqueCenterLearnersList.filter(
+        (l) => normalizeLevelKey(l.level) === 'JUNIOR'
+      ).length;
+      const clcTotalLearners = elementaryLearners + juniorHighLearners;
+
       const clcAttendanceRecords = clc.attendanceLogs || [];
       const clcTotalAtt = clcAttendanceRecords.length;
       const clcPresent = clcAttendanceRecords.filter(
@@ -1323,9 +1412,14 @@ router.get('/admin', async (req, res, next) => {
         id: clc.id,
         name: clc.name,
         code: clc.code || '',
+        teacherCount: uniqueTeachers.size,
         assignedTeachers: assignedTeachers.length > 0 ? assignedTeachers.join(', ') : 'Unassigned',
         totalLearners: clcTotalLearners,
-        attendanceRate: clcRate !== null ? `${clcRate}%` : (clcTotalAtt === 0 ? 'No attendance' : '0%'),
+        elementaryLearners,
+        juniorHighLearners,
+        presentAttendanceCount: clcPresent,
+        totalAttendanceCount: clcTotalAtt,
+        attendanceRate: clcRate !== null ? `${clcRate}%` : 'No sessions',
         attendanceRateNum: clcRate,
         hasAttendance: clcTotalAtt > 0,
         status: clc.status ? (clc.status.charAt(0).toUpperCase() + clc.status.slice(1)) : 'Active',
@@ -1803,58 +1897,121 @@ router.get('/admin', async (req, res, next) => {
     };
 
     // ==========================================
-    // RECENT SYSTEM ACTIVITIES (ROW 8)
-    // Latest 5 real activities from Admins, ALS Teachers, and Learners across the district
+    // RECENT SYSTEM ACTIVITIES (ROW 7)
+    // Strictly separated:
+    //  - Learner Activities: Only fully completed modules (Pre-Test + Activity + Post-Test)
+    //  - Teacher & Admin Activities: Admin (register learner, register teacher, publish announcement, create schedule)
+    //    and Teacher (publish module, record attendance)
     // ==========================================
     const activities = [];
+    const primaryAdmin = Array.isArray(allAdmins) && allAdmins.length > 0 ? allAdmins[0] : null;
+    const adminByUserId = new Map((allAdmins || []).map((a) => [Number(a.userId), a]));
 
-    // 1. Learner registered
-    for (const l of learners.slice(0, 8)) {
+    // 1. Admin registered a learner
+    for (const l of learners) {
       const rawDt = l.createdAt || l.dateRegistered;
       const ts = rawDt ? new Date(rawDt).getTime() : 0;
       if (!ts || isNaN(ts)) continue;
-      const contextParts = [
-        l.learningCenter?.name || null,
-        formatAlsLevelName(l.level),
-      ].filter(Boolean);
+      const levelLabel = formatAlsLevelName(l.level);
+      const centerLabel = l.learningCenter?.name || null;
       activities.push({
-        id: `lrn_${l.id}`,
-        type: 'learner',
-        userName: l.fullName,
-        userRole: 'Learner',
-        description: `Registered as an ALS learner in ${formatAlsLevelName(l.level)}`,
-        learningCenter: l.learningCenter?.name || null,
-        alsLevel: formatAlsLevelName(l.level),
-        entity: contextParts.join(' • '),
+        id: `adm_lrn_${l.id}`,
+        type: 'learner_registered',
+        actorUserId: primaryAdmin?.userId ?? null,
+        userName: primaryAdmin?.fullName || 'ALS District Coordinator',
+        userRole: 'Admin',
+        description: `Registered learner "${l.fullName}"`,
+        learningCenter: centerLabel,
+        alsLevel: levelLabel,
+        entity: [centerLabel, levelLabel].filter(Boolean).join(' • '),
         dateTime: formatDateTimeDisplay(rawDt),
         timestamp: ts,
       });
     }
 
-    // 2. Teacher assigned to a Learning Center
-    for (const t of teachers.slice(0, 8)) {
-      const rawDt = t.updatedAt || t.createdAt;
+    // 2. Admin registered a teacher
+    for (const t of teachers) {
+      const rawDt = t.createdAt;
       const ts = rawDt ? new Date(rawDt).getTime() : 0;
       if (!ts || isNaN(ts)) continue;
-      const centerName = t.learningCenter?.name || 'Naawan District';
+      const centerLabel = t.learningCenter?.name || null;
+      const levelLabel = t.specialization ? formatAlsLevelName(t.specialization) : null;
       activities.push({
-        id: `tch_${t.id}`,
-        type: 'teacher',
-        userName: t.fullName,
-        userRole: 'ALS Teacher',
-        description: t.learningCenter?.name
-          ? `Assigned as ${t.position || 'ALS Teacher'} at ${t.learningCenter.name}`
-          : `Registered as ${t.position || 'ALS Teacher'}`,
-        learningCenter: centerName,
-        alsLevel: t.specialization ? formatAlsLevelName(t.specialization) : null,
-        entity: centerName,
+        id: `adm_tch_${t.id}`,
+        type: 'teacher_registered',
+        actorUserId: primaryAdmin?.userId ?? null,
+        userName: primaryAdmin?.fullName || 'ALS District Coordinator',
+        userRole: 'Admin',
+        description: centerLabel
+          ? `Registered teacher "${t.fullName}" (${centerLabel})`
+          : `Registered teacher "${t.fullName}"`,
+        learningCenter: centerLabel,
+        alsLevel: levelLabel,
+        entity: [centerLabel, levelLabel].filter(Boolean).join(' • '),
         dateTime: formatDateTimeDisplay(rawDt),
         timestamp: ts,
       });
     }
 
-    // 3. Module uploaded or published
-    for (const mod of allModules.slice(0, 8)) {
+    // 3. Admin published an announcement (exclude teacher announcements)
+    for (const ann of Array.isArray(announcements) ? announcements : []) {
+      if (parsedCenterId && ann.learningCenterId && ann.learningCenterId !== parsedCenterId) continue;
+      const creatorRole = String(ann.creatorRole || ann.author?.role || '').toUpperCase();
+      if (creatorRole !== 'ADMIN') continue;
+      const rawDt = ann.createdAt;
+      const ts = rawDt ? new Date(rawDt).getTime() : 0;
+      if (!ts || isNaN(ts)) continue;
+      const authorName =
+        ann.author?.adminProfile?.fullName ||
+        ann.author?.username ||
+        primaryAdmin?.fullName ||
+        'ALS District Coordinator';
+      const matchedCenter = ann.learningCenterId ? centerByIdMap.get(ann.learningCenterId) : null;
+      const centerLabel = matchedCenter?.name || 'All Learning Centers';
+      const levelLabel = ann.programLevel ? formatAlsLevelName(ann.programLevel) : null;
+      activities.push({
+        id: `adm_ann_${ann.id}`,
+        type: 'announcement',
+        actorUserId: ann.authorId ?? ann.author?.id ?? primaryAdmin?.userId ?? null,
+        userName: authorName,
+        userRole: 'Admin',
+        description: `Published announcement "${ann.title}"`,
+        learningCenter: centerLabel,
+        alsLevel: levelLabel,
+        entity: [centerLabel, levelLabel].filter(Boolean).join(' • '),
+        dateTime: formatDateTimeDisplay(rawDt),
+        timestamp: ts,
+      });
+    }
+
+    // 4. Admin created a schedule
+    for (const sched of Array.isArray(allSchedules) ? allSchedules : []) {
+      if (parsedCenterId && sched.learningCenterId && sched.learningCenterId !== parsedCenterId) continue;
+      const createdRole = String(sched.createdByRole || '').toUpperCase();
+      if (createdRole === 'TEACHER' || (sched.teacherId && createdRole !== 'ADMIN')) continue;
+      const rawDt = sched.createdAt;
+      const ts = rawDt ? new Date(rawDt).getTime() : 0;
+      if (!ts || isNaN(ts)) continue;
+      const actorAdmin = sched.createdByUserId ? adminByUserId.get(Number(sched.createdByUserId)) : primaryAdmin;
+      const centerLabel = sched.learningCenter?.name || 'All Learning Centers';
+      const levelLabel = resolveScheduleAlsLevel(sched);
+      activities.push({
+        id: `adm_sched_${sched.id}`,
+        type: 'schedule',
+        actorUserId: sched.createdByUserId ?? primaryAdmin?.userId ?? null,
+        userName: actorAdmin?.fullName || primaryAdmin?.fullName || 'ALS District Coordinator',
+        userRole: 'Admin',
+        description: `Created schedule "${sched.title}"`,
+        learningCenter: centerLabel,
+        alsLevel: levelLabel,
+        entity: [centerLabel, levelLabel].filter(Boolean).join(' • '),
+        dateTime: formatDateTimeDisplay(rawDt),
+        timestamp: ts,
+      });
+    }
+
+    // 5. Teacher published a learning module
+    for (const mod of allModules) {
       if (parsedCenterId && mod.learningCenterId && mod.learningCenterId !== parsedCenterId) continue;
       if (parsedLevelKey && normalizeLevelKey(mod.targetLevel) !== parsedLevelKey) continue;
       const rawDt = mod.createdAt || mod.updatedAt;
@@ -1863,7 +2020,7 @@ router.get('/admin', async (req, res, next) => {
       const levelLabel = formatAlsLevelName(mod.targetLevel);
       const centerLabel = mod.learningCenter?.name || null;
       activities.push({
-        id: `mod_${mod.id}`,
+        id: `tch_mod_${mod.id}`,
         type: 'module',
         userName: mod.teacher?.fullName || 'ALS Teacher',
         userRole: 'ALS Teacher',
@@ -1876,105 +2033,20 @@ router.get('/admin', async (req, res, next) => {
       });
     }
 
-    // 4. Learner submitted an activity
-    for (const sub of (Array.isArray(allSubmissions) ? allSubmissions : []).slice(0, 10)) {
-      if (sub.learnerId && !filteredLearnerIds.has(sub.learnerId)) continue;
-      const rawDt = sub.submittedAt || sub.updatedAt;
-      const ts = rawDt ? new Date(rawDt).getTime() : 0;
-      if (!ts || isNaN(ts)) continue;
-      const levelLabel = sub.learner?.level ? formatAlsLevelName(sub.learner.level) : null;
-      const centerLabel = sub.learner?.learningCenter?.name || null;
-      const modTitle = sub.module?.title || sub.title || 'Learning Activity';
-      activities.push({
-        id: `sub_${sub.id}`,
-        type: 'submission',
-        userName: sub.learner?.fullName || 'ALS Learner',
-        userRole: 'Learner',
-        description: `Submitted activity for "${modTitle}"`,
-        learningCenter: centerLabel,
-        alsLevel: levelLabel,
-        entity: [centerLabel, levelLabel].filter(Boolean).join(' • '),
-        dateTime: formatDateTimeDisplay(rawDt),
-        timestamp: ts,
-      });
-    }
-
-    // 5. Learner completed a module
-    for (const l of learners) {
-      for (const prog of l.progressRecords || []) {
-        if (prog.status !== 'COMPLETED' && prog.masteryStatus !== 'MASTERED') continue;
-        const rawDt = prog.completedAt || prog.updatedAt;
-        const ts = rawDt ? new Date(rawDt).getTime() : 0;
-        if (!ts || isNaN(ts)) continue;
-        const mod = moduleById.get(Number(prog.moduleId));
-        const levelLabel = formatAlsLevelName(l.level);
-        const centerLabel = l.learningCenter?.name || null;
-        activities.push({
-          id: `prog_${prog.id}`,
-          type: 'module_completion',
-          userName: l.fullName,
-          userRole: 'Learner',
-          description: `Completed module "${mod?.title || `Module #${prog.moduleId}`}"`,
-          learningCenter: centerLabel,
-          alsLevel: levelLabel,
-          entity: [centerLabel, levelLabel].filter(Boolean).join(' • '),
-          dateTime: formatDateTimeDisplay(rawDt),
-          timestamp: ts,
-        });
-      }
-    }
-
-    // 6. Teacher saved a learner assessment / AF2 record
-    for (const rec of af2RecordsAll.slice(0, 10)) {
-      if (parsedCenterId) {
-        const targetClc = allLearningCenters.find((c) => c.id === parsedCenterId);
-        if (
-          targetClc &&
-          String(rec.learningCenter || '').trim().toLowerCase() !==
-            String(targetClc.name || '').trim().toLowerCase()
-        ) {
-          continue;
-        }
-      }
-      if (parsedLevelKey && normalizeLevelKey(rec.alsLevel) !== parsedLevelKey) continue;
-      const rawDt = rec.updatedAt || rec.createdAt;
-      const ts = rawDt ? new Date(rawDt).getTime() : 0;
-      if (!ts || isNaN(ts)) continue;
-      const matchedLearner = rec.learnerId ? uniqueLearnersMap.get(Number(rec.learnerId)) : null;
-      const teacherName =
-        rec.teacherName ||
-        matchedLearner?.assignedTeacher?.fullName ||
-        allTeachers.find((t) => t.learningCenter?.name === rec.learningCenter)?.fullName ||
-        'ALS Teacher';
-      const levelLabel = formatAlsLevelName(rec.alsLevel || matchedLearner?.level);
-      const centerLabel = rec.learningCenter || matchedLearner?.learningCenter?.name || null;
-      activities.push({
-        id: `af2_${rec.id || ts}`,
-        type: 'assessment',
-        userName: teacherName,
-        userRole: 'ALS Teacher',
-        description: `Recorded "${rec.assessment || rec.moduleStatus || 'Mastered'}" assessment for ${rec.learnerName || 'Learner'} in "${rec.moduleTitle || 'Module'}"`,
-        learningCenter: centerLabel,
-        alsLevel: levelLabel,
-        entity: [centerLabel, levelLabel].filter(Boolean).join(' • '),
-        dateTime: formatDateTimeDisplay(rawDt),
-        timestamp: ts,
-      });
-    }
-
-    // 7. Teacher recorded attendance
+    // 6. Teacher recorded attendance (one entry per teacher + center + session date)
     const recentAttMap = new Map();
-    for (const att of attendanceRecords.slice(0, 30)) {
+    for (const att of attendanceRecords) {
       const dateKey = att.sessionDate ? toDateKey(att.sessionDate) : '';
       const centerName = att.learningCenter?.name || 'Community Learning Center';
-      const mapKey = `${centerName}_${dateKey}`;
+      const recorderId = att.recordedById || 'teacher';
+      const mapKey = `${recorderId}_${centerName}_${dateKey}`;
       if (!recentAttMap.has(mapKey)) {
         const rawDt = att.createdAt || att.sessionDate;
         const ts = rawDt ? new Date(rawDt).getTime() : 0;
         if (!ts || isNaN(ts)) continue;
         const levelLabel = att.learner?.level ? formatAlsLevelName(att.learner.level) : null;
         recentAttMap.set(mapKey, {
-          id: `att_${att.id}`,
+          id: `tch_att_${att.id}`,
           type: 'attendance',
           userName: att.recordedBy?.fullName || 'ALS Teacher',
           userRole: 'ALS Teacher',
@@ -1987,59 +2059,88 @@ router.get('/admin', async (req, res, next) => {
         });
       }
     }
-    activities.push(...Array.from(recentAttMap.values()).slice(0, 6));
+    activities.push(...Array.from(recentAttMap.values()));
 
-    // 8. Announcement published
-    for (const ann of (Array.isArray(announcements) ? announcements : []).slice(0, 6)) {
-      if (parsedCenterId && ann.learningCenterId && ann.learningCenterId !== parsedCenterId) continue;
-      const rawDt = ann.createdAt;
-      const ts = rawDt ? new Date(rawDt).getTime() : 0;
-      if (!ts || isNaN(ts)) continue;
-      const isTeacherRole = String(ann.creatorRole || ann.author?.role || '').toUpperCase() === 'TEACHER';
-      const authorName = isTeacherRole
-        ? ann.author?.teacherProfile?.fullName || ann.author?.username || 'ALS Teacher'
-        : ann.author?.adminProfile?.fullName || ann.author?.username || 'ALS District Coordinator';
-      const matchedCenter = ann.learningCenterId ? centerByIdMap.get(ann.learningCenterId) : null;
-      const centerLabel = matchedCenter?.name || 'All Learning Centers';
-      const levelLabel = ann.programLevel ? formatAlsLevelName(ann.programLevel) : null;
-      activities.push({
-        id: `ann_${ann.id}`,
-        type: 'announcement',
-        userName: authorName,
-        userRole: isTeacherRole ? 'ALS Teacher' : 'Admin',
-        description: `Published announcement "${ann.title}"`,
-        learningCenter: centerLabel,
-        alsLevel: levelLabel,
-        entity: [centerLabel, levelLabel].filter(Boolean).join(' • '),
-        dateTime: formatDateTimeDisplay(rawDt),
-        timestamp: ts,
-      });
+    // 7. Learner fully completed a module (one entry per learner per module assignment)
+    const seenLearnerModuleCompletions = new Set();
+    for (const l of learners) {
+      const candidateModIds = new Set();
+      for (const assign of l.assignedModules || []) {
+        if (assign?.moduleId) candidateModIds.add(Number(assign.moduleId));
+      }
+      for (const prog of l.progressRecords || []) {
+        if (prog?.moduleId) candidateModIds.add(Number(prog.moduleId));
+      }
+      for (const [key] of submissionsByLearnerMod.entries()) {
+        if (key.startsWith(`${l.id}_`)) {
+          const mId = Number(key.split('_')[1]);
+          if (mId) candidateModIds.add(mId);
+        }
+      }
+
+      for (const modId of candidateModIds) {
+        const compKey = `${l.id}_${modId}`;
+        if (seenLearnerModuleCompletions.has(compKey)) continue;
+
+        const mod = moduleById.get(modId);
+        if (!mod) continue;
+
+        const assign = (l.assignedModules || []).find((a) => Number(a.moduleId) === modId) || null;
+        const prog = (l.progressRecords || []).find((p) => Number(p.moduleId) === modId) || null;
+        const modSubs = submissionsByLearnerMod.get(compKey) || [];
+        const modAssessmentIds = new Set((mod.assessments || []).map((a) => a.id));
+        const modAttempts = (l.attempts || []).filter((att) => modAssessmentIds.has(att.assessmentId));
+
+        const evalRes = evaluateLearnerModuleStatus({
+          module: mod,
+          assignment: assign,
+          learnerProgress: prog,
+          submissions: modSubs,
+          attempts: modAttempts,
+        });
+
+        // Must have completed all required module workflow steps (Pre-Test, activity submission, Post-Test)
+        if (!evalRes?.isWorkCompleted) continue;
+
+        const candidateTimestamps = [];
+        if (prog?.completedAt) candidateTimestamps.push(new Date(prog.completedAt).getTime());
+        for (const s of modSubs) {
+          if (isValidCompletedSubmission(s) && (s.submittedAt || s.updatedAt)) {
+            candidateTimestamps.push(new Date(s.submittedAt || s.updatedAt).getTime());
+          }
+        }
+        for (const a of modAttempts) {
+          if (a.submittedAt) candidateTimestamps.push(new Date(a.submittedAt).getTime());
+        }
+        if (candidateTimestamps.length === 0 && prog?.updatedAt) {
+          candidateTimestamps.push(new Date(prog.updatedAt).getTime());
+        }
+
+        const validTs = candidateTimestamps.filter((t) => t && !isNaN(t));
+        const ts = validTs.length > 0 ? Math.max(...validTs) : 0;
+        if (!ts) continue;
+
+        seenLearnerModuleCompletions.add(compKey);
+        const rawDt = new Date(ts);
+        const levelLabel = formatAlsLevelName(l.level);
+        const centerLabel = l.learningCenter?.name || null;
+
+        activities.push({
+          id: `lrn_comp_${l.id}_${modId}`,
+          type: 'module_completion',
+          userName: l.fullName,
+          userRole: 'Learner',
+          description: `Completed module "${mod.title}"`,
+          learningCenter: centerLabel,
+          alsLevel: levelLabel,
+          entity: [centerLabel, levelLabel].filter(Boolean).join(' • '),
+          dateTime: formatDateTimeDisplay(rawDt),
+          timestamp: ts,
+        });
+      }
     }
 
-    // 9. Teacher activity logs (supplement with explicit teacher portal actions)
-    for (const log of (Array.isArray(teacherActivityLogs) ? teacherActivityLogs : []).slice(0, 8)) {
-      if (parsedCenterId && log.learningCenterId && Number(log.learningCenterId) !== parsedCenterId) continue;
-      const rawDt = log.createdAt;
-      const ts = rawDt ? new Date(rawDt).getTime() : 0;
-      if (!ts || isNaN(ts)) continue;
-      const teacherObj = allTeachers.find((t) => t.id === Number(log.teacherId));
-      const centerLabel = log.learningCenter || teacherObj?.learningCenter?.name || null;
-      const levelLabel = log.alsLevel ? formatAlsLevelName(log.alsLevel) : null;
-      activities.push({
-        id: `tlog_${log.id}`,
-        type: log.type || 'teacher',
-        userName: teacherObj?.fullName || 'ALS Teacher',
-        userRole: 'ALS Teacher',
-        description: log.description || 'Updated learning records',
-        learningCenter: centerLabel,
-        alsLevel: levelLabel,
-        entity: [centerLabel, levelLabel].filter(Boolean).join(' • '),
-        dateTime: formatDateTimeDisplay(rawDt),
-        timestamp: ts,
-      });
-    }
-
-    // Sort descending by timestamp and deduplicate near-identical entries
+    // Sort descending by timestamp and deduplicate
     activities.sort((a, b) => b.timestamp - a.timestamp);
     const seenLearnerSignatures = new Set();
     const seenStaffSignatures = new Set();
@@ -2119,9 +2220,12 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
     const {
       teacherId: queryTeacherId = '',
       schoolYear = '',
+      schoolYearId = '',
       level = '',
       learningCenterId = '',
     } = req.query;
+
+    const activeSy = await resolveSchoolYear(schoolYearId || schoolYear);
 
     // 1. Strict Teacher Authentication & Data Isolation
     let resolvedTeacherId = null;
@@ -2159,7 +2263,7 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
     }
 
     // 2. Verify teacher exists and fetch teacher profile + teacher-scoped data in parallel
-    const [
+    let [
       teacherProfile,
       assignedLearnersRaw,
       teacherModulesRaw,
@@ -2274,6 +2378,7 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
           include: {
             author: {
               select: {
+                id: true,
                 username: true,
                 role: true,
                 adminProfile: { select: { fullName: true } },
@@ -2345,6 +2450,42 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
 
     if (!teacherProfile) {
       return res.status(404).json({ error: 'Teacher profile not found.' });
+    }
+
+    if (activeSy) {
+      const syLearnerAssigns = await prisma.learnerSchoolYearAssignment.findMany({
+        where: { schoolYearId: activeSy.id, teacherId: resolvedTeacherId },
+        include: { learningCenter: { select: { id: true, name: true, code: true } } },
+      });
+      const laMap = new Map(syLearnerAssigns.map((la) => [la.learnerId, la]));
+      assignedLearnersRaw = assignedLearnersRaw
+        .filter((l) => {
+          if (laMap.has(l.id)) return true;
+          return activeSy.status === 'ACTIVE' && (l.status || 'Active').toLowerCase() === 'active';
+        })
+        .map((l) => {
+          const la = laMap.get(l.id);
+          return la
+            ? {
+                ...l,
+                level: la.level,
+                learningCenterId: la.learningCenterId,
+                learningCenter: la.learningCenter || l.learningCenter,
+              }
+            : l;
+        });
+      teacherModulesRaw = teacherModulesRaw.filter(
+        (m) => !m.schoolYearId || Number(m.schoolYearId) === Number(activeSy.id)
+      );
+      teacherAttendanceRaw = teacherAttendanceRaw.filter(
+        (a) => !a.schoolYearId || Number(a.schoolYearId) === Number(activeSy.id)
+      );
+      teacherSchedulesRaw = teacherSchedulesRaw.filter(
+        (s) => !s.schoolYearId || Number(s.schoolYearId) === Number(activeSy.id)
+      );
+      teacherSubmissionsRaw = teacherSubmissionsRaw.filter(
+        (s) => !s.schoolYearId || Number(s.schoolYearId) === Number(activeSy.id)
+      );
     }
 
     // 2b. Compute teacher's authorized ALS level specialization

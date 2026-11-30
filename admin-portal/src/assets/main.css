@@ -89,6 +89,13 @@ input::-webkit-contacts-auto-fill-button {
   --color-primary-50: #eff6ff;
   --color-primary-100: #dbeafe;
 
+  /* Standardized Solid Blue Button Tokens (Generate Report reference) */
+  --btn-primary-bg: #1d4ed8;
+  --btn-primary-hover: #1e40af;
+  --btn-primary-active: #1e3a8a;
+  --btn-primary-border: #1d4ed8;
+  --btn-primary-text: #ffffff;
+
   /* Deep Navy Sidebar Theme */
   --color-sidebar-bg: #0b1e36;
   --color-sidebar-header: #081628;
@@ -1640,13 +1647,29 @@ input::-webkit-contacts-auto-fill-button {
 }
 
 .btn-primary {
-  background: var(--color-sidebar-active);
-  color: #ffffff;
+  background: var(--btn-primary-bg, #1d4ed8);
+  color: var(--btn-primary-text, #ffffff);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
 }
 
-.btn-primary:hover {
-  background: var(--color-primary-hover);
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3);
+.btn-primary:hover:not(:disabled) {
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--btn-primary-active, #1e3a8a);
+  border-color: var(--btn-primary-active, #1e3a8a);
+}
+
+.btn-primary:focus-visible {
+  outline: 2px solid var(--btn-primary-bg, #1d4ed8);
+  outline-offset: 2px;
+}
+
+.btn-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .btn-secondary {

@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import prisma from '../config/prisma.js';
 import { optionalAuth, authenticate, requireRole } from '../middleware/authMiddleware.js';
+import { handleSubmissionImageUpload } from '../middleware/uploadMiddleware.js';
 import { syncLearnerModuleProgress } from '../utils/progressCalculator.js';
 import { notifyActivitySubmitted } from '../services/notificationService.js';
 import { parseManilaDeadline, isSubmissionDeadlinePassed } from '../utils/dateUtils.js';
@@ -287,11 +288,12 @@ function formatSubmission(s, groupedFiles = null, relatedIds = null, af2Records 
 
   const moduleDateEnded = s.module?.dateEnded ? s.module.dateEnded.toISOString().split('T')[0] : null;
   const isSubmissionClosed = Boolean(moduleDateEnded && isSubmissionDeadlinePassed(moduleDateEnded));
+  const isDraftStatus = String(s.status || '').trim().toUpperCase() === 'DRAFT';
 
   return {
     id: s.id,
     submissionId: s.id,
-    hasSubmitted: true,
+    hasSubmitted: !isDraftStatus,
     isRecorded,
     existingRecordId: savedRecord?.id || null,
     evaluationStatus,
@@ -1056,6 +1058,28 @@ async function safelyRemoveRetiredSubmissionFiles(candidateUrls = []) {
 }
 
 // ---------------------
+// POST /api/submissions/upload
+// Upload a learner activity submission image (JPG, JPEG, PNG only, max 15MB)
+// ---------------------
+router.post('/upload', optionalAuth, handleSubmissionImageUpload, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'Please select a picture to upload (JPG, JPEG, PNG).' });
+    }
+
+    const fileUrl = `/uploads/submissions/${req.file.filename}`;
+    res.status(201).json({
+      fileUrl,
+      fileName: req.file.originalname,
+      fileSize: req.file.size,
+      fileType: req.file.mimetype,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to upload activity picture' });
+  }
+});
+
+// ---------------------
 // POST /api/submissions
 // Submit module activity (Learner) — supports single or multiple files grouped per learner+module
 // ---------------------
@@ -1160,12 +1184,33 @@ router.post('/', optionalAuth, async (req, res, next) => {
       });
     }
 
+    const existingUrlSet = new Set(
+      collectUrlsFromSubmissionRows(existingRows).map((u) => String(u).trim().toLowerCase())
+    );
+    const isAllowedSubmissionImage = (f) => {
+      const urlVal = String(f?.fileUrl || f?.url || '').trim().toLowerCase();
+      if (urlVal && existingUrlSet.has(urlVal)) {
+        return true; // Preserve previously submitted files (including legacy PDFs)
+      }
+      const nameOrUrl = String(f?.fileName || f?.name || urlVal).trim().toLowerCase();
+      const extMatch = /\.(jpg|jpeg|png)(\?|#|$)/i.test(nameOrUrl);
+      const mime = String(f?.fileType || f?.type || '').trim().toLowerCase();
+      const mimeOk = !mime || ['image/jpeg', 'image/jpg', 'image/png'].includes(mime);
+      return extMatch && mimeOk;
+    };
+
     const nowIso = new Date().toISOString();
     const newFilesList = [];
 
     if (Array.isArray(incomingFiles)) {
-      incomingFiles.forEach((f, idx) => {
+      for (let idx = 0; idx < incomingFiles.length; idx++) {
+        const f = incomingFiles[idx];
         if (f && (f.fileUrl || f.url || f.fileName || f.name)) {
+          if (!isAllowedSubmissionImage(f)) {
+            return res.status(400).json({
+              error: 'Picture ra ang pwede i-upload (JPG, JPEG, PNG).',
+            });
+          }
           newFilesList.push(
             enrichFileItem(
               {
@@ -1180,13 +1225,18 @@ router.post('/', optionalAuth, async (req, res, next) => {
             )
           );
         }
-      });
+      }
     } else if (fileUrl || fileName) {
+      if (!isAllowedSubmissionImage({ fileUrl, fileName, fileType })) {
+        return res.status(400).json({
+          error: 'Picture ra ang pwede i-upload (JPG, JPEG, PNG).',
+        });
+      }
       newFilesList.push(
         enrichFileItem(
           {
             fileUrl: fileUrl?.trim() || '',
-            fileName: fileName?.trim() || 'activity_output.pdf',
+            fileName: fileName?.trim() || 'activity_output.jpg',
             fileSize: fileSize || null,
             fileType: fileType || '',
             submittedAt: nowIso,
@@ -1220,6 +1270,13 @@ router.post('/', optionalAuth, async (req, res, next) => {
     newFilesList.forEach(pushUniqueFile);
 
     const previousFileUrls = collectUrlsFromSubmissionRows(existingRows);
+
+    // Reject empty submissions (no files attached)
+    if (mergedFiles.length === 0 && (!replaceFiles || existingRows.length === 0)) {
+      return res.status(400).json({
+        error: 'At least one file is required to submit your activity.',
+      });
+    }
 
     // If learner removed all submitted files (`replaceFiles: true` with 0 remaining files),
     // delete the Submission rows so the module is no longer marked as submitted.
@@ -1345,6 +1402,151 @@ router.post('/', optionalAuth, async (req, res, next) => {
     }).catch((e) => console.error('[Submissions] notifyActivitySubmitted error:', e));
 
     res.status(201).json(formatSubmission(sub, mergedFiles, [sub.id]));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
+// POST /api/submissions/unsubmit
+// Return a submitted activity to editable DRAFT state while retaining files
+// ---------------------
+router.post('/unsubmit', authenticate, async (req, res, next) => {
+  try {
+    const { moduleId, learnerId: explicitLearnerId } = req.body;
+    const parsedModuleId = parseInt(moduleId, 10);
+    if (isNaN(parsedModuleId)) {
+      return res.status(400).json({ error: 'Valid module ID is required' });
+    }
+
+    let targetLearnerId = null;
+    if (req.user && req.user.role === 'LEARNER') {
+      targetLearnerId = req.user.profileId;
+    } else if (req.user && (req.user.role === 'ADMIN' || req.user.role === 'TEACHER') && explicitLearnerId) {
+      targetLearnerId = parseInt(explicitLearnerId, 10);
+    }
+
+    if (!targetLearnerId) {
+      return res.status(400).json({ error: 'Learner ID is required' });
+    }
+
+    const moduleRecord = await prisma.module.findUnique({
+      where: { id: parsedModuleId },
+      select: {
+        id: true,
+        title: true,
+        dateEnded: true,
+        assignments: {
+          where: { learnerId: targetLearnerId },
+          select: { dueDate: true },
+        },
+      },
+    });
+
+    if (!moduleRecord) {
+      return res.status(404).json({ error: 'Module not found' });
+    }
+
+    const rawDeadline = moduleRecord.assignments?.[0]?.dueDate || moduleRecord.dateEnded;
+    if (rawDeadline && isSubmissionDeadlinePassed(rawDeadline)) {
+      return res.status(403).json({
+        error: 'The submission deadline has passed. You can no longer unsubmit or edit your files.',
+        isDeadlinePassed: true,
+        deadline: parseManilaDeadline(rawDeadline)?.toISOString(),
+      });
+    }
+
+    const existingRows = await prisma.submission.findMany({
+      where: {
+        moduleId: parsedModuleId,
+        learnerId: targetLearnerId,
+      },
+      orderBy: { submittedAt: 'asc' },
+    });
+
+    if (existingRows.length === 0) {
+      return res.status(404).json({ error: 'Submission not found' });
+    }
+
+    const af2Records = readAf2Records();
+    const savedRecord = findSavedRecordForSubmission(af2Records, {
+      learnerId: targetLearnerId,
+      moduleId: parsedModuleId,
+      moduleTitle: moduleRecord.title,
+      submissionIds: existingRows.map((r) => r.id),
+    });
+    const af2Eval = String(savedRecord?.assessment || savedRecord?.moduleStatus || '').trim();
+    const progRow = await prisma.learnerProgress.findUnique({
+      where: { learnerId_moduleId: { learnerId: targetLearnerId, moduleId: parsedModuleId } },
+      select: { masteryStatus: true },
+    }).catch(() => null);
+
+    const hasRecordsEvaluation =
+      af2Eval === 'Mastered' ||
+      af2Eval === 'Not Mastered' ||
+      progRow?.masteryStatus === 'MASTERED' ||
+      progRow?.masteryStatus === 'NOT_MASTERED' ||
+      existingRows.some((row) => {
+        const st = String(row.status || '').toLowerCase().replace(/_/g, ' ').trim();
+        return st === 'mastered' || st === 'not mastered' || st === 'graded' || row.grade != null;
+      });
+
+    if (hasRecordsEvaluation) {
+      return res.status(403).json({
+        error: 'Your teacher has checked your work in Records. You cannot unsubmit these files now.',
+        isFinalized: true,
+      });
+    }
+
+    const mergedFiles = [];
+    const seenKeys = new Set();
+    for (const row of existingRows) {
+      for (const f of extractFilesFromSubmissionRow(row)) {
+        const key = (f.fileUrl || f.fileName || '').toLowerCase();
+        if (!key || seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        mergedFiles.push(f);
+      }
+    }
+
+    const primaryExisting = existingRows[0];
+    const sub = await prisma.submission.update({
+      where: { id: primaryExisting.id },
+      data: {
+        status: 'DRAFT',
+      },
+      include: {
+        module: { select: { id: true, title: true, teacherId: true, dateEnded: true } },
+        learner: { select: { id: true, fullName: true, lrn: true, level: true } },
+      },
+    });
+
+    if (existingRows.length > 1) {
+      await prisma.submission.updateMany({
+        where: { id: { in: existingRows.slice(1).map((r) => r.id) } },
+        data: { status: 'DRAFT' },
+      }).catch(() => {});
+    }
+
+    await prisma.learnerProgress.updateMany({
+      where: {
+        learnerId: targetLearnerId,
+        moduleId: parsedModuleId,
+      },
+      data: {
+        completedAt: null,
+        status: 'IN_PROGRESS',
+      },
+    }).catch(() => {});
+
+    await syncLearnerModuleProgress(targetLearnerId, parsedModuleId);
+
+    res.json({
+      ...formatSubmission(sub, mergedFiles, existingRows.map((r) => r.id)),
+      unsubmitted: true,
+      hasSubmitted: false,
+      status: 'DRAFT',
+    });
   } catch (err) {
     next(err);
   }

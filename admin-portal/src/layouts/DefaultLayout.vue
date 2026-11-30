@@ -93,6 +93,23 @@
             </span>
             <span class="nav-label">Learning Areas</span>
           </router-link>
+
+          <router-link
+            to="/dashboard/school-years"
+            class="nav-link"
+            :class="{ active: activeMenu === 'school-years' }"
+            @click="handleNavClick('school-years')"
+          >
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                <line x1="16" y1="2" x2="16" y2="6"/>
+                <line x1="8" y1="2" x2="8" y2="6"/>
+                <line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+            </span>
+            <span class="nav-label">School Year</span>
+          </router-link>
         </div>
 
         <!-- 3. COMMUNICATION -->
@@ -504,6 +521,7 @@ function getMenuFromPath(pathname) {
   if (pathname.startsWith('/dashboard/announcements')) return 'announcements';
   if (pathname.startsWith('/dashboard/notifications')) return 'notifications';
   if (pathname.startsWith('/dashboard/settings')) return 'settings';
+  if (pathname.startsWith('/dashboard/school-years')) return 'school-years';
   return '';
 }
 
@@ -1170,21 +1188,35 @@ function confirmSignout() {
   line-height: 1.2;
 }
 
-/* Custom sleek scrollbar for sidebar nav */
+/* Custom visible scrollbar for sidebar nav */
+.sidebar-nav {
+  min-height: 0;
+  scroll-behavior: smooth;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .sidebar-nav {
+    scrollbar-width: auto;
+    scrollbar-color: #94A3B8 #1E3048;
+  }
+}
+
 .sidebar-nav::-webkit-scrollbar {
-  width: 5px;
+  width: 12px;
 }
 
 .sidebar-nav::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.sidebar-nav::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: #1E3048;
   border-radius: 999px;
 }
 
+.sidebar-nav::-webkit-scrollbar-thumb {
+  background: #94A3B8;
+  border-radius: 999px;
+  min-height: 36px;
+}
+
 .sidebar-nav::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: #CBD5E1;
 }
 </style>

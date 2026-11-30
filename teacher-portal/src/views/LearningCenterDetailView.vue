@@ -3,7 +3,7 @@
     <!-- Standardized Page Header -->
     <PageHeader
       :title="center?.name || 'Learning Center Details'"
-      description="Learning Center assigned to you"
+      :description="centerPageDescription"
       :breadcrumbs="[
         { label: 'Dashboard', to: '/dashboard' },
         { label: 'Learning Centers', to: '/dashboard/learning-centers' },
@@ -144,7 +144,10 @@
                 </td>
                 <td class="col-action" style="text-align: center;">
                   <router-link
-                    :to="`/dashboard/learners/${learner.id}`"
+                    :to="{
+                      path: `/dashboard/learners/${learner.id}`,
+                      query: selectedSchoolYearMeta?.id ? { schoolYearId: String(selectedSchoolYearMeta.id) } : {},
+                    }"
                     class="btn-view-icon"
                     title="View"
                     aria-label="View Learner Profile"
@@ -172,6 +175,7 @@ import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { getTeacherProfile } from '../api/auth.js';
 import { getAssignedLearners } from '../api/learners.js';
 import { getLearningCenters, getLearningCenter } from '../api/learningCenters.js';
+import { getSchoolYears } from '../api/schoolYears.js';
 
 const route = useRoute();
 const { currentTeacher, teacherId, assignedProgramLevel } = useTeacherSession();
@@ -179,6 +183,15 @@ const { currentTeacher, teacherId, assignedProgramLevel } = useTeacherSession();
 const loading = ref(true);
 const center = ref(null);
 const assignedLearnersInCenter = ref([]);
+const selectedSchoolYearMeta = ref(null);
+
+const centerPageDescription = computed(() => {
+  if (!selectedSchoolYearMeta.value) return 'Learning Center assigned to you';
+  if (selectedSchoolYearMeta.value.status === 'ARCHIVED') {
+    return `School Year ${selectedSchoolYearMeta.value.name} · Archived (Read-Only)`;
+  }
+  return `School Year ${selectedSchoolYearMeta.value.name} · Active`;
+});
 
 function formatLearnerLevel(level) {
   if (!level) return '—';
@@ -194,9 +207,11 @@ async function loadCenterDetail() {
     const idParam = route.params.id || route.params.clcId;
     const tid = teacherId.value || currentTeacher.value?.id;
     const queryProgramLevel = (route.query.programLevel || route.query.level || '').trim();
+    const querySchoolYearId = route.query.schoolYearId ? String(route.query.schoolYearId).trim() : '';
 
-    // Prepare API params with level filter if provided
+    // Prepare API params with level & schoolYearId filters if provided
     const learnerParams = { teacherId: tid };
+    if (querySchoolYearId) learnerParams.schoolYearId = querySchoolYearId;
     if (queryProgramLevel) {
       if (queryProgramLevel.toLowerCase().includes('elem')) {
         learnerParams.level = 'ELEMENTARY';
@@ -205,11 +220,22 @@ async function loadCenterDetail() {
       }
     }
 
-    const [profileRes, learnersRes, allCentersRes] = await Promise.allSettled([
+    const [profileRes, learnersRes, allCentersRes, syRes] = await Promise.allSettled([
       tid ? getTeacherProfile(tid) : Promise.resolve(null),
       getAssignedLearners(learnerParams),
-      getLearningCenters(),
+      getLearningCenters(querySchoolYearId ? { schoolYearId: querySchoolYearId } : {}),
+      getSchoolYears(),
     ]);
+
+    if (syRes.status === 'fulfilled' && Array.isArray(syRes.value?.data)) {
+      const syList = syRes.value.data;
+      const matchedSy = querySchoolYearId
+        ? syList.find((s) => String(s.id) === querySchoolYearId)
+        : syList.find((s) => s.status === 'ACTIVE');
+      selectedSchoolYearMeta.value = matchedSy || null;
+    } else {
+      selectedSchoolYearMeta.value = null;
+    }
 
     const allCenters = allCentersRes.status === 'fulfilled' && Array.isArray(allCentersRes.value.data)
       ? allCentersRes.value.data
@@ -345,7 +371,7 @@ const centerProgramLevel = computed(() => {
 });
 
 watch(
-  () => [route.params.id, route.params.clcId, route.query.programLevel, route.query.level],
+  () => [route.params.id, route.params.clcId, route.query.programLevel, route.query.level, route.query.schoolYearId],
   () => {
     loadCenterDetail();
   }
@@ -768,7 +794,7 @@ onMounted(() => {
 .btn-primary {
   display: inline-block;
   padding: 0.5rem 1rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border-radius: 6px;
   font-weight: 600;
@@ -777,6 +803,6 @@ onMounted(() => {
 }
 
 .btn-primary:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 </style>

@@ -1,49 +1,58 @@
 <template>
   <div class="assessment-results-review">
-    <!-- Simple Completion Card -->
+    <!-- Results Summary Card -->
     <div class="results-score-card">
       <div class="results-check-circle" aria-hidden="true">
-        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
           <polyline points="22 4 12 14.01 9 11.01" />
         </svg>
       </div>
 
-      <h2 class="results-done-title">Nahuman na!</h2>
+      <h2 class="results-done-title">
+        {{ isPostTest ? 'Post-Test Completed!' : 'Pre-Test Completed!' }}
+      </h2>
       <p class="results-done-subtitle">
-        Naka-answer ka og <strong>{{ score }}</strong> sa <strong>{{ total }}</strong> ka pangutana.
+        {{ isPostTest ? 'Good job! Nahuman na nimo ang Post-Test.' : 'Good job! Nahuman na nimo ang Pre-Test.' }}
       </p>
 
-      <div class="results-score-pill">
-        <span>Imong Iskor:</span>
-        <strong>{{ score }} / {{ total }}</strong>
+      <!-- Your Score Box -->
+      <div class="results-score-box">
+        <span class="results-score-label">Your Score</span>
+        <strong class="results-score-value">{{ score }} / {{ total }}</strong>
       </div>
 
-      <!-- Primary Action Button -->
-      <button
-        type="button"
-        class="results-primary-btn"
-        @click="$emit('proceed')"
-      >
-        <span>{{ proceedButtonLabel }}</span>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="9 18 15 12 9 6" />
-        </svg>
-      </button>
+      <!-- Question Breakdown -->
+      <div class="results-stats-grid">
+        <div class="results-stat-item stat-total">
+          <span class="stat-item-label">Total Questions</span>
+          <strong class="stat-item-value">{{ totalQuestionsCount }}</strong>
+        </div>
+        <div class="results-stat-item stat-correct">
+          <span class="stat-item-label">Correct</span>
+          <strong class="stat-item-value">{{ correctCount }}</strong>
+        </div>
+        <div class="results-stat-item stat-incorrect">
+          <span class="stat-item-label">Incorrect</span>
+          <strong class="stat-item-value">{{ incorrectCount }}</strong>
+        </div>
+      </div>
 
-      <!-- Secondary Option: Toggle Answer Review (Collapsed by Default) -->
-      <button
-        v-if="questions.length > 0"
-        type="button"
-        class="results-secondary-btn"
-        :aria-expanded="showAnswerReview"
-        @click="showAnswerReview = !showAnswerReview"
-      >
-        <span>{{ showAnswerReview ? 'Tagoa ang Imong mga Tubag' : 'Tan-awa ang Imong mga Tubag' }}</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline :points="showAnswerReview ? '18 15 12 9 6 15' : '6 9 12 15 18 9'" />
-        </svg>
-      </button>
+      <!-- Primary Action Button: View / Hide Answers -->
+      <div v-if="questions.length > 0" class="results-view-answers-wrap">
+        <button
+          type="button"
+          class="results-primary-btn"
+          :aria-expanded="showAnswerReview"
+          @click="showAnswerReview = !showAnswerReview"
+        >
+          <span>{{ showAnswerReview ? 'Hide Answers' : 'View Answers' }}</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline :points="showAnswerReview ? '18 15 12 9 6 15' : '6 9 12 15 18 9'" />
+          </svg>
+        </button>
+        <p class="results-btn-helper">Tan-awa imong answers ug ang correct answers.</p>
+      </div>
     </div>
 
     <!-- Collapsible Submitted Answers Review -->
@@ -55,20 +64,25 @@
           class="review-question-card"
         >
           <div class="review-q-header">
-            <span class="q-num-pill">Pangutana {{ qIdx + 1 }}</span>
-            <span
-              class="q-result-tag"
-              :class="isAnswerCorrect(q) ? 'tag-correct' : 'tag-incorrect'"
-            >
-              <svg v-if="isAnswerCorrect(q)" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-              <svg v-else width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-              <span>{{ isAnswerCorrect(q) ? 'Sakto' : 'Sayop' }}</span>
-            </span>
+            <span class="q-num-pill">Question {{ qIdx + 1 }}</span>
+            <div class="review-q-badges">
+              <span v-if="q.points != null" class="q-points-pill">
+                {{ isAnswerCorrect(q) ? q.points : 0 }}/{{ q.points }} pts
+              </span>
+              <span
+                class="q-result-tag"
+                :class="isAnswerCorrect(q) ? 'tag-correct' : 'tag-incorrect'"
+              >
+                <svg v-if="isAnswerCorrect(q)" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <svg v-else width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+                <span>{{ isAnswerCorrect(q) ? 'Correct' : 'Incorrect' }}</span>
+              </span>
+            </div>
           </div>
 
           <h4 class="review-q-text">{{ q.question }}</h4>
@@ -106,19 +120,19 @@
                   v-if="isUserOption(q, opt) && isCorrectOption(q, opt)"
                   class="badge-user-choice badge-choice-correct"
                 >
-                  Imong Tubag &bull; Sakto
+                  Your Answer &bull; Correct
                 </span>
                 <span
                   v-else-if="isUserOption(q, opt)"
                   class="badge-user-choice badge-choice-wrong"
                 >
-                  Imong Tubag
+                  Your Answer
                 </span>
                 <span
                   v-else-if="isCorrectOption(q, opt)"
                   class="badge-correct-choice"
                 >
-                  Saktong Tubag
+                  Correct Answer
                 </span>
               </div>
 
@@ -138,7 +152,7 @@
           </div>
 
           <div v-if="resolveFeedback(q)" class="review-feedback-card">
-            <div><strong>Giya:</strong> {{ resolveFeedback(q) }}</div>
+            <div><strong>Feedback:</strong> {{ resolveFeedback(q) }}</div>
             <div class="review-translate-row">
               <TranslateBisayaButton
                 :loading="getTranslation(`rev-fb-${q.id || qIdx}`).loading"
@@ -156,19 +170,6 @@
             </div>
           </div>
         </div>
-      </div>
-
-      <div class="results-bottom-actions">
-        <button
-          type="button"
-          class="results-primary-btn"
-          @click="$emit('proceed')"
-        >
-          <span>{{ proceedButtonLabel }}</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="9 18 15 12 9 6" />
-          </svg>
-        </button>
       </div>
     </div>
   </div>
@@ -229,11 +230,19 @@ const isPostTest = computed(() => {
   return t === 'posttest' || t === 'post_test' || t === 'post-test' || t === 'post';
 });
 
-const proceedButtonLabel = computed(() => {
-  if (props.proceedLabel && props.proceedLabel.trim()) {
-    return props.proceedLabel.trim();
+const totalQuestionsCount = computed(() => {
+  return props.questions.length || props.total || 0;
+});
+
+const correctCount = computed(() => {
+  if (props.questions.length > 0) {
+    return props.questions.filter((q) => isAnswerCorrect(q)).length;
   }
-  return isPostTest.value ? 'Ipasa ang Imong Activity' : 'Basaha ang Module';
+  return Number(props.score) || 0;
+});
+
+const incorrectCount = computed(() => {
+  return Math.max(0, totalQuestionsCount.value - correctCount.value);
 });
 
 function getUserAnswer(q) {
@@ -285,104 +294,164 @@ function resolveFeedback(q) {
 .results-score-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 1.5rem 1.25rem;
+  border-radius: 14px;
+  padding: 1.35rem 1.15rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 0.75rem;
+  gap: 0.7rem;
   margin-bottom: 1rem;
   width: 100%;
   box-sizing: border-box;
 }
 
 .results-check-circle {
-  width: 68px;
-  height: 68px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   background: #f0fdf4;
-  border: 2px solid #bbf7d0;
+  border: 1.5px solid #bbf7d0;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .results-done-title {
-  font-size: 1.4rem;
+  font-size: 1.28rem;
   font-weight: 800;
   color: #0b1e36;
   margin: 0;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .results-done-subtitle {
-  font-size: 1rem;
-  color: #334155;
+  font-size: 0.925rem;
+  color: #475569;
   margin: 0;
-  line-height: 1.45;
+  line-height: 1.4;
 }
 
-.results-score-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.9rem;
-  border-radius: 9999px;
+.results-score-box {
+  width: 100%;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
-  color: #0b1e36;
-  font-size: 0.95rem;
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
 }
 
-.results-score-pill strong {
-  color: #165dfc;
+.results-score-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+.results-score-value {
+  font-size: 1.25rem;
   font-weight: 800;
+  color: #165dfc;
+}
+
+.results-stats-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.results-stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0.65rem 0.4rem;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.results-stat-item.stat-correct {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.results-stat-item.stat-incorrect {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.stat-item-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.results-stat-item.stat-correct .stat-item-label {
+  color: #166534;
+}
+
+.results-stat-item.stat-incorrect .stat-item-label {
+  color: #991b1b;
+}
+
+.stat-item-value {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0b1e36;
+  line-height: 1.2;
+}
+
+.results-stat-item.stat-correct .stat-item-value {
+  color: #15803d;
+}
+
+.results-stat-item.stat-incorrect .stat-item-value {
+  color: #b91c1c;
+}
+
+.results-view-answers-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.2rem;
 }
 
 .results-primary-btn {
   width: 100%;
-  min-height: 50px;
-  padding: 0.8rem 1.25rem;
-  margin-top: 0.35rem;
-  font-size: 1rem;
-  font-weight: 800;
-  background-color: #165dfc;
+  min-height: 48px;
+  padding: 0.75rem 1.25rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  background-color: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
 
 .results-primary-btn:hover {
-  background-color: #0d4ed8;
+  background-color: var(--btn-primary-hover, #1e40af);
 }
 
-.results-secondary-btn {
-  width: 100%;
-  min-height: 46px;
-  padding: 0.65rem 1rem;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 12px;
-  color: #334155;
-  font-size: 0.9rem;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  cursor: pointer;
-}
-
-.results-secondary-btn:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
+.results-btn-helper {
+  font-size: 0.8rem;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.35;
 }
 
 .readonly-review-section {
@@ -415,6 +484,22 @@ function resolveFeedback(q) {
   font-size: 0.8rem;
   font-weight: 800;
   color: #64748b;
+}
+
+.review-q-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.q-points-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  padding: 0.18rem 0.5rem;
+  border-radius: 6px;
 }
 
 .q-result-tag {

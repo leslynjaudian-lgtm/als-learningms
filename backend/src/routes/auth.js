@@ -7,6 +7,30 @@ import { handleProfilePhotoUpload } from '../middleware/uploadMiddleware.js';
 
 const router = Router();
 
+// Lightweight in-memory rate limiter for login attempts (per IP, 15 attempts / 60s)
+const loginRateMap = new Map();
+const LOGIN_WINDOW_MS = 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 15;
+
+function loginRateLimiter(req, res, next) {
+  const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
+  const now = Date.now();
+  const entry = loginRateMap.get(ip);
+
+  if (!entry || now - entry.windowStart > LOGIN_WINDOW_MS) {
+    loginRateMap.set(ip, { count: 1, windowStart: now });
+    return next();
+  }
+
+  entry.count += 1;
+  if (entry.count > LOGIN_MAX_ATTEMPTS) {
+    return res.status(429).json({
+      error: 'Too many login attempts. Please wait a minute and try again.',
+    });
+  }
+  return next();
+}
+
 // Helper to format user response
 function formatAuthResponse(user) {
   let name = user.username;
@@ -136,7 +160,7 @@ function formatAuthResponse(user) {
 // POST /api/auth/login
 // Unified role-enforced login
 // ---------------------
-router.post('/login', async (req, res, next) => {
+router.post('/login', loginRateLimiter, async (req, res, next) => {
   try {
     const role = req.body.role ? String(req.body.role).toUpperCase().trim() : null;
 

@@ -67,88 +67,87 @@
       </div>
 
       <div class="session-form-grid">
-        <!-- 1. Learning Center * -->
+        <!-- School Year (Read-Only Active SY) -->
         <div class="form-group">
-          <label class="form-label" for="session-center">
-            Learning Center <span class="required-star">*</span>
-          </label>
-          <div class="select-wrapper">
-            <select
-              id="session-center"
-              v-model="selectedCenter"
-              class="form-select"
-              @change="onCenterChange"
-            >
-              <option value="" disabled>Select Learning Center</option>
-              <option v-for="center in centerOptions" :key="center" :value="center">
-                {{ center }}
-              </option>
-            </select>
-            <span class="select-chevron">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-            </span>
-          </div>
+          <label class="form-label" for="session-school-year">School Year</label>
+          <input
+            id="session-school-year"
+            type="text"
+            class="form-control-readonly"
+            :value="activeSchoolYear ? `${activeSchoolYear.name} (Current)` : 'No active school year'"
+            readonly
+          />
         </div>
 
-        <!-- 2. ALS Level * (A&E Elementary & A&E Junior High only) -->
+        <!-- Learning Center (Active SY Assignment) -->
         <div class="form-group">
-          <label class="form-label" for="session-level">
-            ALS Level <span class="required-star">*</span>
-          </label>
-          <div class="select-wrapper">
-            <select
-              id="session-level"
-              v-model="selectedProgramLevel"
-              class="form-select"
-              @change="onSessionFieldChange"
-            >
-              <option value="" disabled>Select ALS Level</option>
-              <option v-for="lvl in assignedLevelOptions" :key="lvl" :value="lvl">
-                {{ lvl }}
-              </option>
-            </select>
-            <span class="select-chevron">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-            </span>
-          </div>
+          <label class="form-label" for="session-center">Learning Center</label>
+          <select
+            v-if="activeCenterOptions.length > 1"
+            id="session-center"
+            v-model="selectedCenterId"
+            class="form-control-readonly"
+          >
+            <option v-for="c in activeCenterOptions" :key="c.learningCenterId" :value="String(c.learningCenterId)">
+              {{ c.name }}
+            </option>
+          </select>
+          <input
+            v-else
+            id="session-center"
+            type="text"
+            class="form-control-readonly"
+            :value="activeCenterOptions[0]?.name || 'Unassigned'"
+            readonly
+          />
         </div>
 
-        <!-- 3. Date * -->
+        <!-- ALS Level -->
+        <div class="form-group">
+          <label class="form-label" for="session-level">ALS Level</label>
+          <input
+            id="session-level"
+            type="text"
+            class="form-control-readonly"
+            :value="teacherAssignedLevel || 'All Assigned Levels'"
+            readonly
+          />
+        </div>
+
+        <!-- Date * -->
         <div class="form-group">
           <label class="form-label" for="session-date">
-            Date <span class="required-star">*</span>
+            Attendance Date <span class="required-star">*</span>
           </label>
-          <input
+          <CustomDatePicker
             id="session-date"
             v-model="attendanceDate"
-            type="date"
-            class="form-input"
+            aria-label="Attendance Date"
+            placeholder="MM/DD/YYYY"
+            :min-date="activeSchoolYear?.startDate || ''"
+            :max-date="activeSchoolYear?.endDate || ''"
             @change="onSessionFieldChange"
           />
         </div>
+      </div>
+
+      <!-- Existing Attendance Notice for Selected Date -->
+      <div v-if="existingDateRecordsCount > 0" class="existing-date-warning" role="status">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <span>
+          Attendance has already been recorded for <strong>{{ existingDateRecordsCount }}</strong> learner{{ existingDateRecordsCount === 1 ? '' : 's' }} on <strong>{{ attendanceDate }}</strong>. Previously saved records will be preserved and not duplicated.
+        </span>
       </div>
     </div>
 
     <!-- Learner Attendance Recording Section -->
     <div class="attendance-table-container">
-      <!-- Empty State: Before selecting all required fields -->
-      <div v-if="!isSessionConfigured" class="incomplete-session-prompt">
-        <div class="prompt-icon">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/>
-            <line x1="12" y1="16" x2="12" y2="12"/>
-            <line x1="12" y1="8" x2="12.01" y2="8"/>
-          </svg>
-        </div>
-        <h3 class="prompt-title">Complete Attendance Information</h3>
-        <p class="prompt-desc">
-          Please select <strong>Learning Center</strong>, <strong>ALS Level</strong>, and <strong>Date</strong> to view assigned learners and record attendance.
-        </p>
-      </div>
-
-      <!-- Session configured -> Replace empty state with Learner Attendance Table -->
-      <div v-else class="table-card attendance-table-card">
-        <!-- Table Toolbar: Learners Title, Sort By, Search, Apply -->
+      <div class="table-card attendance-table-card">
+        <!-- Table Toolbar: Learners Title, Sort By, Search -->
         <div class="table-toolbar">
           <div class="toolbar-title-wrap">
             <h3 class="toolbar-section-title">Learners</h3>
@@ -163,7 +162,7 @@
                 <option value="desc">Learner Name (Z-A)</option>
               </select>
               <span class="select-chevron">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25"><polyline points="6 9 12 15 18 9"/></svg>
               </span>
             </div>
 
@@ -177,7 +176,7 @@
                 type="text"
                 class="search-input"
                 placeholder="Search learner name..."
-                @keydown.enter.prevent="applyFilters"
+                @keydown.enter.prevent
               />
               <button
                 v-if="searchInput"
@@ -189,11 +188,6 @@
                 &times;
               </button>
             </div>
-
-            <!-- Apply Button -->
-            <button type="button" class="btn-apply-filters" @click="applyFilters">
-              Apply
-            </button>
           </div>
         </div>
 
@@ -232,16 +226,20 @@
           <p class="state-text">Loading assigned learners...</p>
         </div>
 
-        <!-- Empty State: No learners found in DB -->
+        <!-- Empty State: No learners found -->
         <div v-else-if="filteredLearners.length === 0" class="empty-state-box">
           <div class="empty-state-graphic">
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/>
             </svg>
           </div>
-          <h3 class="empty-state-title">No learners found</h3>
+          <h3 class="empty-state-title">No learners found.</h3>
           <p class="empty-state-desc">
-            No assigned learners match the selected Learning Center and ALS Level.
+            {{
+              searchInput.trim()
+                ? 'No assigned learners match your search.'
+                : 'No assigned learners are currently available for attendance recording.'
+            }}
           </p>
         </div>
 
@@ -346,23 +344,73 @@
             <span class="summary-pill pill-absent">
               Absent: <strong>{{ countAbsent }}</strong>
             </span>
+            <span class="summary-pill pill-unmarked">
+              Unmarked: <strong>{{ countUnmarked }}</strong>
+            </span>
             <span class="summary-pill pill-total">
               Total: <strong>{{ filteredLearners.length }}</strong>
             </span>
           </div>
 
+          <div class="footer-save-wrap">
+            <span v-if="!isValidDate" class="save-date-helper">
+              Please select a date before saving attendance.
+            </span>
+            <button
+              type="button"
+              class="btn btn-save-attendance"
+              @click="handleSaveClick"
+              :disabled="!canSaveAttendance"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                <polyline points="17 21 17 13 7 13 7 21"/>
+                <polyline points="7 3 7 8 15 8"/>
+              </svg>
+              <span>{{ savingAttendance ? 'Saving...' : 'Save Attendance' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirmation Modal for Partial Attendance (Unmarked Learners) -->
+    <div
+      v-if="showUnmarkedConfirmModal"
+      class="attendance-modal-backdrop"
+      @click.self="showUnmarkedConfirmModal = false"
+    >
+      <div class="attendance-modal-card" role="dialog" aria-modal="true" aria-labelledby="unmarked-modal-title">
+        <div class="attendance-modal-header">
+          <h3 id="unmarked-modal-title" class="attendance-modal-title">Save Attendance?</h3>
+          <button
+            type="button"
+            class="attendance-modal-close"
+            aria-label="Close modal"
+            @click="showUnmarkedConfirmModal = false"
+          >
+            &times;
+          </button>
+        </div>
+        <div class="attendance-modal-body">
+          <p class="attendance-modal-message">
+            Some learners have not been marked. Only learners marked as Present or Absent will be saved.
+          </p>
+        </div>
+        <div class="attendance-modal-footer">
+          <button
+            type="button"
+            class="btn-modal-cancel"
+            @click="showUnmarkedConfirmModal = false"
+          >
+            Cancel
+          </button>
           <button
             type="button"
             class="btn btn-save-attendance"
-            @click="saveAttendance"
-            :disabled="filteredLearners.length === 0"
+            @click="confirmSavePartialAttendance"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-              <polyline points="17 21 17 13 7 13 7 21"/>
-              <polyline points="7 3 7 8 15 8"/>
-            </svg>
-            <span>Save Attendance</span>
+            Save Attendance
           </button>
         </div>
       </div>
@@ -371,11 +419,13 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import PageHeader from '../components/PageHeader.vue';
+import CustomDatePicker from '../components/CustomDatePicker.vue';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { getAssignedLearners } from '../api/learners.js';
-import { recordAttendanceBatch } from '../api/attendance.js';
+import { getAttendanceRecords, recordAttendanceBatch } from '../api/attendance.js';
+import { getTeacherLearningCentersBySchoolYear } from '../api/schoolYears.js';
 
 const { currentTeacher, teacherId, assignedCenters, assignedLevelOptions } = useTeacherSession();
 
@@ -387,16 +437,20 @@ function formatAlsLevel(val) {
   return String(val).trim();
 }
 
-// Session Information Fields (Only 1. Learning Center, 2. ALS Level, 3. Date)
-const selectedCenter = ref('');
-const selectedProgramLevel = ref('');
+// School Year & Session Date
+const activeSchoolYear = ref(null);
+const activeCenterOptions = ref([]);
+const selectedCenterId = ref('');
 const attendanceDate = ref('');
+const existingRecordsLearnerIds = ref(new Set());
+const existingDateRecordsCount = computed(() => existingRecordsLearnerIds.value.size);
+const checkingExistingDate = ref(false);
+const savingAttendance = ref(false);
+const showUnmarkedConfirmModal = ref(false);
 
 // UI state
 const sortOrder = ref('asc');
 const searchInput = ref('');
-const appliedSortOrder = ref('asc');
-const appliedSearchQuery = ref('');
 const loading = ref(false);
 const saveSuccessMessage = ref('');
 const errorMessage = ref('');
@@ -407,56 +461,110 @@ const selectedLearnerIds = ref(new Set());
 const selectAllCheckboxRef = ref(null);
 const selectedCount = computed(() => selectedLearnerIds.value.size);
 
-const centerOptions = computed(() => {
-  if (assignedCenters.value && assignedCenters.value.length > 0) {
-    return assignedCenters.value.map((c) => c.name);
+// Teacher's assigned ALS level from profile/session (null if Both)
+const teacherAssignedLevel = computed(() => {
+  const raw = String(
+    currentTeacher.value?.programLevel || currentTeacher.value?.specialization || ''
+  ).trim();
+  if (!raw || raw.toLowerCase() === 'both') {
+    if (assignedLevelOptions.value && assignedLevelOptions.value.length === 1) {
+      return assignedLevelOptions.value[0];
+    }
+    return '';
   }
-  return ['Mapulog CLC', 'Poblacion CLC', 'Naawan Central LC'];
+  return formatAlsLevel(raw);
 });
 
-// Check whether all required fields (Learning Center, ALS Level, Date) are completed
-const isSessionConfigured = computed(() => {
+const isValidDate = computed(() =>
+  Boolean(attendanceDate.value && /^\d{4}-\d{2}-\d{2}$/.test(String(attendanceDate.value).trim()))
+);
+
+const markedLearners = computed(() =>
+  learners.value.filter((l) => l.status === 'Present' || l.status === 'Absent')
+);
+
+const unmarkedLearnersCount = computed(() =>
+  learners.value.filter((l) => l.status !== 'Present' && l.status !== 'Absent').length
+);
+
+const isDateInActiveSchoolYear = computed(() => {
+  if (!activeSchoolYear.value || !isValidDate.value) return false;
+  const d = String(attendanceDate.value).trim();
+  const s = activeSchoolYear.value.startDate;
+  const e = activeSchoolYear.value.endDate;
+  if (s && d < s) return false;
+  if (e && d > e) return false;
+  return true;
+});
+
+const canSaveAttendance = computed(() => {
   return (
-    Boolean(selectedCenter.value) &&
-    Boolean(selectedProgramLevel.value) &&
-    Boolean(attendanceDate.value)
+    Boolean(activeSchoolYear.value) &&
+    isValidDate.value &&
+    isDateInActiveSchoolYear.value &&
+    markedLearners.value.length > 0 &&
+    !savingAttendance.value
   );
 });
 
-// Load real assigned learners from API based on teacherId, center, and ALS level
+function resolveLearnerCenterId(l) {
+  if (l?.learningCenterId) return Number(l.learningCenterId);
+  if (l?.learningCenterDetails?.id) return Number(l.learningCenterDetails.id);
+  const cName = (l?.learningCenter || l?.learningCenterDetails?.name || '').trim().toLowerCase();
+  if (cName) {
+    const matched = (assignedCenters.value || []).find(
+      (c) => (c.name || '').trim().toLowerCase() === cName
+    );
+    if (matched?.id) return Number(matched.id);
+  }
+  return currentTeacher.value?.learningCenterId ? Number(currentTeacher.value.learningCenterId) : null;
+}
+
+// Load real assigned learners from API based on authenticated teacher's assignments
 async function loadLearners() {
   selectedLearnerIds.value = new Set();
-  if (!isSessionConfigured.value) {
-    learners.value = [];
-    return;
-  }
-
   loading.value = true;
   try {
     const tid = teacherId.value || currentTeacher.value?.id;
     const params = {};
     if (tid) params.teacherId = tid;
-    if (selectedProgramLevel.value) params.level = selectedProgramLevel.value;
+    if (teacherAssignedLevel.value) params.level = teacherAssignedLevel.value;
 
     const { data } = await getAssignedLearners(params);
     if (Array.isArray(data) && data.length > 0) {
-      // Filter by selected learning center and ALS level
+      const targetLvl = teacherAssignedLevel.value;
+      const allowedCenterIds = new Set(
+        (assignedCenters.value || []).map((c) => Number(c.id)).filter(Boolean)
+      );
+      const allowedCenterNames = new Set(
+        (assignedCenters.value || []).map((c) => (c.name || '').trim().toLowerCase()).filter(Boolean)
+      );
+
       learners.value = data
         .filter((l) => {
-          const lCenter = l.learningCenter || l.learningCenterDetails?.name;
-          const matchCenter = !selectedCenter.value || lCenter === selectedCenter.value;
-          const matchLevel = !selectedProgramLevel.value || 
-            l.level === selectedProgramLevel.value ||
-            ((selectedProgramLevel.value || '').toLowerCase().includes('junior') && (l.level || '').toLowerCase().includes('junior'));
-          return matchCenter && matchLevel;
+          if (targetLvl) {
+            const lLvl = formatAlsLevel(l.level);
+            if (lLvl !== targetLvl) return false;
+          }
+          if (allowedCenterIds.size > 0 || allowedCenterNames.size > 0) {
+            const lCenterId = resolveLearnerCenterId(l);
+            const lCenterName = (l.learningCenter || l.learningCenterDetails?.name || '').trim().toLowerCase();
+            const idMatch = lCenterId && allowedCenterIds.has(lCenterId);
+            const nameMatch = lCenterName && allowedCenterNames.has(lCenterName);
+            if (!idMatch && !nameMatch) return false;
+          }
+          return true;
         })
         .map((l) => ({
           id: l.id,
+          firstName: l.firstName || '',
+          lastName: l.lastName || '',
           name: l.name || (l.lastName && l.firstName ? `${l.lastName}, ${l.firstName}${l.middleName ? ' ' + l.middleName : ''}` : (l.fullName || 'Learner')),
           lrn: l.lrn || '',
-          level: l.level || selectedProgramLevel.value,
-          learningCenter: l.learningCenter || l.learningCenterDetails?.name || selectedCenter.value,
-          status: 'Present',
+          level: formatAlsLevel(l.level) || targetLvl || 'A&E Elementary',
+          learningCenter: l.learningCenter || l.learningCenterDetails?.name || assignedCenters.value?.[0]?.name || '—',
+          learningCenterId: resolveLearnerCenterId(l),
+          status: '',
         }));
     } else {
       learners.value = [];
@@ -469,57 +577,116 @@ async function loadLearners() {
   }
 }
 
-function onCenterChange() {
-  if (selectedProgramLevel.value && !assignedLevelOptions.value.includes(selectedProgramLevel.value)) {
-    selectedProgramLevel.value = '';
+async function checkExistingAttendanceForDate(dateStr) {
+  const cleanDate = String(dateStr || '').trim();
+  if (!cleanDate || !/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    existingRecordsLearnerIds.value = new Set();
+    return;
   }
-  onSessionFieldChange();
-}
 
-watch(assignedLevelOptions, (newOpts) => {
-  if (selectedProgramLevel.value && !newOpts.includes(selectedProgramLevel.value)) {
-    selectedProgramLevel.value = '';
-    onSessionFieldChange();
+  checkingExistingDate.value = true;
+  try {
+    const tid = teacherId.value || currentTeacher.value?.id;
+    const { data } = await getAttendanceRecords({
+      teacherId: tid || undefined,
+      fromDate: cleanDate,
+      toDate: cleanDate,
+      portal: 'teacher',
+    });
+
+    const matched = Array.isArray(data)
+      ? data.filter((r) => (r.sessionDate || r.date) === cleanDate)
+      : [];
+    existingRecordsLearnerIds.value = new Set(
+      matched.map((r) => Number(r.learnerId)).filter(Boolean)
+    );
+  } catch (err) {
+    console.warn('Could not check existing attendance for date:', err);
+    existingRecordsLearnerIds.value = new Set();
+  } finally {
+    checkingExistingDate.value = false;
   }
-}, { immediate: true });
+}
 
 function onSessionFieldChange() {
-  selectedLearnerIds.value = new Set();
-  if (isSessionConfigured.value) {
-    loadLearners();
-  } else {
-    learners.value = [];
-  }
+  errorMessage.value = '';
+  saveSuccessMessage.value = '';
+  checkExistingAttendanceForDate(attendanceDate.value);
 }
 
-function applyFilters() {
-  appliedSortOrder.value = sortOrder.value;
-  appliedSearchQuery.value = searchInput.value.trim();
-}
+watch(attendanceDate, (newDate) => {
+  errorMessage.value = '';
+  checkExistingAttendanceForDate(newDate);
+});
+
+watch(teacherId, (newTid, oldTid) => {
+  if (newTid && newTid !== oldTid && learners.value.length === 0) {
+    loadLearners();
+  }
+});
+
+onMounted(async () => {
+  try {
+    const syRes = await getTeacherLearningCentersBySchoolYear();
+    activeSchoolYear.value = syRes.data?.activeSchoolYear || null;
+    activeCenterOptions.value = Array.isArray(syRes.data?.currentAssignments)
+      ? syRes.data.currentAssignments
+      : [];
+    if (activeCenterOptions.value.length > 0) {
+      selectedCenterId.value = String(activeCenterOptions.value[0].learningCenterId);
+    }
+  } catch (err) {
+    console.error('Failed to load active school year for Take Attendance:', err);
+  }
+  await loadLearners();
+});
 
 function clearSearch() {
   searchInput.value = '';
-  appliedSearchQuery.value = '';
+}
+
+function getLearnerSortParts(learner) {
+  const last = String(learner.lastName || '').trim();
+  const first = String(learner.firstName || '').trim();
+  if (last || first) {
+    return { last: last.toLowerCase(), first: first.toLowerCase() };
+  }
+  const raw = String(learner.name || '').trim();
+  if (raw.includes(',')) {
+    const [lPart, fPart] = raw.split(',');
+    return {
+      last: (lPart || '').trim().toLowerCase(),
+      first: (fPart || '').trim().toLowerCase(),
+    };
+  }
+  const parts = raw.split(/\s+/).filter(Boolean);
+  if (parts.length > 1) {
+    return {
+      last: parts[parts.length - 1].toLowerCase(),
+      first: parts.slice(0, -1).join(' ').toLowerCase(),
+    };
+  }
+  return { last: raw.toLowerCase(), first: '' };
 }
 
 const filteredLearners = computed(() => {
   let list = [...learners.value];
 
-  // 1. Search by full name
-  const query = (appliedSearchQuery.value || searchInput.value).trim().toLowerCase();
+  // 1. Real-time case-insensitive search by learner name
+  const query = searchInput.value.trim().toLowerCase();
   if (query) {
     list = list.filter((l) => (l.name || '').toLowerCase().includes(query));
   }
 
-  // 2. Sort alphabetically based on full name
-  const currentSort = appliedSortOrder.value || sortOrder.value;
+  // 2. Automatic sorting by last name, followed by first name
   list.sort((a, b) => {
-    const nameA = (a.name || '').toLowerCase();
-    const nameB = (b.name || '').toLowerCase();
-    if (currentSort === 'desc') {
-      return nameB.localeCompare(nameA);
+    const partsA = getLearnerSortParts(a);
+    const partsB = getLearnerSortParts(b);
+    let cmp = partsA.last.localeCompare(partsB.last);
+    if (cmp === 0) {
+      cmp = partsA.first.localeCompare(partsB.first);
     }
-    return nameA.localeCompare(nameB);
+    return sortOrder.value === 'desc' ? -cmp : cmp;
   });
 
   return list;
@@ -577,6 +744,12 @@ const countAbsent = computed(() => {
   return filteredLearners.value.filter((l) => l.status === 'Absent').length;
 });
 
+const countUnmarked = computed(() => {
+  return filteredLearners.value.filter(
+    (l) => l.status !== 'Present' && l.status !== 'Absent'
+  ).length;
+});
+
 function markAll(status) {
   if (selectedLearnerIds.value.size === 0) return;
   learners.value.forEach((l) => {
@@ -586,125 +759,203 @@ function markAll(status) {
   });
 }
 
-async function saveAttendance() {
-  if (!isSessionConfigured.value) {
-    errorMessage.value = 'Please select Learning Center, ALS Level, and Date to record attendance.';
+function handleSaveClick() {
+  if (!isValidDate.value) {
+    errorMessage.value = 'Please select a date before saving attendance.';
     return;
   }
 
-  if (filteredLearners.value.length === 0) {
-    errorMessage.value = 'No learners available for the selected Learning Center and ALS Level.';
+  if (markedLearners.value.length === 0) {
+    errorMessage.value = 'Please mark at least one learner as Present or Absent before saving.';
+    return;
+  }
+
+  if (unmarkedLearnersCount.value > 0) {
+    showUnmarkedConfirmModal.value = true;
+    return;
+  }
+
+  executeSaveAttendance();
+}
+
+function confirmSavePartialAttendance() {
+  showUnmarkedConfirmModal.value = false;
+  executeSaveAttendance();
+}
+
+async function executeSaveAttendance() {
+  if (!isValidDate.value) {
+    errorMessage.value = 'Please select a date before saving attendance.';
+    return;
+  }
+
+  const eligibleMarked = markedLearners.value;
+  if (eligibleMarked.length === 0) {
+    errorMessage.value = 'Please mark at least one learner as Present or Absent before saving.';
+    return;
+  }
+
+  const recordsToSave = eligibleMarked.filter(
+    (l) => !existingRecordsLearnerIds.value.has(Number(l.id))
+  );
+
+  if (recordsToSave.length === 0) {
+    errorMessage.value = `Attendance has already been recorded for the marked learner(s) on ${attendanceDate.value}. Duplicate records were prevented.`;
     return;
   }
 
   errorMessage.value = '';
+  savingAttendance.value = true;
 
-  // Build the session attendance record based on Date, Learning Center, ALS Level
   const tid = teacherId.value || currentTeacher.value?.id;
-  const sessionTitle = `${selectedProgramLevel.value} Attendance Session`;
-  const matchedCenter = (assignedCenters.value || []).find((c) => c.name === selectedCenter.value);
+  const levelLabel = teacherAssignedLevel.value || recordsToSave[0]?.level || 'ALS';
+  const primaryCenterName =
+    recordsToSave[0]?.learningCenter || assignedCenters.value?.[0]?.name || 'Assigned Center';
+  const primaryCenterId =
+    recordsToSave[0]?.learningCenterId || assignedCenters.value?.[0]?.id || null;
 
-  const newSessionRecord = {
-    id: `sess_${Date.now()}`,
-    sessionTitle,
-    teacherId: tid,
-    learningCenter: selectedCenter.value,
-    learningCenterId: matchedCenter?.id || null,
-    programLevel: selectedProgramLevel.value,
-    date: attendanceDate.value,
-    time: '—',
-    timestamp: Date.now(),
-    learners: filteredLearners.value.map((l) => ({
-      id: l.id,
-      name: l.name,
-      level: l.level || selectedProgramLevel.value,
-      learningCenter: l.learningCenter || selectedCenter.value,
-      status: l.status,
-      remarks: l.status === 'Present' ? '-' : 'Absent',
-    })),
-  };
+  const newlySavedLearnersPayload = recordsToSave.map((l) => ({
+    id: l.id,
+    name: l.name,
+    level: l.level || levelLabel,
+    learningCenter: l.learningCenter || primaryCenterName,
+    status: l.status,
+    remarks: l.status === 'Present' ? '-' : 'Absent',
+  }));
 
   try {
-    // 1. Save to teacher-scoped attendance sessions list
+    // 1. Sync ONLY newly marked learners to backend API (/api/attendance/batch)
+    const groupedByCenter = new Map();
+    for (const l of recordsToSave) {
+      const cKey = l.learningCenterId || primaryCenterId || 'default';
+      if (!groupedByCenter.has(cKey)) {
+        groupedByCenter.set(cKey, {
+          learningCenterId: l.learningCenterId || primaryCenterId || undefined,
+          records: [],
+        });
+      }
+      groupedByCenter.get(cKey).records.push({
+        learnerId: l.id,
+        status: l.status.toUpperCase(),
+        remarks: l.status === 'Present' ? '-' : 'Absent',
+      });
+    }
+
+    for (const group of groupedByCenter.values()) {
+      await recordAttendanceBatch({
+        learningCenterId: group.learningCenterId,
+        teacherId: tid,
+        schoolYearId: activeSchoolYear.value?.id,
+        sessionDate: attendanceDate.value,
+        records: group.records,
+      });
+    }
+
+    // 2. Merge newly saved learners into teacher-scoped localStorage session without overwriting existing learners
+    const mergeSessionLearners = (existingList = [], incomingList = []) => {
+      const byId = new Map();
+      for (const item of existingList) {
+        if (item?.id != null) byId.set(Number(item.id), item);
+      }
+      for (const item of incomingList) {
+        if (item?.id != null && !byId.has(Number(item.id))) {
+          byId.set(Number(item.id), item);
+        }
+      }
+      return Array.from(byId.values());
+    };
+
     const historyKey = tid ? `als_attendance_sessions_${tid}` : 'als_attendance_sessions';
     const rawHistory = localStorage.getItem(historyKey);
     const historySessions = rawHistory ? JSON.parse(rawHistory) : [];
 
-    // Replace if same date, center, and level already recorded, or append
     const existingIdx = historySessions.findIndex(
       (s) =>
-        s.date === newSessionRecord.date &&
-        s.learningCenter === newSessionRecord.learningCenter &&
-        s.programLevel === newSessionRecord.programLevel
+        s.date === attendanceDate.value &&
+        s.learningCenter === primaryCenterName &&
+        s.programLevel === levelLabel
     );
 
     if (existingIdx !== -1) {
-      historySessions[existingIdx] = newSessionRecord;
+      historySessions[existingIdx] = {
+        ...historySessions[existingIdx],
+        learners: mergeSessionLearners(historySessions[existingIdx].learners, newlySavedLearnersPayload),
+      };
     } else {
-      historySessions.unshift(newSessionRecord);
+      historySessions.unshift({
+        id: `sess_${Date.now()}`,
+        sessionTitle: `${levelLabel} Attendance Session`,
+        teacherId: tid,
+        learningCenter: primaryCenterName,
+        learningCenterId: primaryCenterId,
+        programLevel: levelLabel,
+        date: attendanceDate.value,
+        time: '—',
+        timestamp: Date.now(),
+        learners: newlySavedLearnersPayload,
+      });
     }
 
     localStorage.setItem(historyKey, JSON.stringify(historySessions));
 
-    // Also update global history list with teacherId tag
     try {
       const rawGlobal = localStorage.getItem('als_attendance_sessions');
       const allGlobal = rawGlobal ? JSON.parse(rawGlobal) : [];
       const gIdx = allGlobal.findIndex(
         (s) =>
-          s.date === newSessionRecord.date &&
-          s.learningCenter === newSessionRecord.learningCenter &&
-          s.programLevel === newSessionRecord.programLevel &&
+          s.date === attendanceDate.value &&
+          s.learningCenter === primaryCenterName &&
+          s.programLevel === levelLabel &&
           s.teacherId === tid
       );
-      if (gIdx !== -1) allGlobal[gIdx] = newSessionRecord;
-      else allGlobal.unshift(newSessionRecord);
+      if (gIdx !== -1) {
+        allGlobal[gIdx] = {
+          ...allGlobal[gIdx],
+          learners: mergeSessionLearners(allGlobal[gIdx].learners, newlySavedLearnersPayload),
+        };
+      } else {
+        allGlobal.unshift({
+          id: `sess_${Date.now()}`,
+          sessionTitle: `${levelLabel} Attendance Session`,
+          teacherId: tid,
+          learningCenter: primaryCenterName,
+          learningCenterId: primaryCenterId,
+          programLevel: levelLabel,
+          date: attendanceDate.value,
+          time: '—',
+          timestamp: Date.now(),
+          learners: newlySavedLearnersPayload,
+        });
+      }
       localStorage.setItem('als_attendance_sessions', JSON.stringify(allGlobal));
     } catch {
       // ignore
     }
 
-    // 2. Also keep global sessions synced for Attendance Summary reports
-    const globalKey = 'als_attendance_global_sessions';
-    const rawGlobal = localStorage.getItem(globalKey);
-    const globalSessions = rawGlobal ? JSON.parse(rawGlobal) : [];
-    globalSessions.unshift({
-      date: newSessionRecord.date,
-      teacherId: tid,
-      learningCenter: newSessionRecord.learningCenter,
-      records: newSessionRecord.learners.map((l) => ({
-        learnerId: l.id,
-        learnerName: l.name,
-        level: l.level,
-        status: l.status,
-      })),
-      timestamp: Date.now(),
-    });
-    localStorage.setItem(globalKey, JSON.stringify(globalSessions));
-
-    // 3. Sync to backend API (/api/attendance/batch) with authentication
-    try {
-      await recordAttendanceBatch({
-        learningCenterId: matchedCenter?.id,
-        teacherId: tid,
-        sessionDate: newSessionRecord.date,
-        records: newSessionRecord.learners.map((l) => ({
-          learnerId: l.id,
-          status: l.status.toUpperCase(),
-          remarks: l.remarks,
-        })),
-      });
-    } catch (err) {
-      console.warn('Could not sync attendance to backend:', err);
+    const updatedSet = new Set(existingRecordsLearnerIds.value);
+    for (const l of recordsToSave) {
+      updatedSet.add(Number(l.id));
     }
+    existingRecordsLearnerIds.value = updatedSet;
 
-    saveSuccessMessage.value = `Attendance successfully recorded for ${filteredLearners.value.length} learner(s) on ${attendanceDate.value} (${countPresent.value} Present, ${countAbsent.value} Absent).`;
+    const savedPresent = recordsToSave.filter((l) => l.status === 'Present').length;
+    const savedAbsent = recordsToSave.filter((l) => l.status === 'Absent').length;
+    const skippedCount = eligibleMarked.length - recordsToSave.length;
+    const skippedNote =
+      skippedCount > 0
+        ? ` (${skippedCount} already-recorded learner${skippedCount === 1 ? '' : 's'} preserved)`
+        : '';
+
+    saveSuccessMessage.value = `Attendance successfully recorded for ${recordsToSave.length} learner(s) on ${attendanceDate.value} (${savedPresent} Present, ${savedAbsent} Absent)${skippedNote}.`;
     setTimeout(() => {
       saveSuccessMessage.value = '';
     }, 6000);
   } catch (err) {
     console.error('Error saving attendance:', err);
-    errorMessage.value = 'Failed to save attendance record. Please try again.';
+    const apiErr = err?.response?.data?.error;
+    errorMessage.value = apiErr || 'Failed to save attendance record. Please try again.';
+  } finally {
+    savingAttendance.value = false;
   }
 }
 </script>
@@ -906,11 +1157,25 @@ async function saveAttendance() {
   font-weight: bold;
 }
 
-/* 3-Column Horizontal Grid: Learning Center | ALS Level | Date */
+/* Single Date Selector Layout */
 .session-form-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(170px, 1fr));
   gap: 1.15rem;
+  align-items: end;
+}
+
+.form-control-readonly {
+  width: 100%;
+  height: 40px;
+  padding: 0 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #0f172a;
+  background: #f8fafc;
+  box-sizing: border-box;
 }
 
 .form-group {
@@ -1058,31 +1323,41 @@ async function saveAttendance() {
   width: 190px;
 }
 
+.sort-select-wrapper .select-chevron {
+  color: #ffffff;
+}
+
 .sort-select {
   width: 100%;
   height: 42px;
   min-height: 42px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--btn-primary-bg, #1d4ed8);
   border-radius: 8px;
-  padding: 0 1.85rem 0 0.85rem;
+  padding: 0 2rem 0 0.85rem;
   font-size: 0.875rem;
-  font-weight: 500;
-  color: #0f172a;
-  background: #ffffff;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--btn-primary-bg, #1d4ed8);
   outline: none;
   appearance: none;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
   box-sizing: border-box;
 }
 
+.sort-select option {
+  background: #ffffff;
+  color: #0f172a;
+}
+
 .sort-select:hover {
-  border-color: #94a3b8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .sort-select:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--btn-primary-hover, #1e40af);
+  box-shadow: none;
 }
 
 .toolbar-search-wrapper {
@@ -1132,29 +1407,6 @@ async function saveAttendance() {
 
 .clear-search-btn:hover {
   color: #475569;
-}
-
-.btn-apply-filters {
-  height: 42px;
-  min-height: 42px;
-  box-sizing: border-box;
-  padding: 0 1.15rem;
-  background: #2563eb;
-  color: #ffffff;
-  border: none;
-  border-radius: 8px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.15s ease;
-  white-space: nowrap;
-}
-
-.btn-apply-filters:hover {
-  background: #1d4ed8;
 }
 
 .batch-action-bar {
@@ -1522,10 +1774,47 @@ async function saveAttendance() {
   border: 1px solid #fecaca;
 }
 
+.pill-unmarked {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
 .pill-total {
   background: #f1f5f9;
   color: #334155;
   border: 1px solid #e2e8f0;
+}
+
+.footer-save-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.save-date-helper {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.existing-date-warning {
+  margin-top: 0.85rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: 8px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.825rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.existing-date-warning svg {
+  flex-shrink: 0;
+  color: #d97706;
 }
 
 .btn-save-attendance {
@@ -1533,7 +1822,7 @@ async function saveAttendance() {
   align-items: center;
   gap: 0.55rem;
   padding: 0.65rem 1.35rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -1545,7 +1834,7 @@ async function saveAttendance() {
 }
 
 .btn-save-attendance:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
   transform: translateY(-1px);
 }
 
@@ -1553,7 +1842,95 @@ async function saveAttendance() {
   background: #94a3b8;
   cursor: not-allowed;
   opacity: 0.7;
+  box-shadow: none;
   transform: none;
+}
+
+/* Unmarked Confirmation Modal */
+.attendance-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1000;
+}
+
+.attendance-modal-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+  overflow: hidden;
+}
+
+.attendance-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.attendance-modal-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.attendance-modal-close {
+  background: transparent;
+  border: none;
+  font-size: 1.35rem;
+  line-height: 1;
+  color: #64748b;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+}
+
+.attendance-modal-close:hover {
+  color: #0f172a;
+}
+
+.attendance-modal-body {
+  padding: 1.15rem 1.25rem;
+}
+
+.attendance-modal-message {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.attendance-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  padding: 0.9rem 1.25rem;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+}
+
+.btn-modal-cancel {
+  padding: 0.6rem 1.1rem;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-modal-cancel:hover {
+  background: #f1f5f9;
 }
 
 /* Responsive adjustments */

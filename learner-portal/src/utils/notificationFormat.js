@@ -53,21 +53,28 @@ export function getNotificationTypeStyle(visualType) {
 export function getNotificationBadgeLabel(item) {
   const vt = getNotificationVisualType(item);
   if (vt === 'module') return 'Module';
-  if (vt === 'schedule') return 'Adunay ALS Session';
-  if (vt === 'reminder') return 'Pahinumdom';
+  if (vt === 'schedule') return 'Schedule';
+  if (vt === 'reminder') return 'Deadline Reminder';
   if (vt === 'submission') return 'Activity';
-  return 'Pahibalo';
+  return 'Announcement';
 }
 
 export function getNotificationDisplayTitle(item) {
-  if (!item) return 'Anunsyo';
+  if (!item) return 'Announcement';
   const rawTitle = String(item.title || '').trim();
   const lower = rawTitle.toLowerCase();
   const t = String(item.type || '').toUpperCase();
   const st = String(item.sourceType || '').toLowerCase();
 
   if (lower === 'new learning module available' || (t === 'MODULE' && st === 'module')) {
-    return 'Bag-ong Module';
+    return 'New Module';
+  }
+  if (
+    lower.includes('missed deadline') ||
+    lower.includes('past due') ||
+    lower.includes('overdue')
+  ) {
+    return 'Missed Deadline';
   }
   if (
     lower === 'module deadline reminder' ||
@@ -75,26 +82,26 @@ export function getNotificationDisplayTitle(item) {
     t === 'REMINDER' ||
     st === 'module_deadline'
   ) {
-    return 'Duol na ang Deadline';
+    return 'Upcoming Deadline';
   }
   if (lower.includes('activity reviewed') || (st === 'submission' && lower.includes('review'))) {
-    return 'Gitan-aw na sa Teacher';
+    return 'Activity Reviewed';
   }
   if (lower.includes('activity submitted') || t === 'SUBMISSION' || st === 'submission') {
-    return 'Naipasa na ang Activity';
+    return 'Activity Submitted';
   }
   if (t === 'SCHEDULE' || st === 'schedule') {
-    return rawTitle && lower !== 'session' && lower !== 'schedule'
-      ? `Adunay ALS Session: ${rawTitle}`
-      : 'Adunay ALS Session';
+    return rawTitle && lower !== 'session' && lower !== 'schedule' && lower !== 'new schedule'
+      ? `New Schedule: ${rawTitle}`
+      : 'New Schedule';
   }
-  return 'Anunsyo';
+  return 'Announcement';
 }
 
 export function getNotificationAnnouncementTitle(item) {
   if (!item || getNotificationVisualType(item) !== 'announcement') return '';
   const rawTitle = String(item.title || '').trim();
-  if (!rawTitle || rawTitle.toLowerCase() === 'anunsyo') return '';
+  if (!rawTitle || rawTitle.toLowerCase() === 'anunsyo' || rawTitle.toLowerCase() === 'announcement') return '';
   return rawTitle;
 }
 
@@ -110,9 +117,23 @@ export function getNotificationDisplayMessage(item) {
   if (titleLower === 'new learning module available' || (t === 'MODULE' && st === 'module')) {
     const modMatch = raw.match(/added a new learning module:\s*(.+?)\.?$/i);
     if (modMatch && modMatch[1]) {
-      return `Adunay bag-ong module nga pwede na nimong tun-an: ${modMatch[1].trim()}.`;
+      return `Naa kay new module nga ${modMatch[1].trim()}. Pwede na nimo kini i-open.`;
     }
-    return 'Adunay bag-ong module nga pwede na nimong tun-an.';
+    return 'Naa kay new module. Pwede na nimo kini i-open.';
+  }
+
+  // Missed Deadline
+  if (
+    titleLower.includes('missed') ||
+    titleLower.includes('overdue') ||
+    lower.includes('missed deadline') ||
+    lower.includes('past due')
+  ) {
+    const modMatch = raw.match(/learning module,\s*(.+?)(?:,|\.|is\s)/i);
+    if (modMatch && modMatch[1]) {
+      return `Lapas na ang deadline sa module nga ${modMatch[1].trim()}. Dili na ka maka-upload, mag-change, o mag-delete sa imong activity.`;
+    }
+    return 'Lapas na ang deadline sa imong module. Dili na ka maka-upload, mag-change, o mag-delete sa imong activity.';
   }
 
   // Module Deadline Reminder / Activity Due Soon
@@ -124,17 +145,17 @@ export function getNotificationDisplayMessage(item) {
   ) {
     const dueToday = raw.match(/learning module,\s*(.+?),\s*is due today\s*\(([^)]+)\)/i);
     if (dueToday) {
-      return `Karong adlawa (${dueToday[2]}) ang deadline sa module nga ${dueToday[1].trim()}.`;
+      return `Hapit na ang deadline sa module nga ${dueToday[1].trim()}. Ang deadline kay karong adlawa (${dueToday[2]}).`;
     }
     const dueTomorrow = raw.match(/learning module,\s*(.+?),\s*is due tomorrow\s*\(([^)]+)\)/i);
     if (dueTomorrow) {
-      return `Ugma (${dueTomorrow[2]}) ang deadline sa module nga ${dueTomorrow[1].trim()}.`;
+      return `Hapit na ang deadline sa module nga ${dueTomorrow[1].trim()}. Ang deadline kay ugma (${dueTomorrow[2]}).`;
     }
     const dueOn = raw.match(/learning module,\s*(.+?),\s*is due on\s*([^.]+)\./i);
     if (dueOn) {
-      return `Duol na ang deadline sa module nga ${dueOn[1].trim()} sa ${dueOn[2].trim()}.`;
+      return `Hapit na ang deadline sa module nga ${dueOn[1].trim()}. Ang deadline kay ${dueOn[2].trim()}.`;
     }
-    return 'Duol na ang adlaw sa pagpasa sa imong activity.';
+    return 'Hapit na ang deadline sa imong module activity.';
   }
 
   // Activity Reviewed / Submitted
@@ -142,15 +163,15 @@ export function getNotificationDisplayMessage(item) {
     titleLower.includes('activity reviewed') ||
     (st === 'submission' && (lower.includes('reviewed') || lower.includes('graded')))
   ) {
-    return 'Gitan-aw na sa imong teacher ang imong activity.';
+    return 'Na-check na sa imong teacher ang imong activity.';
   }
   if (titleLower.includes('activity submitted') || t === 'SUBMISSION' || st === 'submission') {
-    return 'Nadawat na ang imong gipasa nga activity.';
+    return 'Nadawat na ang imong gi-submit nga activity.';
   }
 
   // Schedule / Session
   if (t === 'SCHEDULE' || st === 'schedule') {
-    if (!raw) return 'Adunay nakatakda nga ALS session.';
+    if (!raw) return 'Naa kay new schedule para sa ALS session.';
     return raw;
   }
 
@@ -186,7 +207,7 @@ export function getNotificationActionLabel(item) {
     url.includes('submission') ||
     titleLower.includes('activity')
   ) {
-    return 'Tan-awa ang Activity';
+    return 'View Activity';
   }
   if (
     url.includes('/modules') ||
@@ -194,9 +215,9 @@ export function getNotificationActionLabel(item) {
     st === 'module' ||
     st === 'module_deadline'
   ) {
-    return 'Ablihi ang Module';
+    return 'Open Module';
   }
-  return 'Ablihi';
+  return 'Open';
 }
 
 export function formatNotificationDateShort(val) {
@@ -216,7 +237,7 @@ export function getNotificationRelativeTime(item) {
   if (isNaN(d.getTime())) return item?.relativeTime || String(rawDate);
 
   const diffMs = Date.now() - d.getTime();
-  if (diffMs >= -120 * 1000 && diffMs < 60 * 1000) return 'Karon lang';
+  if (diffMs >= -120 * 1000 && diffMs < 60 * 1000) return 'Just now';
   if (diffMs < -120 * 1000) return formatNotificationDateShort(d);
 
   const diffMins = Math.floor(diffMs / 60000);
@@ -229,7 +250,7 @@ export function getNotificationRelativeTime(item) {
 }
 
 export function formatNotificationFullDate(val) {
-  if (!val) return 'Bag-o lang';
+  if (!val) return 'Just now';
   const d = new Date(val);
   if (isNaN(d.getTime())) return String(val);
   try {

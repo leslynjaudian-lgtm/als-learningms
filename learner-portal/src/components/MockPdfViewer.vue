@@ -169,14 +169,14 @@
             type="button"
             class="pdf-back-btn"
             @click="handleBack"
-            aria-label="Balik"
-            title="Balik"
+            aria-label="Back"
+            title="Back"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="19" y1="12" x2="5" y2="12"></line>
               <polyline points="12 19 5 12 12 5"></polyline>
             </svg>
-            <span class="pdf-back-label">Balik</span>
+            <span class="pdf-back-label">Back</span>
           </button>
           <div class="viewer-title-wrap">
             <div class="title-meta-line">
@@ -2619,7 +2619,9 @@ watch(
   bottom: 0;
   width: 100%;
   max-width: 100vw;
-  height: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
   z-index: 1000;
   background: #0b0f19;
   color: #f8fafc;
@@ -3443,7 +3445,7 @@ watch(
   font-size: 0.875rem;
   font-weight: 700;
   border-radius: 9999px;
-  background: #165dfc;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.25);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(22, 93, 252, 0.35);
@@ -3453,7 +3455,7 @@ watch(
 }
 
 .immersive-post-test-btn:active {
-  background: #1d4ed8;
+  background: var(--btn-primary-active, #1e3a8a);
   transform: scale(0.98);
 }
 
@@ -3698,7 +3700,7 @@ watch(
   font-size: 0.875rem;
   font-weight: 700;
   border-radius: 10px;
-  background: #165dfc;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   cursor: pointer;
@@ -3708,7 +3710,7 @@ watch(
 }
 
 .proceed-btn:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 /* Confirmation Modal */
@@ -3925,17 +3927,17 @@ watch(
   }
   .download-pdf-btn,
   .nav-icon-btn {
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0;
   }
   .pdf-back-btn {
-    height: 38px;
-    min-height: 38px;
-    padding: 0 0.65rem;
-    font-size: 0.8rem;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 0.7rem;
+    font-size: 0.82rem;
   }
   .viewer-controls-bar {
     padding: 0.35rem 0.45rem;
@@ -4001,14 +4003,14 @@ watch(
     font-size: 0.68rem;
   }
   .zoom-btn {
-    width: 26px;
-    height: 26px;
-    min-width: 26px;
-    min-height: 26px;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
   }
   .zoom-level-text {
-    min-width: 28px;
-    font-size: 0.65rem;
+    min-width: 36px;
+    font-size: 0.74rem;
   }
 }
 

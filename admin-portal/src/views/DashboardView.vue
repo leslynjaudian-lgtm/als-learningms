@@ -1,9 +1,12 @@
 <template>
   <div class="page-container admin-dashboard">
-    <!-- Breadcrumb -->
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <span class="breadcrumb-current">Dashboard</span>
-    </nav>
+    <!-- Top Bar: Breadcrumb & School Year Indicator -->
+    <div class="dashboard-top-bar">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <span class="breadcrumb-current">Dashboard</span>
+      </nav>
+      <DashboardSchoolYearIndicator :refresh-signal="loading" />
+    </div>
 
     <!-- Welcome Header & Refresh Action -->
     <div class="welcome-header-card">
@@ -45,80 +48,6 @@
         </div>
       </div>
     </div>
-
-    <!-- DASHBOARD FILTERS BAR -->
-    <section class="dashboard-filter-card" aria-label="Dashboard Filters">
-      <div class="filter-bar-inner">
-        <div class="filter-title-group">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="filter-icon">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-          </svg>
-          <span class="filter-bar-label">Dashboard Filters</span>
-        </div>
-
-        <div class="filter-controls-grid">
-          <!-- Filter 1: School Year -->
-          <div class="filter-control-item">
-            <label for="filter-school-year" class="filter-item-label">School Year</label>
-            <select
-              id="filter-school-year"
-              v-model="filters.schoolYear"
-              class="filter-select-input"
-              @change="handleFilterChange"
-            >
-              <option value="">All School Years</option>
-              <option v-for="sy in filterOptions.schoolYears" :key="sy" :value="sy">
-                SY {{ sy }}
-              </option>
-            </select>
-          </div>
-
-          <!-- Filter 2: ALS Level -->
-          <div class="filter-control-item">
-            <label for="filter-als-level" class="filter-item-label">ALS Level</label>
-            <select
-              id="filter-als-level"
-              v-model="filters.level"
-              class="filter-select-input"
-              @change="handleFilterChange"
-            >
-              <option value="">All ALS Levels</option>
-              <option value="A&E Elementary">A&amp;E Elementary</option>
-              <option value="A&E Junior High">A&amp;E Junior High</option>
-            </select>
-          </div>
-
-          <!-- Filter 3: Community Learning Center -->
-          <div class="filter-control-item">
-            <label for="filter-clc" class="filter-item-label">Community Learning Center</label>
-            <select
-              id="filter-clc"
-              v-model="filters.learningCenterId"
-              class="filter-select-input"
-              @change="handleFilterChange"
-            >
-              <option value="">All Learning Centers</option>
-              <option
-                v-for="center in filterOptions.learningCenters"
-                :key="center.id"
-                :value="String(center.id)"
-              >
-                {{ center.name }}
-              </option>
-            </select>
-          </div>
-
-          <!-- Clear Filters Button -->
-          <div class="filter-action-item">
-            <ClearFiltersButton
-              :disabled="!hasActiveFilters || loading"
-              aria-label="Clear all filters"
-              @click="resetFilters"
-            />
-          </div>
-        </div>
-      </div>
-    </section>
 
     <!-- Error Banner State -->
     <div v-if="errorMessage" class="dashboard-error-banner" role="alert">
@@ -225,472 +154,194 @@
       </div>
     </section>
 
-    <!-- SECTION 2: LEARNING CENTERS NEEDING ATTENTION -->
-    <section class="dashboard-section" aria-label="Learning Centers Needing Attention">
+    <!-- ROW 3: QUICK ACTIONS (3-COLUMN, 2-ROW DESKTOP GRID) -->
+    <section class="dashboard-section" aria-label="Quick Actions">
       <div class="chart-card">
         <div class="card-box-header-wrap">
           <div>
-            <h2 class="chart-card-title">Learning Centers Needing Attention</h2>
+            <h2 class="chart-card-title">Quick Actions</h2>
             <p class="chart-card-subtitle">
-              Monitor Learning Centers that may need additional support.
+              Direct shortcuts to register learners, add teachers, add learning centers, and administrative workflows
             </p>
           </div>
-          <span
-            v-if="errorMessage && !hasLoadedOnce"
-            class="badge badge-error-pill"
-          >
-            Failed to Load
-          </span>
-          <span
-            v-else-if="loading && !hasLoadedOnce"
-            class="badge badge-neutral-pill"
-          >
-            Checking...
-          </span>
-          <span
-            v-else
-            class="badge"
-            :class="uniqueAttentionCount > 0 ? 'badge-warning-pill' : 'badge-success-pill'"
-          >
-            {{
-              uniqueAttentionCount > 0
-                ? `${uniqueAttentionCount} ${
-                    uniqueAttentionCount === 1
-                      ? 'Learning Center Needs'
-                      : 'Learning Centers Need'
-                  } Attention`
-                : 'All Clear'
-            }}
-          </span>
         </div>
 
-        <div v-if="loading && !hasLoadedOnce" class="chart-loading-box">
-          <div class="spinner"></div>
-          <span>Checking learning centers needing attention...</span>
-        </div>
-
-        <div v-else-if="errorMessage && !hasLoadedOnce" class="attention-error-banner">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="8" x2="12" y2="12" />
-            <line x1="12" y1="16" x2="12.01" y2="16" />
-          </svg>
-          <span>Unable to load monitoring alerts. Please retry.</span>
-        </div>
-
-        <template v-else>
-          <!-- When all alerts are zero: green All Clear banner above the 3 cards -->
-          <div
-            v-if="uniqueAttentionCount === 0"
-            class="attention-clear-banner"
-          >
-            <svg
-              class="attention-clear-icon"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-              <polyline points="22 4 12 14.01 9 11.01" />
-            </svg>
-            <span class="attention-clear-text">
-              All Clear — No Learning Centers currently need attention across attendance, module progress, or recent learning activity.
-            </span>
-          </div>
-
-          <!-- ALWAYS render all three category cards side by side -->
-          <div class="attention-categories-grid">
-            <div
-              v-for="item in attentionCategories"
-              :key="item.key"
-              class="attention-category-card"
-              :class="`theme-${item.key}`"
-            >
-              <div class="attention-item-top">
-                <div class="attention-item-heading-group">
-                  <div class="attention-category-icon-wrap">
-                    <!-- Card 1: Red Calendar Icon -->
-                    <svg
-                      v-if="item.key === 'lowAttendance'"
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                      <line x1="16" y1="2" x2="16" y2="6" />
-                      <line x1="8" y1="2" x2="8" y2="6" />
-                      <line x1="3" y1="10" x2="21" y2="10" />
-                    </svg>
-                    <!-- Card 2: Orange Module Icon -->
-                    <svg
-                      v-else-if="item.key === 'delayedProgress'"
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-                      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-                    </svg>
-                    <!-- Card 3: Blue Clock Icon -->
-                    <svg
-                      v-else
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                      <polyline points="12 6 12 12 16 14" />
-                    </svg>
-                  </div>
-                  <div class="attention-item-heading-wrap">
-                    <h3 class="attention-item-label">{{ item.label }}</h3>
-                    <p class="attention-item-desc">{{ item.description }}</p>
-                  </div>
-                </div>
-                <span
-                  class="attention-count-badge"
-                  :class="item.count > 0 ? 'count-alert' : 'count-zero'"
-                >
-                  {{ formatCenterCategoryCount(item.count) }}
-                </span>
-              </div>
-
-              <!-- When category has affected centers: list them with action buttons -->
-              <div v-if="item.centers && item.centers.length > 0" class="attention-learner-list">
-                <div
-                  v-for="clc in item.centers"
-                  :key="`${item.key}_${clc.id}`"
-                  class="attention-learner-row"
-                >
-                  <div class="attention-learner-info">
-                    <div class="attention-learner-name-line">
-                      <span class="attention-learner-name">{{ clc.name }}</span>
-                    </div>
-                    <div class="attention-learner-sub">
-                      <span v-if="item.key === 'lowAttendance'" class="attention-indicator-text">
-                        Attendance Rate: {{ clc.attendanceRate }}%
-                      </span>
-                      <span v-else-if="item.key === 'delayedProgress'" class="attention-indicator-text">
-                        {{ clc.overdueModulesCount }} Overdue/Delayed
-                      </span>
-                      <span v-else class="attention-indicator-text">
-                        Last Activity: {{ clc.lastActivityDate || 'No recorded activity' }}
-                      </span>
-                      <span class="attention-dot-sep">&bull;</span>
-                      <span class="attention-learner-center">
-                        {{ clc.affectedLearnersCount }} {{ clc.affectedLearnersCount === 1 ? 'Learner' : 'Learners' }}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    class="btn-attention-action"
-                    @click="openCenterMonitoringModal(clc.id, item.actionType)"
-                  >
-                    {{ item.actionLabel }}
-                  </button>
-                </div>
-              </div>
-
-              <!-- When category has zero affected centers: empty-state message -->
-              <div v-else class="attention-category-empty">
-                <svg
-                  class="empty-check-icon"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <polyline points="16 10 11 15 8 12" />
-                </svg>
-                <span>{{ item.emptyMessage }}</span>
-              </div>
-            </div>
-          </div>
-        </template>
-      </div>
-    </section>
-
-    <!-- SECTION 3: TWO-COLUMN BALANCED LAYOUT: LEFT (MODULE USE TABLE) | RIGHT (SCHEDULE & ANNOUNCEMENTS) -->
-    <div class="dashboard-grid-2-balanced dashboard-two-col-layout">
-      <!-- LEFT COLUMN -->
-      <div class="dashboard-column dashboard-col-left">
-        <!-- MODULE USE AND LEARNER'S PROGRESS PREVIEW -->
-        <section class="chart-card module-use-preview-card" aria-label="Module Use and Learner's Progress">
-          <div class="card-box-header-wrap">
-            <div>
-              <h2 class="chart-card-title">Module Use and Learner's Progress</h2>
-              <p class="chart-card-subtitle">
-                Overview of district learners' module progress and recorded assessments.
-              </p>
-            </div>
-            <!-- Month Filter in Upper-Right Corner -->
-            <div class="card-header-filter-wrap">
-              <label for="module-use-month-filter" class="card-filter-label">Month</label>
-              <select
-                id="module-use-month-filter"
-                v-model="selectedModuleUseMonth"
-                class="card-filter-select"
-                aria-label="Filter module use by month"
-                @change="handleModuleUseMonthChange"
-              >
-                <option value="">All Months</option>
-                <option v-for="m in monthOptions" :key="m" :value="m">
-                  {{ m }}
-                </option>
-              </select>
-            </div>
-          </div>
-
-          <div v-if="loading && !hasLoadedOnce" class="chart-loading-box">
-            <div class="spinner"></div>
-            <span>Loading module use and learner progress...</span>
-          </div>
-
-          <div v-else-if="loadingModuleProgress && moduleProgressPreviewLearners.length === 0" class="chart-loading-box">
-            <div class="spinner"></div>
-            <span>Updating module progress for {{ selectedModuleUseMonth || 'selected month' }}...</span>
-          </div>
-
-          <div v-else-if="moduleProgressPreviewLearners.length === 0" class="empty-state-box empty-state-compact">
-            <div class="empty-state-graphic">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        <div class="quick-actions-grid-3">
+          <!-- 1. Register Learner -->
+          <router-link to="/dashboard/learners?action=create" class="quick-action-card-btn">
+            <div class="qa-icon-wrap qa-blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="8.5" cy="7" r="4" />
+                <line x1="20" y1="8" x2="20" y2="14" />
+                <line x1="23" y1="11" x2="17" y2="11" />
               </svg>
             </div>
-            <h3 class="empty-state-title">No module progress records found.</h3>
-            <p class="empty-state-text">Module use and progress records for district learners will appear here.</p>
-          </div>
-
-          <div v-else class="module-use-table-wrap" :class="{ 'is-refreshing': loadingModuleProgress }">
-            <table class="module-use-preview-table">
-              <thead>
-                <tr>
-                  <th class="th-learner-name">Learner Name</th>
-                  <th class="th-center">Mastered</th>
-                  <th class="th-center">Not Mastered</th>
-                  <th class="th-center">Pending</th>
-                  <th class="th-center">Progress (%)</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="learner in moduleProgressPreviewLearners" :key="learner.id" class="preview-table-row">
-                  <td class="td-learner-name">
-                    <span class="learner-name-text">{{ learner.fullName || learner.name }}</span>
-                  </td>
-                  <td class="td-center font-num">{{ learner.mastered }}</td>
-                  <td class="td-center font-num">{{ learner.notMastered }}</td>
-                  <td class="td-center font-num">{{ learner.pending }}</td>
-                  <td class="td-center font-num td-progress">{{ learner.progress }}%</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <!-- Bottom View All Button with Right Arrow -->
-          <div class="card-bottom-action-wrap">
-            <router-link :to="viewAllModuleProgressUrl" class="btn-card-view-all">
-              <span>View All</span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
-            </router-link>
-          </div>
-        </section>
-      </div>
-
-      <!-- RIGHT COLUMN -->
-      <div class="dashboard-column">
-        <!-- 1. UPCOMING SCHEDULE -->
-        <section class="chart-card operational-card-section" aria-label="Upcoming Schedule">
-          <div class="card-box-header-wrap">
-            <div>
-              <h2 class="chart-card-title">Upcoming Schedule</h2>
-              <p class="chart-card-subtitle">
-                Next three upcoming learning sessions or activities across the district
-              </p>
+            <div class="qa-text-wrap">
+              <span class="qa-title">Register Learner</span>
+              <span class="qa-sub">Add a new ALS Learner</span>
             </div>
-            <div class="card-header-actions">
-              <router-link to="/dashboard/schedule" class="link-view-all">
-                <span>View All</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </router-link>
-            </div>
-          </div>
+          </router-link>
 
-          <div v-if="loading && !hasLoadedOnce" class="chart-loading-box">
-            <div class="spinner"></div>
-            <span>Loading upcoming schedules...</span>
-          </div>
-
-          <div v-else-if="upcomingSchedules.length === 0" class="empty-state-box empty-state-compact">
-            <div class="empty-state-graphic">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" />
-                <line x1="3" y1="10" x2="21" y2="10" />
+          <!-- 2. Add Teacher -->
+          <router-link to="/dashboard/teachers?action=create" class="quick-action-card-btn">
+            <div class="qa-icon-wrap qa-blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+                <line x1="19" y1="8" x2="19" y2="14" />
+                <line x1="22" y1="11" x2="16" y2="11" />
               </svg>
             </div>
-            <h3 class="empty-state-title">No upcoming schedules.</h3>
-            <p class="empty-state-text">Upcoming ALS learning sessions, assessments, and district events will be listed here.</p>
-          </div>
-
-          <div v-else class="operational-list">
-            <article
-              v-for="sched in upcomingSchedules"
-              :key="sched.id"
-              class="operational-list-item schedule-item-card"
-            >
-              <div class="oli-top-row">
-                <h3 class="oli-title">{{ sched.title }}</h3>
-                <span v-if="sched.alsLevel" class="meta-pill pill-level">
-                  {{ sched.alsLevel }}
-                </span>
-              </div>
-              <div class="schedule-meta-grid">
-                <span class="oli-meta-item">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                  </svg>
-                  {{ sched.formattedDate || sched.date }}
-                </span>
-                <span class="oli-meta-item">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                  {{ sched.formattedTime }}
-                </span>
-                <span class="oli-meta-item">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                    <circle cx="12" cy="10" r="3" />
-                  </svg>
-                  {{ sched.learningCenter }}
-                </span>
-              </div>
-            </article>
-          </div>
-        </section>
-
-        <!-- 2. ANNOUNCEMENTS -->
-        <section class="chart-card operational-card-section" aria-label="Announcements">
-          <div class="card-box-header-wrap">
-            <div>
-              <h2 class="chart-card-title">Announcements</h2>
-              <p class="chart-card-subtitle">
-                Latest three official announcements and published notices
-              </p>
+            <div class="qa-text-wrap">
+              <span class="qa-title">Add Teacher</span>
+              <span class="qa-sub">Register and assign ALS teacher</span>
             </div>
-            <div class="card-header-actions">
-              <router-link
-                to="/dashboard/announcements?action=create"
-                class="btn-card-action btn-card-primary"
-                title="Create a new district announcement"
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-                <span>Create Announcement</span>
-              </router-link>
-              <router-link to="/dashboard/announcements" class="link-view-all">
-                <span>View All</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </router-link>
+          </router-link>
+
+          <!-- 3. Add Learning Center -->
+          <router-link to="/dashboard/learning-centers?action=create" class="quick-action-card-btn">
+            <div class="qa-icon-wrap qa-blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="2" width="16" height="20" rx="2" />
+                <path d="M9 22v-4h6v4" />
+                <path d="M8 6h.01" /><path d="M16 6h.01" /><path d="M12 6h.01" />
+              </svg>
             </div>
-          </div>
+            <div class="qa-text-wrap">
+              <span class="qa-title">Add Learning Center</span>
+              <span class="qa-sub">Create a new CLC in Naawan</span>
+            </div>
+          </router-link>
 
-          <div v-if="loading && !hasLoadedOnce" class="chart-loading-box">
-            <div class="spinner"></div>
-            <span>Loading announcements...</span>
-          </div>
-
-          <div v-else-if="latestAnnouncements.length === 0" class="empty-state-box empty-state-compact">
-            <div class="empty-state-graphic">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <!-- 4. Create Announcement -->
+          <router-link to="/dashboard/announcements?action=create" class="quick-action-card-btn">
+            <div class="qa-icon-wrap qa-blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                 <path d="M13.73 21a2 2 0 0 1-3.46 0" />
               </svg>
             </div>
-            <h3 class="empty-state-title">No announcements available.</h3>
-            <p class="empty-state-text">Official announcements published by the ALS District Coordinator will appear here.</p>
-          </div>
+            <div class="qa-text-wrap">
+              <span class="qa-title">Create Announcement</span>
+              <span class="qa-sub">Post a district-wide announcement</span>
+            </div>
+          </router-link>
 
-          <div v-else class="operational-list">
-            <article
-              v-for="ann in latestAnnouncements"
-              :key="ann.id"
-              class="operational-list-item"
-            >
-              <div class="oli-top-row">
-                <h3 class="oli-title">{{ ann.title }}</h3>
-                <div class="oli-badges">
-                  <span v-if="ann.isPinned" class="meta-pill pill-priority">
-                    Pinned
-                  </span>
-                  <span class="meta-pill pill-source-admin">
-                    {{ ann.recipients || ann.audience || 'All Centers' }}
-                  </span>
-                </div>
-              </div>
-              <p class="oli-desc">{{ ann.description || ann.content }}</p>
-              <div class="oli-footer-row">
-                <span class="oli-meta-item">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                    <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                  </svg>
-                  Published {{ ann.datePosted || ann.publicationDate }}
-                </span>
-                <button
-                  type="button"
-                  class="btn-read-details-inline"
-                  @click="openAnnouncementDetails(ann)"
-                >
-                  Read details &rarr;
-                </button>
-              </div>
-            </article>
-          </div>
-        </section>
+          <!-- 5. Create Schedule -->
+          <router-link to="/dashboard/schedule?action=create" class="quick-action-card-btn">
+            <div class="qa-icon-wrap qa-blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+                <line x1="12" y1="14" x2="12" y2="18" /><line x1="10" y1="16" x2="14" y2="16" />
+              </svg>
+            </div>
+            <div class="qa-text-wrap">
+              <span class="qa-title">Create Schedule</span>
+              <span class="qa-sub">Schedule an upcoming ALS learning session</span>
+            </div>
+          </router-link>
+
+          <!-- 6. View Reports -->
+          <router-link to="/dashboard/reports" class="quick-action-card-btn">
+            <div class="qa-icon-wrap qa-blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+            </div>
+            <div class="qa-text-wrap">
+              <span class="qa-title">View Reports</span>
+              <span class="qa-sub">Generate district ALS reports</span>
+            </div>
+          </router-link>
+        </div>
       </div>
-    </div>
+    </section>
 
-    <!-- SECTION 4: SEX DISTRIBUTION (LEFT) & MONTHLY ATTENDANCE TREND (RIGHT) SIDE BY SIDE -->
+    <!-- ROW 4: LEARNING CENTER OVERVIEW (FULL-WIDTH TABLE) -->
+    <section class="dashboard-section" aria-label="Learning Center Overview">
+      <div class="chart-card">
+        <div class="card-box-header-wrap">
+          <div>
+            <h2 class="chart-card-title">Learning Center Overview</h2>
+            <p class="chart-card-subtitle">
+              Overview of learner distribution and attendance across the district.
+            </p>
+          </div>
+          <div class="card-header-actions">
+            <router-link to="/dashboard/reports/learning-center-summary" class="link-view-all">
+              <span>View All</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </router-link>
+          </div>
+        </div>
+
+        <div v-if="loading && !hasLoadedOnce" class="chart-loading-box">
+          <div class="spinner"></div>
+          <span>Loading learning center overview...</span>
+        </div>
+
+        <div v-else-if="clcOverview.length === 0" class="empty-state-box empty-state-compact">
+          <div class="empty-state-graphic">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="2" width="16" height="20" rx="2" />
+              <path d="M9 22v-4h6v4" />
+            </svg>
+          </div>
+          <h3 class="empty-state-title">No learning centers found.</h3>
+          <p class="empty-state-text">Registered Community Learning Centers across the district will appear here.</p>
+        </div>
+
+        <div v-else class="dashboard-table-wrap">
+          <table class="module-use-preview-table clc-overview-table">
+            <thead>
+              <tr>
+                <th class="th-learner-name col-clc-name">Learning Center</th>
+                <th class="th-center col-clc-metric">Total Learners</th>
+                <th class="th-center col-clc-metric">A&amp;E Elementary</th>
+                <th class="th-center col-clc-metric">A&amp;E Junior High</th>
+                <th class="th-center col-clc-metric">Attendance Rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="clc in clcOverview" :key="clc.id" class="preview-table-row">
+                <td class="td-learner-name">
+                  <span class="learner-name-text">{{ clc.name }}</span>
+                </td>
+                <td class="td-center font-num">{{ clc.totalLearners }}</td>
+                <td class="td-center font-num">{{ clc.elementaryLearners ?? 0 }}</td>
+                <td class="td-center font-num">{{ clc.juniorHighLearners ?? 0 }}</td>
+                <td class="td-center font-num">
+                  <span v-if="!clc.hasAttendance" class="table-muted-text">No sessions</span>
+                  <span v-else>{{ clc.attendanceRate }}</span>
+                </td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="clc-overview-total-row">
+                <td class="td-learner-name">Total</td>
+                <td class="td-center font-num">{{ clcOverviewTotals.totalLearners }}</td>
+                <td class="td-center font-num">{{ clcOverviewTotals.elementaryLearners }}</td>
+                <td class="td-center font-num">{{ clcOverviewTotals.juniorHighLearners }}</td>
+                <td class="td-center font-num">
+                  <span v-if="!clcOverviewTotals.hasAttendance" class="table-muted-text">No sessions</span>
+                  <span v-else>{{ clcOverviewTotals.attendanceRate }}</span>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ROW 5: STATISTICAL GRAPHS — SEX DISTRIBUTION (LEFT) & MONTHLY ATTENDANCE TREND (RIGHT) -->
     <div class="dashboard-grid-2-balanced">
       <!-- LEFT: SEX DISTRIBUTION BY ALS LEVEL -->
       <section class="chart-card chart-card-section" aria-label="Sex Distribution by ALS Level">
@@ -832,20 +483,20 @@
           <div>
             <h2 class="chart-card-title">Monthly Attendance Trend</h2>
             <p class="chart-card-subtitle">
-              Current school year attendance percentages and recorded ALS sessions
+              Monthly attendance percentages and recorded ALS sessions across the district
             </p>
           </div>
 
           <div class="attendance-kpi-group">
             <div class="kpi-tag">
-              <span class="legend-line-swatch" style="background-color: #2563eb;"></span>
+              <span class="legend-square-swatch" style="background-color: #2563eb;"></span>
               <span>
                 A&amp;E Elementary:
                 <strong>{{ attendanceTrend.elementaryHasRecords ? `${attendanceTrend.elementaryRate}%` : 'No sessions' }}</strong>
               </span>
             </div>
             <div class="kpi-tag">
-              <span class="legend-line-swatch" style="background-color: #0d9488;"></span>
+              <span class="legend-square-swatch" style="background-color: #0d9488;"></span>
               <span>
                 A&amp;E Junior High:
                 <strong>{{ attendanceTrend.juniorHighHasRecords ? `${attendanceTrend.juniorHighRate}%` : 'No sessions' }}</strong>
@@ -854,7 +505,7 @@
             <div class="kpi-tag">
               <span class="kpi-dot bg-purple"></span>
               <span>
-                Recorded ALS Sessions:
+                Recorded Sessions:
                 <strong>{{ attendanceTrend.hasData ? attendanceTrend.totalSessions : 'No sessions' }}</strong>
               </span>
             </div>
@@ -881,37 +532,9 @@
 
         <!-- Monthly Attendance Line Chart (Discontinuous across months without sessions) -->
         <div v-else class="line-chart-wrapper">
-          <div class="line-chart-hover-banner" aria-live="polite">
-            <template v-if="hoveredMonthPoint">
-              <span class="hover-month-name">{{ hoveredMonthPoint.label }}</span>
-              <span class="hover-level-item">
-                <span class="legend-swatch" style="background-color: #2563eb;"></span>
-                A&amp;E Elementary:
-                <strong v-if="hoveredMonthPoint.elementary.hasRecords">
-                  {{ hoveredMonthPoint.elementary.attendancePercentage }}%
-                  ({{ hoveredMonthPoint.elementary.sessionsCount }} {{ hoveredMonthPoint.elementary.sessionsCount === 1 ? 'session' : 'sessions' }})
-                </strong>
-                <span v-else class="text-muted">No sessions</span>
-              </span>
-              <span class="hover-level-item">
-                <span class="legend-swatch" style="background-color: #0d9488;"></span>
-                A&amp;E Junior High:
-                <strong v-if="hoveredMonthPoint.juniorHigh.hasRecords">
-                  {{ hoveredMonthPoint.juniorHigh.attendancePercentage }}%
-                  ({{ hoveredMonthPoint.juniorHigh.sessionsCount }} {{ hoveredMonthPoint.juniorHigh.sessionsCount === 1 ? 'session' : 'sessions' }})
-                </strong>
-                <span v-else class="text-muted">No sessions</span>
-              </span>
-            </template>
-            <template v-else>
-              <span class="hover-hint-text">
-                Hover over a month to inspect recorded ALS sessions and attendance rates. Months without recorded sessions show "No sessions".
-              </span>
-            </template>
-          </div>
-
           <div class="chart-canvas-container">
             <svg
+              ref="trendSvgRef"
               class="trend-line-svg"
               viewBox="0 0 560 225"
               role="img"
@@ -962,11 +585,9 @@
                 v-for="(pt, idx) in attendanceLineChart.points"
                 :key="pt.key || idx"
                 class="month-point-group"
-                @mouseenter="hoveredMonthIndex = idx"
-                @mouseleave="hoveredMonthIndex = null"
               >
                 <line
-                  v-if="hoveredMonthIndex === idx"
+                  v-if="activeTrendTarget?.idx === idx"
                   :x1="pt.x"
                   y1="22"
                   :x2="pt.x"
@@ -976,30 +597,47 @@
                   stroke-dasharray="3 3"
                 />
 
-                <rect
-                  :x="pt.x - 28"
-                  y="18"
-                  width="56"
-                  :height="attendanceLineChart.baselineY - 8"
-                  fill="transparent"
-                  style="cursor: pointer;"
-                >
-                  <title>{{ pt.tooltipText }}</title>
-                </rect>
-
-                <!-- Elementary Point -->
-                <circle
+                <!-- Elementary Series Data Point -->
+                <g
                   v-if="pt.elementary.hasRecords && pt.elemY !== null"
-                  :cx="pt.x"
-                  :cy="pt.elemY"
-                  :r="hoveredMonthIndex === idx ? 6 : 4.5"
-                  fill="#2563eb"
-                  stroke="#ffffff"
-                  stroke-width="2"
-                  class="chart-point"
+                  class="series-point-group"
+                  style="cursor: pointer;"
+                  tabindex="0"
+                  :aria-label="`${formatTrendMonthYear(pt)} A&E Elementary attendance details`"
+                  @mouseenter="handleSeriesHover(idx, 'elementary')"
+                  @mouseleave="handleSeriesLeave(idx, 'elementary')"
+                  @click.stop="handleSeriesClick(idx, 'elementary')"
+                  @keydown.enter.prevent="handleSeriesClick(idx, 'elementary')"
+                  @keydown.space.prevent="handleSeriesClick(idx, 'elementary')"
                 >
-                  <title>{{ pt.label }} — A&amp;E Elementary: {{ pt.elementary.attendancePercentage }}%</title>
-                </circle>
+                  <rect
+                    v-if="pt.juniorHigh.hasRecords && pt.jhsY !== null && Math.abs(pt.elemY - pt.jhsY) < 14"
+                    :x="pt.x - 14"
+                    :y="pt.elemY - 14"
+                    width="14"
+                    height="28"
+                    fill="transparent"
+                    style="cursor: pointer;"
+                  />
+                  <circle
+                    v-else
+                    :cx="pt.x"
+                    :cy="pt.elemY"
+                    r="14"
+                    fill="transparent"
+                    style="cursor: pointer;"
+                  />
+
+                  <circle
+                    :cx="pt.x"
+                    :cy="pt.elemY"
+                    :r="activeTrendTarget?.idx === idx && activeTrendTarget?.series === 'elementary' ? 6 : 4.5"
+                    fill="#2563eb"
+                    stroke="#ffffff"
+                    stroke-width="2"
+                    class="chart-point"
+                  />
+                </g>
 
                 <text
                   v-if="pt.elementary.hasRecords && pt.elemLabelY !== null"
@@ -1007,23 +645,52 @@
                   :y="pt.elemLabelY"
                   class="point-tooltip-text elem-point-text"
                   text-anchor="middle"
+                  style="pointer-events: none;"
                 >
                   {{ pt.elementary.attendancePercentage }}%
                 </text>
 
-                <!-- Junior High Point -->
-                <circle
+                <!-- Junior High Series Data Point -->
+                <g
                   v-if="pt.juniorHigh.hasRecords && pt.jhsY !== null"
-                  :cx="pt.x"
-                  :cy="pt.jhsY"
-                  :r="hoveredMonthIndex === idx ? 6 : 4.5"
-                  fill="#0d9488"
-                  stroke="#ffffff"
-                  stroke-width="2"
-                  class="chart-point"
+                  class="series-point-group"
+                  style="cursor: pointer;"
+                  tabindex="0"
+                  :aria-label="`${formatTrendMonthYear(pt)} A&E Junior High attendance details`"
+                  @mouseenter="handleSeriesHover(idx, 'juniorHigh')"
+                  @mouseleave="handleSeriesLeave(idx, 'juniorHigh')"
+                  @click.stop="handleSeriesClick(idx, 'juniorHigh')"
+                  @keydown.enter.prevent="handleSeriesClick(idx, 'juniorHigh')"
+                  @keydown.space.prevent="handleSeriesClick(idx, 'juniorHigh')"
                 >
-                  <title>{{ pt.label }} — A&amp;E Junior High: {{ pt.juniorHigh.attendancePercentage }}%</title>
-                </circle>
+                  <rect
+                    v-if="pt.elementary.hasRecords && pt.elemY !== null && Math.abs(pt.elemY - pt.jhsY) < 14"
+                    :x="pt.x"
+                    :y="pt.jhsY - 14"
+                    width="14"
+                    height="28"
+                    fill="transparent"
+                    style="cursor: pointer;"
+                  />
+                  <circle
+                    v-else
+                    :cx="pt.x"
+                    :cy="pt.jhsY"
+                    r="14"
+                    fill="transparent"
+                    style="cursor: pointer;"
+                  />
+
+                  <circle
+                    :cx="pt.x"
+                    :cy="pt.jhsY"
+                    :r="activeTrendTarget?.idx === idx && activeTrendTarget?.series === 'juniorHigh' ? 6 : 4.5"
+                    fill="#0d9488"
+                    stroke="#ffffff"
+                    stroke-width="2"
+                    class="chart-point"
+                  />
+                </g>
 
                 <text
                   v-if="pt.juniorHigh.hasRecords && pt.jhsLabelY !== null"
@@ -1031,6 +698,7 @@
                   :y="pt.jhsLabelY"
                   class="point-tooltip-text jhs-point-text"
                   text-anchor="middle"
+                  style="pointer-events: none;"
                 >
                   {{ pt.juniorHigh.attendancePercentage }}%
                 </text>
@@ -1058,51 +726,344 @@
             </svg>
           </div>
 
-          <!-- Monthly Breakdown Pills -->
-          <div class="monthly-breakdown-row">
+          <Teleport to="body">
             <div
-              v-for="(m, mIdx) in attendanceTrend.monthly"
-              :key="m.key"
-              class="month-breakdown-card"
-              :class="{ 'is-hovered': hoveredMonthIndex === mIdx }"
-              @mouseenter="hoveredMonthIndex = mIdx"
-              @mouseleave="hoveredMonthIndex = null"
+              v-if="activeTrendPoint && activeTrendLevelData"
+              ref="trendTooltipRef"
+              class="trend-custom-tooltip"
+              :class="{ 'is-pinned': pinnedTrendTarget !== null }"
+              :style="trendTooltipStyle"
+              role="tooltip"
+              @click.stop
             >
-              <div class="mbc-header">
-                <span class="mbc-month">{{ m.month }}</span>
-                <span class="mbc-sessions-badge">
-                  {{ m.hasRecords && m.sessionsCount > 0 ? `${m.sessionsCount} ${m.sessionsCount === 1 ? 'Session' : 'Sessions'}` : 'No sessions' }}
-                </span>
+              <div class="trend-tooltip-header">
+                <span class="trend-tooltip-title">{{ formatTrendMonthYear(activeTrendPoint) }}</span>
+                <button
+                  v-if="pinnedTrendTarget !== null"
+                  type="button"
+                  class="trend-tooltip-close"
+                  aria-label="Close tooltip"
+                  @mousedown.stop
+                  @click.stop.prevent="closePinnedTooltip"
+                >
+                  &times;
+                </button>
               </div>
-              <div class="mbc-levels-list">
-                <div class="mbc-level-row">
-                  <span class="mbc-level-name">
-                    <span class="legend-swatch-sm" style="background-color: #2563eb;"></span>
-                    A&amp;E Elementary
+
+              <div class="trend-tooltip-body">
+                <div class="trend-tooltip-row trend-tooltip-level-header">
+                  <span class="trend-tooltip-value">
+                    <span
+                      class="legend-swatch-sm"
+                      :style="{ backgroundColor: activeTrendSeries === 'elementary' ? '#2563eb' : '#0d9488' }"
+                    ></span>
+                    {{ activeTrendSeries === 'elementary' ? 'A&E Elementary' : 'A&E Junior High' }}
                   </span>
-                  <strong v-if="m.elementary?.hasRecords && m.elementary.attendancePercentage !== null" class="mbc-level-val text-blue">
-                    {{ m.elementary.attendancePercentage }}%
-                  </strong>
-                  <span v-else class="mbc-no-session">No sessions</span>
                 </div>
-                <div class="mbc-level-row">
-                  <span class="mbc-level-name">
-                    <span class="legend-swatch-sm" style="background-color: #0d9488;"></span>
-                    A&amp;E Junior High
-                  </span>
-                  <strong v-if="m.juniorHigh?.hasRecords && m.juniorHigh.attendancePercentage !== null" class="mbc-level-val text-teal">
-                    {{ m.juniorHigh.attendancePercentage }}%
-                  </strong>
-                  <span v-else class="mbc-no-session">No sessions</span>
+
+                <div class="trend-tooltip-level has-divider">
+                  <div class="trend-tooltip-row">
+                    <span class="trend-tooltip-label">Recorded Sessions</span>
+                    <span class="trend-tooltip-value">
+                      {{
+                        activeTrendLevelData.hasRecords && activeTrendLevelData.sessionsCount > 0
+                          ? activeTrendLevelData.sessionsCount
+                          : 'No sessions'
+                      }}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="trend-tooltip-level has-divider">
+                  <div class="trend-tooltip-row">
+                    <span class="trend-tooltip-label">Attendance Rate</span>
+                    <span
+                      v-if="activeTrendLevelData.hasRecords && activeTrendLevelData.attendancePercentage !== null"
+                      class="trend-tooltip-rate"
+                      :class="activeTrendSeries === 'elementary' ? 'elem-rate' : 'jhs-rate'"
+                    >
+                      {{ activeTrendLevelData.attendancePercentage }}%
+                    </span>
+                    <span v-else class="trend-tooltip-empty">No sessions</span>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          </Teleport>
         </div>
       </section>
     </div>
 
-    <!-- SECTION 5: RECENT ACTIVITIES (LEARNER ACTIVITIES & TEACHER & ADMIN ACTIVITIES TABS) -->
+    <!-- ROW 6: LEARNING PROGRESS (LEFT) & COMMUNICATION (RIGHT: UPCOMING SCHEDULE + ANNOUNCEMENTS) -->
+    <div class="dashboard-grid-2-balanced dashboard-two-col-layout">
+      <!-- LEFT COLUMN: MODULE USE AND LEARNER'S PROGRESS -->
+      <div class="dashboard-column dashboard-col-left">
+        <section class="chart-card module-use-preview-card" aria-label="Module Use and Learner's Progress">
+          <div class="card-box-header-wrap">
+            <div>
+              <h2 class="chart-card-title">Module Use and Learner's Progress</h2>
+              <p class="chart-card-subtitle">
+                Overview of recorded learning assessments across the district.
+              </p>
+            </div>
+            <!-- Month Filter in Upper-Right Corner -->
+            <div class="card-header-filter-wrap">
+              <label for="module-use-month-filter" class="card-filter-label">Month</label>
+              <select
+                id="module-use-month-filter"
+                v-model="selectedModuleUseMonth"
+                class="card-filter-select"
+                aria-label="Filter module use by month"
+                @change="handleModuleUseMonthChange"
+              >
+                <option value="">All Months</option>
+                <option v-for="m in monthOptions" :key="m" :value="m">
+                  {{ m }}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div v-if="loading && !hasLoadedOnce" class="chart-loading-box">
+            <div class="spinner"></div>
+            <span>Loading module use and learner progress...</span>
+          </div>
+
+          <div v-else-if="loadingModuleProgress && moduleProgressByCenter.length === 0" class="chart-loading-box">
+            <div class="spinner"></div>
+            <span>Updating module progress for {{ selectedModuleUseMonth || 'selected month' }}...</span>
+          </div>
+
+          <template v-else>
+            <!-- Three Compact Summary Indicators -->
+            <div class="module-summary-indicators" :class="{ 'is-refreshing': loadingModuleProgress }">
+              <div class="module-summary-chip">
+                <span class="module-chip-label">Mastered</span>
+                <strong class="module-chip-value text-mastered">{{ moduleProgressTotals.mastered }}</strong>
+              </div>
+              <div class="module-summary-chip">
+                <span class="module-chip-label">Not Mastered</span>
+                <strong class="module-chip-value text-not-mastered">{{ moduleProgressTotals.notMastered }}</strong>
+              </div>
+              <div class="module-summary-chip">
+                <span class="module-chip-label">Pending</span>
+                <strong class="module-chip-value text-pending">{{ moduleProgressTotals.pending }}</strong>
+              </div>
+            </div>
+
+            <div v-if="moduleProgressByCenter.length === 0" class="empty-state-box empty-state-compact">
+              <div class="empty-state-graphic">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                </svg>
+              </div>
+              <h3 class="empty-state-title">No module progress records found.</h3>
+              <p class="empty-state-text">Module use and recorded assessment summaries per learning center will appear here.</p>
+            </div>
+
+            <div v-else class="dashboard-table-wrap module-use-table-wrap" :class="{ 'is-refreshing': loadingModuleProgress }">
+              <table class="module-use-preview-table">
+                <thead>
+                  <tr>
+                    <th class="th-learner-name">Learning Center</th>
+                    <th class="th-center">Mastered</th>
+                    <th class="th-center">Not Mastered</th>
+                    <th class="th-center">Pending</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="centerRow in moduleProgressByCenter" :key="centerRow.key" class="preview-table-row">
+                    <td class="td-learner-name">
+                      <span class="learner-name-text">{{ centerRow.learningCenter }}</span>
+                    </td>
+                    <td class="td-center font-num">{{ centerRow.mastered }}</td>
+                    <td class="td-center font-num">{{ centerRow.notMastered }}</td>
+                    <td class="td-center font-num">{{ centerRow.pending }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </template>
+
+          <!-- Bottom View All Button with Right Arrow -->
+          <div class="card-bottom-action-wrap">
+            <router-link :to="viewAllModuleProgressUrl" class="btn-card-view-all">
+              <span>View All</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </router-link>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: UPCOMING SCHEDULE + ANNOUNCEMENTS -->
+      <div class="dashboard-column">
+        <!-- 1. UPCOMING SCHEDULE -->
+        <section class="chart-card operational-card-section" aria-label="Upcoming Schedule">
+          <div class="card-box-header-wrap">
+            <div>
+              <h2 class="chart-card-title">Upcoming Schedule</h2>
+              <p class="chart-card-subtitle">
+                Next three upcoming learning sessions or activities across the district
+              </p>
+            </div>
+            <div class="card-header-actions">
+              <router-link to="/dashboard/schedule" class="link-view-all">
+                <span>View All</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </router-link>
+            </div>
+          </div>
+
+          <div v-if="loading && !hasLoadedOnce" class="chart-loading-box">
+            <div class="spinner"></div>
+            <span>Loading upcoming schedules...</span>
+          </div>
+
+          <div v-else-if="upcomingSchedules.length === 0" class="empty-state-box empty-state-compact">
+            <div class="empty-state-graphic">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </div>
+            <h3 class="empty-state-title">No upcoming schedules.</h3>
+            <p class="empty-state-text">Upcoming ALS learning sessions and district events will be listed here.</p>
+          </div>
+
+          <div v-else class="operational-list">
+            <article
+              v-for="sched in upcomingSchedules"
+              :key="sched.id"
+              class="operational-list-item schedule-item-card"
+            >
+              <div class="oli-top-row">
+                <h3 class="oli-title">{{ sched.title }}</h3>
+                <span v-if="sched.alsLevel" class="meta-pill pill-level">
+                  {{ sched.alsLevel }}
+                </span>
+              </div>
+              <div class="schedule-meta-grid">
+                <span class="oli-meta-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                  {{ sched.formattedDate || sched.date }}
+                </span>
+                <span class="oli-meta-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10" />
+                    <polyline points="12 6 12 12 16 14" />
+                  </svg>
+                  {{ sched.formattedTime }}
+                </span>
+                <span class="oli-meta-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  {{ sched.learningCenter }}
+                </span>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 2. ANNOUNCEMENTS -->
+        <section class="chart-card operational-card-section" aria-label="Announcements">
+          <div class="card-box-header-wrap">
+            <div>
+              <h2 class="chart-card-title">Announcements</h2>
+              <p class="chart-card-subtitle">
+                Latest three official announcements and published notices
+              </p>
+            </div>
+            <div class="card-header-actions">
+              <router-link
+                to="/dashboard/announcements?action=create"
+                class="btn-card-action btn-card-primary"
+                title="Create a new district announcement"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                <span>Create Announcement</span>
+              </router-link>
+              <router-link to="/dashboard/announcements" class="link-view-all">
+                <span>View All</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </router-link>
+            </div>
+          </div>
+
+          <div v-if="loading && !hasLoadedOnce" class="chart-loading-box">
+            <div class="spinner"></div>
+            <span>Loading announcements...</span>
+          </div>
+
+          <div v-else-if="latestAnnouncements.length === 0" class="empty-state-box empty-state-compact">
+            <div class="empty-state-graphic">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+            </div>
+            <h3 class="empty-state-title">No announcements available.</h3>
+            <p class="empty-state-text">Official announcements published by the ALS District Coordinator will appear here.</p>
+          </div>
+
+          <div v-else class="operational-list">
+            <article
+              v-for="ann in latestAnnouncements"
+              :key="ann.id"
+              class="operational-list-item"
+            >
+              <div class="oli-top-row">
+                <h3 class="oli-title">{{ ann.title }}</h3>
+                <div class="oli-badges">
+                  <span v-if="ann.isPinned" class="meta-pill pill-priority">
+                    Pinned
+                  </span>
+                  <span class="meta-pill pill-source-admin">
+                    {{ ann.recipients || ann.audience || 'All Centers' }}
+                  </span>
+                </div>
+              </div>
+              <p class="oli-desc">{{ ann.description || ann.content }}</p>
+              <div class="oli-footer-row">
+                <span class="oli-meta-item">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                  Published {{ ann.datePosted || ann.publicationDate }}
+                </span>
+                <router-link :to="`/dashboard/announcements?view=${ann.id}`" class="btn-read-details-inline">
+                  <span>View Details</span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                    <polyline points="12 5 19 12 12 19"></polyline>
+                  </svg>
+                </router-link>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ROW 7: RECENT ACTIVITIES (FULL-WIDTH) -->
     <section class="dashboard-section" aria-label="Recent Activities">
       <div class="chart-card">
         <div class="card-box-header-wrap recent-activities-header">
@@ -1111,8 +1072,8 @@
             <p class="chart-card-subtitle">
               {{
                 activeActivityTab === 'learners'
-                  ? 'Five most recent recorded activities from learners across the district'
-                  : 'Five most recent actions performed by ALS Teachers and District Administrators'
+                  ? 'Five most recent module completions across the district.'
+                  : 'Five most recent administrative and teaching activities across the district.'
               }}
             </p>
           </div>
@@ -1156,9 +1117,9 @@
                 <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
               </svg>
             </div>
-            <h3 class="empty-state-title">No recent learner activities</h3>
+            <h3 class="empty-state-title">No completed modules yet.</h3>
             <p class="empty-state-text">
-              Assessment submissions, module completions, and activity submissions from district learners will appear here.
+              Completed learner modules will appear here.
             </p>
           </div>
 
@@ -1209,9 +1170,9 @@
                 <polyline points="12 6 12 12 16 14" />
               </svg>
             </div>
-            <h3 class="empty-state-title">No recorded staff activities yet</h3>
+            <h3 class="empty-state-title">No recent activities yet.</h3>
             <p class="empty-state-text">
-              Recent instructional and administrative actions—such as publishing announcements, recording attendance, updating records, or managing schedules—will appear here.
+              Recent administrative and teaching activities will appear here.
             </p>
           </div>
 
@@ -1247,8 +1208,14 @@
 
               <div class="activity-main-info">
                 <div class="activity-learner-row">
-                  <span class="activity-learner-name">{{ tAct.userName }}</span>
-                  <span class="meta-pill" :class="getRoleBadgeClass(tAct.userRole)">
+                  <span class="activity-learner-name">
+                    {{ isCurrentAdminActivity(tAct) ? 'You' : tAct.userName }}
+                  </span>
+                  <span
+                    v-if="!isCurrentAdminActivity(tAct)"
+                    class="meta-pill"
+                    :class="getRoleBadgeClass(tAct.userRole)"
+                  >
                     {{ tAct.userRole || 'Staff' }}
                   </span>
                   <span v-if="tAct.learningCenter" class="meta-pill pill-source-admin">{{ tAct.learningCenter }}</span>
@@ -1263,446 +1230,66 @@
       </div>
     </section>
 
-    <!-- SECTION 6: QUICK ACTIONS (3-COLUMN DESKTOP GRID) -->
-    <section class="dashboard-section" aria-label="Quick Actions">
-      <div class="chart-card">
-        <div class="card-box-header-wrap">
-          <div>
-            <h2 class="chart-card-title">Quick Actions</h2>
-            <p class="chart-card-subtitle">
-              Direct shortcuts to register learners, add teachers, add learning centers, and administrative workflows
-            </p>
-          </div>
-        </div>
-
-        <div class="quick-actions-grid-3">
-          <!-- 1. Register Learner -->
-          <router-link to="/dashboard/learners?action=create" class="quick-action-card-btn">
-            <div class="qa-icon-wrap qa-blue">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="8.5" cy="7" r="4" />
-                <line x1="20" y1="8" x2="20" y2="14" />
-                <line x1="23" y1="11" x2="17" y2="11" />
-              </svg>
-            </div>
-            <div class="qa-text-wrap">
-              <span class="qa-title">Register Learner</span>
-              <span class="qa-sub">Add a new ALS Learner</span>
-            </div>
-          </router-link>
-
-          <!-- 2. Add Teacher -->
-          <router-link to="/dashboard/teachers?action=create" class="quick-action-card-btn">
-            <div class="qa-icon-wrap qa-blue">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-                <line x1="19" y1="8" x2="19" y2="14" />
-                <line x1="22" y1="11" x2="16" y2="11" />
-              </svg>
-            </div>
-            <div class="qa-text-wrap">
-              <span class="qa-title">Add Teacher</span>
-              <span class="qa-sub">Register and assign ALS teacher</span>
-            </div>
-          </router-link>
-
-          <!-- 3. Add Learning Center -->
-          <router-link to="/dashboard/learning-centers?action=create" class="quick-action-card-btn">
-            <div class="qa-icon-wrap qa-blue">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="4" y="2" width="16" height="20" rx="2" />
-                <path d="M9 22v-4h6v4" />
-                <path d="M8 6h.01" /><path d="M16 6h.01" /><path d="M12 6h.01" />
-              </svg>
-            </div>
-            <div class="qa-text-wrap">
-              <span class="qa-title">Add Learning Center</span>
-              <span class="qa-sub">Create a new CLC in Naawan</span>
-            </div>
-          </router-link>
-
-          <!-- 4. Create Announcement -->
-          <router-link to="/dashboard/announcements?action=create" class="quick-action-card-btn">
-            <div class="qa-icon-wrap qa-blue">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-              </svg>
-            </div>
-            <div class="qa-text-wrap">
-              <span class="qa-title">Create Announcement</span>
-              <span class="qa-sub">Post a district-wide announcement</span>
-            </div>
-          </router-link>
-
-          <!-- 5. Create Schedule -->
-          <router-link to="/dashboard/schedule?action=create" class="quick-action-card-btn">
-            <div class="qa-icon-wrap qa-blue">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                <line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" />
-                <line x1="3" y1="10" x2="21" y2="10" />
-                <line x1="12" y1="14" x2="12" y2="18" /><line x1="10" y1="16" x2="14" y2="16" />
-              </svg>
-            </div>
-            <div class="qa-text-wrap">
-              <span class="qa-title">Create Schedule</span>
-              <span class="qa-sub">Schedule an upcoming ALS learning session</span>
-            </div>
-          </router-link>
-
-          <!-- 6. View Reports -->
-          <router-link to="/dashboard/reports" class="quick-action-card-btn">
-            <div class="qa-icon-wrap qa-blue">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-              </svg>
-            </div>
-            <div class="qa-text-wrap">
-              <span class="qa-title">View Reports</span>
-              <span class="qa-sub">Generate district ALS reports</span>
-            </div>
-          </router-link>
-        </div>
-      </div>
-    </section>
-
-    <!-- MODAL 1: ANNOUNCEMENT DETAILS -->
-    <div
-      v-if="selectedAnnouncement"
-      class="dashboard-modal-backdrop"
-      @click.self="selectedAnnouncement = null"
-    >
-      <div class="dashboard-modal-card" role="dialog" aria-modal="true">
-        <div class="dashboard-modal-header">
-          <div class="dashboard-modal-title-wrap">
-            <span class="meta-pill pill-priority">Official Announcement</span>
-            <h3 class="dashboard-modal-title">{{ selectedAnnouncement.title }}</h3>
-            <div class="dashboard-modal-meta">
-              <span class="modal-meta-text">Published: {{ selectedAnnouncement.datePosted || selectedAnnouncement.publicationDate }}</span>
-              <span class="modal-meta-text">&bull; Audience: {{ selectedAnnouncement.recipients || selectedAnnouncement.audience || 'All' }}</span>
-              <span class="modal-meta-text">&bull; Author: {{ selectedAnnouncement.author || 'ALS District Coordinator' }}</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            class="dashboard-modal-close"
-            @click="selectedAnnouncement = null"
-            aria-label="Close modal"
-          >
-            &times;
-          </button>
-        </div>
-        <div class="dashboard-modal-body">
-          <p class="modal-announcement-content">
-            {{ selectedAnnouncement.content || selectedAnnouncement.description }}
-          </p>
-        </div>
-        <div class="dashboard-modal-footer">
-          <button type="button" class="btn btn-outline" @click="selectedAnnouncement = null">
-            Close
-          </button>
-          <router-link to="/dashboard/announcements" class="btn btn-primary" @click="selectedAnnouncement = null">
-            Manage Announcements
-          </router-link>
-        </div>
-      </div>
-    </div>
-
-    <!-- MODAL 2: LEARNING CENTER MONITORING DETAILS MODAL -->
-    <div
-      v-if="selectedMonitoringCenter"
-      class="dashboard-modal-backdrop"
-      @click.self="closeCenterMonitoringModal"
-    >
-      <div class="dashboard-modal-card modal-lg" role="dialog" aria-modal="true">
-        <div class="dashboard-modal-header">
-          <div class="dashboard-modal-title-wrap">
-            <span class="meta-pill pill-source-admin">Learning Center Monitoring Details</span>
-            <h3 class="dashboard-modal-title">{{ selectedMonitoringCenter.name }}</h3>
-            <div class="dashboard-modal-meta">
-              <span class="modal-meta-text">{{ selectedMonitoringCenter.address || 'Naawan District' }}</span>
-              <span class="modal-meta-text">&bull; Assigned ALS Teacher: <strong>{{ selectedMonitoringCenter.assignedTeachers || 'Unassigned' }}</strong></span>
-            </div>
-          </div>
-          <button
-            type="button"
-            class="dashboard-modal-close"
-            @click="closeCenterMonitoringModal"
-            aria-label="Close modal"
-          >
-            &times;
-          </button>
-        </div>
-
-        <!-- Modal Category Tabs -->
-        <div class="modal-tabs-bar">
-          <button
-            type="button"
-            class="modal-tab-btn"
-            :class="{ active: monitoringModalTab === 'attendance' }"
-            @click="monitoringModalTab = 'attendance'"
-          >
-            Attendance Overview
-          </button>
-          <button
-            type="button"
-            class="modal-tab-btn"
-            :class="{ active: monitoringModalTab === 'modules' }"
-            @click="monitoringModalTab = 'modules'"
-          >
-            Delayed Module Progress
-          </button>
-          <button
-            type="button"
-            class="modal-tab-btn"
-            :class="{ active: monitoringModalTab === 'details' }"
-            @click="monitoringModalTab = 'details'"
-          >
-            Center &amp; Activity Details
-          </button>
-        </div>
-
-        <div class="dashboard-modal-body">
-          <!-- TAB 1: ATTENDANCE OVERVIEW -->
-          <div v-if="monitoringModalTab === 'attendance'">
-            <div class="modal-kpi-grid">
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Attendance Status</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.attendanceStatus }}</strong>
-              </div>
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Center Attendance Rate</span>
-                <strong class="modal-kpi-val">
-                  {{ selectedMonitoringCenter.hasSufficientAttendanceData ? `${selectedMonitoringCenter.attendanceRate}%` : 'Insufficient Data' }}
-                </strong>
-              </div>
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Recorded Sessions</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.totalSessions || 0 }}</strong>
-              </div>
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Enrolled Learners</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.totalLearnersCount || 0 }}</strong>
-              </div>
-            </div>
-
-            <h4 class="modal-section-heading">Learner Attendance Breakdown</h4>
-            <div v-if="(selectedMonitoringCenter.allLearnerAttendance || []).length === 0" class="modal-empty-note">
-              No learners enrolled in this Learning Center for the selected filters.
-            </div>
-            <div v-else class="modal-table-wrap">
-              <table class="modal-data-table">
-                <thead>
-                  <tr>
-                    <th>Learner Name</th>
-                    <th>ALS Level</th>
-                    <th>Present</th>
-                    <th>Absent</th>
-                    <th>Total Sessions</th>
-                    <th>Attendance Rate</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="l in selectedMonitoringCenter.allLearnerAttendance" :key="l.id">
-                    <td><strong>{{ l.fullName }}</strong></td>
-                    <td>{{ l.level }}</td>
-                    <td>{{ l.presentCount }}</td>
-                    <td>{{ l.absentCount }}</td>
-                    <td>{{ l.totalSessions }}</td>
-                    <td>
-                      <span
-                        v-if="l.hasRecords"
-                        class="status-tag"
-                        :class="l.attendanceRate < 75 ? 'tag-overdue' : 'tag-completed'"
-                      >
-                        {{ l.attendanceRate }}%
-                      </span>
-                      <span v-else class="status-tag tag-notstarted">Insufficient Data</span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- TAB 2: DELAYED MODULE PROGRESS -->
-          <div v-else-if="monitoringModalTab === 'modules'">
-            <div class="modal-kpi-grid">
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Affected Learners</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.delayedLearnersCount || 0 }}</strong>
-              </div>
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Overdue / Delayed Modules</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.overdueModulesCount || 0 }}</strong>
-              </div>
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Overdue Modules</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.strictOverdueCount || 0 }}</strong>
-              </div>
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Not Mastered Modules</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.notMasteredCount || 0 }}</strong>
-              </div>
-            </div>
-
-            <h4 class="modal-section-heading">Learners with Overdue or Delayed Module Progress</h4>
-            <div v-if="(selectedMonitoringCenter.delayedLearners || []).length === 0" class="modal-empty-note">
-              No learners in this Learning Center currently have overdue or unmastered modules.
-            </div>
-            <div v-else class="modal-table-wrap">
-              <table class="modal-data-table">
-                <thead>
-                  <tr>
-                    <th>Learner Name</th>
-                    <th>ALS Level</th>
-                    <th>Overdue</th>
-                    <th>Not Mastered</th>
-                    <th>Delayed Modules</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="l in selectedMonitoringCenter.delayedLearners" :key="l.id">
-                    <td><strong>{{ l.fullName }}</strong></td>
-                    <td>{{ l.level }}</td>
-                    <td>{{ l.overdueCount }}</td>
-                    <td>{{ l.notMasteredCount }}</td>
-                    <td>
-                      <div class="delayed-mod-tags">
-                        <span
-                          v-for="(dm, idx) in l.delayedModules"
-                          :key="idx"
-                          class="status-tag"
-                          :class="dm.status === 'Overdue' ? 'tag-overdue' : 'tag-inprogress'"
-                        >
-                          {{ dm.title }} ({{ dm.status }})
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- TAB 3: CENTER & ACTIVITY DETAILS -->
-          <div v-else>
-            <div class="modal-kpi-grid">
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Center Status</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.status || 'Active' }}</strong>
-              </div>
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Last Recorded Activity</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.lastActivityDate || 'No recorded activity' }}</strong>
-              </div>
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Assigned ALS Teacher</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.assignedTeachers || 'Unassigned' }}</strong>
-              </div>
-              <div class="modal-kpi-card">
-                <span class="modal-kpi-label">Affected / Enrolled Learners</span>
-                <strong class="modal-kpi-val">{{ selectedMonitoringCenter.totalLearnersCount || 0 }}</strong>
-              </div>
-            </div>
-
-            <h4 class="modal-section-heading">Recent Learning Activity History</h4>
-            <div v-if="(selectedMonitoringCenter.recentEvents || []).length === 0" class="modal-empty-note">
-              No recorded learning activities found for this Learning Center.
-            </div>
-            <div v-else class="modal-table-wrap">
-              <table class="modal-data-table">
-                <thead>
-                  <tr>
-                    <th>Activity Type</th>
-                    <th>Description</th>
-                    <th>Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(ev, idx) in selectedMonitoringCenter.recentEvents" :key="idx">
-                    <td><strong>{{ ev.type }}</strong></td>
-                    <td>{{ ev.description }}</td>
-                    <td>{{ ev.date }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <div class="dashboard-modal-footer">
-          <button type="button" class="btn btn-outline" @click="closeCenterMonitoringModal">
-            Close
-          </button>
-          <router-link
-            v-if="monitoringModalTab === 'attendance'"
-            :to="{ path: '/dashboard/reports/attendance-summary', query: { center: selectedMonitoringCenter.name } }"
-            class="btn btn-primary"
-            @click="closeCenterMonitoringModal"
-          >
-            Open Filtered Attendance Report &rarr;
-          </router-link>
-          <router-link
-            v-else-if="monitoringModalTab === 'modules'"
-            :to="{ path: '/dashboard/reports/module-progress', query: { center: selectedMonitoringCenter.name } }"
-            class="btn btn-primary"
-            @click="closeCenterMonitoringModal"
-          >
-            Open Filtered Module Progress Report &rarr;
-          </router-link>
-          <router-link
-            v-else
-            :to="{ path: '/dashboard/learning-centers', query: { search: selectedMonitoringCenter.name } }"
-            class="btn btn-primary"
-            @click="closeCenterMonitoringModal"
-          >
-            Open Learning Center Directory &rarr;
-          </router-link>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
+import DashboardSchoolYearIndicator from '../components/DashboardSchoolYearIndicator.vue';
 import { getAdminDashboardData } from '../api/dashboard.js';
 import { getModuleProgressReport } from '../api/reports.js';
+import { useAdminSession } from '../composables/useAdminSession.js';
 
 const router = useRouter();
+const { currentAdmin } = useAdminSession();
+
+const currentAdminUserId = computed(() => {
+  const id = currentAdmin.value?.userId ?? currentAdmin.value?.id;
+  return id !== undefined && id !== null && id !== '' ? Number(id) : null;
+});
 
 const loading = ref(true);
 const hasLoadedOnce = ref(false);
 const errorMessage = ref('');
-const hoveredMonthIndex = ref(null);
-const selectedAnnouncement = ref(null);
-const selectedMonitoringCenter = ref(null);
-const monitoringModalTab = ref('attendance');
+const hoveredTrendTarget = ref(null);
+const pinnedTrendTarget = ref(null);
+const suppressedHoverTarget = ref(null);
+const trendSvgRef = ref(null);
+const trendTooltipRef = ref(null);
+const trendTooltipStyle = ref({ top: '0px', left: '0px' });
 
-// Dashboard Filters
-const filters = reactive({
-  schoolYear: '',
-  level: '',
-  learningCenterId: '',
-});
+// Row 4: Learning Center Overview
+const clcOverview = ref([]);
 
-const filterOptions = ref({
-  schoolYears: [],
-  levels: ['A&E Elementary', 'A&E Junior High'],
-  learningCenters: [],
-});
+const clcOverviewTotals = computed(() => {
+  let totalLearners = 0;
+  let elementaryLearners = 0;
+  let juniorHighLearners = 0;
+  let presentCount = 0;
+  let totalAttendanceCount = 0;
 
-const hasActiveFilters = computed(() => {
-  return Boolean(filters.schoolYear || filters.level || filters.learningCenterId);
+  for (const clc of clcOverview.value || []) {
+    totalLearners += Number(clc.totalLearners || 0);
+    elementaryLearners += Number(clc.elementaryLearners || 0);
+    juniorHighLearners += Number(clc.juniorHighLearners || 0);
+    if (clc.hasAttendance) {
+      presentCount += Number(clc.presentAttendanceCount || 0);
+      totalAttendanceCount += Number(clc.totalAttendanceCount || 0);
+    }
+  }
+
+  const hasAttendance = totalAttendanceCount > 0;
+  const rate = hasAttendance ? `${Math.round((presentCount / totalAttendanceCount) * 100)}%` : 'No sessions';
+
+  return {
+    totalLearners,
+    elementaryLearners,
+    juniorHighLearners,
+    hasAttendance,
+    attendanceRate: rate,
+  };
 });
 
 // Row 3: Overview Cards
@@ -1753,10 +1340,60 @@ const attendanceTrend = ref({
   monthly: [],
 });
 
-// Module Use and Learner's Progress Preview (Dynamic Table with Month Filter)
-const moduleProgressPreviewLearners = ref([]);
+// Module Use and Learner's Progress (Aggregated per Learning Center with Month Filter)
+const moduleProgressLearners = ref([]);
+const moduleProgressTotals = ref({
+  mastered: 0,
+  notMastered: 0,
+  pending: 0,
+});
 const selectedModuleUseMonth = ref('');
 const loadingModuleProgress = ref(false);
+
+const moduleProgressByCenter = computed(() => {
+  const centerMap = new Map();
+
+  for (const clc of clcOverview.value || []) {
+    const key = clc.id ? `id_${clc.id}` : `name_${String(clc.name || '').trim().toLowerCase()}`;
+    centerMap.set(key, {
+      key,
+      learningCenterId: clc.id || null,
+      learningCenter: clc.name || 'Learning Center',
+      mastered: 0,
+      notMastered: 0,
+      pending: 0,
+    });
+  }
+
+  for (const learner of moduleProgressLearners.value || []) {
+    const centerName = (learner.learningCenter && learner.learningCenter !== '—')
+      ? String(learner.learningCenter).trim()
+      : 'Unassigned';
+    const key = learner.learningCenterId
+      ? `id_${learner.learningCenterId}`
+      : `name_${centerName.toLowerCase()}`;
+
+    if (!centerMap.has(key)) {
+      centerMap.set(key, {
+        key,
+        learningCenterId: learner.learningCenterId || null,
+        learningCenter: centerName,
+        mastered: 0,
+        notMastered: 0,
+        pending: 0,
+      });
+    }
+
+    const row = centerMap.get(key);
+    row.mastered += Number(learner.mastered || 0);
+    row.notMastered += Number(learner.notMastered || 0);
+    row.pending += Number(learner.pending || 0);
+  }
+
+  return Array.from(centerMap.values()).sort((a, b) =>
+    a.learningCenter.localeCompare(b.learningCenter)
+  );
+});
 
 const monthOptions = [
   'January',
@@ -1773,101 +1410,26 @@ const monthOptions = [
   'December',
 ];
 
-// Learning Centers Needing Attention
-const learningCentersNeedingAttention = ref({
-  hasIssues: false,
-  totalIssues: 0,
-  lowAttendanceCount: 0,
-  delayedProgressCount: 0,
-  noRecentActivityCount: 0,
-  lowAttendanceCenters: [],
-  delayedProgressCenters: [],
-  noRecentActivityCenters: [],
-  centersDetails: [],
-});
-
-const uniqueAttentionCount = computed(() => {
-  const centerIdSet = new Set();
-  const att = learningCentersNeedingAttention.value || {};
-  (att.lowAttendanceCenters || []).forEach((c) => c?.id && centerIdSet.add(c.id));
-  (att.delayedProgressCenters || []).forEach((c) => c?.id && centerIdSet.add(c.id));
-  (att.noRecentActivityCenters || []).forEach((c) => c?.id && centerIdSet.add(c.id));
-  return centerIdSet.size;
-});
-
-const attentionCategories = computed(() => {
-  const att = learningCentersNeedingAttention.value || {};
-  const lowCenters = Array.isArray(att.lowAttendanceCenters) ? att.lowAttendanceCenters : [];
-  const delayedCenters = Array.isArray(att.delayedProgressCenters) ? att.delayedProgressCenters : [];
-  const inactiveCenters = Array.isArray(att.noRecentActivityCenters) ? att.noRecentActivityCenters : [];
-
-  return [
-    {
-      key: 'lowAttendance',
-      label: 'Low Attendance',
-      description: 'Attendance rate below 75% (with sufficient data).',
-      actionType: 'attendance',
-      actionLabel: 'View Attendance',
-      centers: lowCenters,
-      count: lowCenters.length,
-      emptyMessage: 'No Learning Centers with low attendance.',
-    },
-    {
-      key: 'delayedProgress',
-      label: 'Delayed Module Progress',
-      description: 'Learners with overdue modules or delayed progress.',
-      actionType: 'modules',
-      actionLabel: 'View Module Progress',
-      centers: delayedCenters,
-      count: delayedCenters.length,
-      emptyMessage: 'No Learning Centers with delayed module progress.',
-    },
-    {
-      key: 'noRecentActivity',
-      label: 'No Recent Learning Activity',
-      description: 'No recorded learning activity in the last 30 days.',
-      actionType: 'details',
-      actionLabel: 'View Details',
-      centers: inactiveCenters,
-      count: inactiveCenters.length,
-      emptyMessage: 'No Learning Centers with inactive learning activity.',
-    },
-  ];
-});
-
-function formatCenterCategoryCount(count) {
-  const n = Number(count) || 0;
-  if (n === 1) return '1 Center';
-  return `${n} Centers`;
-}
-
 // Recent Activities Tabs (Learner Activities vs Teacher & Admin Activities)
 const recentLearnerActivities = ref([]);
 const recentStaffActivities = ref([]);
 const activeActivityTab = ref('learners');
-
-function openAnnouncementDetails(item) {
-  selectedAnnouncement.value = item;
-}
-
-function openCenterMonitoringModal(centerId, defaultTab = 'attendance') {
-  const detailsList = learningCentersNeedingAttention.value.centersDetails || [];
-  const found = detailsList.find((c) => Number(c.id) === Number(centerId));
-  if (found) {
-    selectedMonitoringCenter.value = found;
-    monitoringModalTab.value = defaultTab;
-  }
-}
-
-function closeCenterMonitoringModal() {
-  selectedMonitoringCenter.value = null;
-}
 
 function getRoleBadgeClass(role) {
   const norm = String(role || '').toUpperCase();
   if (norm.includes('ADMIN')) return 'pill-priority';
   if (norm.includes('LEARNER')) return 'pill-level';
   return 'pill-source-admin';
+}
+
+function isCurrentAdminActivity(tAct) {
+  if (!tAct || currentAdminUserId.value === null) return false;
+  const actorId = tAct.actorUserId ?? tAct.userId ?? tAct.authorId ?? null;
+  if (actorId === null || actorId === undefined || actorId === '') return false;
+  return (
+    Number(actorId) === currentAdminUserId.value &&
+    String(tAct.userRole || '').trim().toLowerCase() === 'admin'
+  );
 }
 
 function getMonthDateRange(monthName, schoolYear) {
@@ -1905,22 +1467,13 @@ function getMonthDateRange(monthName, schoolYear) {
 const viewAllModuleProgressUrl = computed(() => {
   const query = {};
   if (selectedModuleUseMonth.value) {
-    const range = getMonthDateRange(selectedModuleUseMonth.value, filters.schoolYear);
+    const range = getMonthDateRange(selectedModuleUseMonth.value);
     if (range) {
       query.fromDate = range.fromDate;
       query.toDate = range.toDate;
       query.month = selectedModuleUseMonth.value;
       if (range.year) query.year = String(range.year);
     }
-  }
-  if (filters.schoolYear) {
-    query.schoolYear = filters.schoolYear;
-  }
-  if (filters.level) {
-    query.level = filters.level;
-  }
-  if (filters.learningCenterId) {
-    query.learningCenterId = filters.learningCenterId;
   }
   return {
     path: '/dashboard/reports/module-progress',
@@ -1932,16 +1485,9 @@ async function fetchModuleProgressPreview() {
   loadingModuleProgress.value = true;
   try {
     const reportParams = {};
-    if (filters.level) reportParams.programLevel = filters.level;
-    if (filters.learningCenterId) {
-      reportParams.learningCenterId = filters.learningCenterId;
-    }
-    if (filters.schoolYear) {
-      reportParams.schoolYear = filters.schoolYear;
-    }
 
     if (selectedModuleUseMonth.value) {
-      const range = getMonthDateRange(selectedModuleUseMonth.value, filters.schoolYear);
+      const range = getMonthDateRange(selectedModuleUseMonth.value);
       if (range) {
         reportParams.fromDate = range.fromDate;
         reportParams.toDate = range.toDate;
@@ -1956,23 +1502,26 @@ async function fetchModuleProgressPreview() {
         ? moduleReportData.all
         : [...(moduleReportData.male || []), ...(moduleReportData.female || [])];
 
-      // Consistent alphabetical ordering by learner full name
-      const sortedLearners = [...rawLearners].sort((a, b) => {
-        const nameA = (a.fullName || a.name || '').trim().toLowerCase();
-        const nameB = (b.fullName || b.name || '').trim().toLowerCase();
-        return nameA.localeCompare(nameB);
-      });
+      moduleProgressLearners.value = rawLearners;
 
-      moduleProgressPreviewLearners.value = sortedLearners.map((l) => ({
-        id: l.id,
-        fullName: l.fullName || l.name || 'Learner',
-        mastered: Number(l.mastered || 0),
-        notMastered: Number(l.notMastered || 0),
-        pending: Number(l.pending || 0),
-        progress: Number(l.progress || 0),
-      }));
+      const meta = moduleReportData.meta || {};
+      moduleProgressTotals.value = {
+        mastered:
+          meta.totalMastered !== undefined
+            ? Number(meta.totalMastered || 0)
+            : rawLearners.reduce((sum, l) => sum + Number(l.mastered || 0), 0),
+        notMastered:
+          meta.totalNotMastered !== undefined
+            ? Number(meta.totalNotMastered || 0)
+            : rawLearners.reduce((sum, l) => sum + Number(l.notMastered || 0), 0),
+        pending:
+          meta.totalPending !== undefined
+            ? Number(meta.totalPending || 0)
+            : rawLearners.reduce((sum, l) => sum + Number(l.pending || 0), 0),
+      };
     } else {
-      moduleProgressPreviewLearners.value = [];
+      moduleProgressLearners.value = [];
+      moduleProgressTotals.value = { mastered: 0, notMastered: 0, pending: 0 };
     }
   } catch (err) {
     console.warn('Could not load module progress report preview for dashboard:', err);
@@ -1989,20 +1538,9 @@ async function fetchDashboardData() {
   loading.value = true;
   errorMessage.value = '';
   try {
-    const data = await getAdminDashboardData({
-      schoolYear: filters.schoolYear,
-      level: filters.level,
-      learningCenterId: filters.learningCenterId,
-    });
+    const data = await getAdminDashboardData({});
 
     if (data) {
-      if (data.filterOptions) {
-        filterOptions.value = {
-          schoolYears: Array.isArray(data.filterOptions.schoolYears) ? data.filterOptions.schoolYears : [],
-          levels: ['A&E Elementary', 'A&E Junior High'],
-          learningCenters: Array.isArray(data.filterOptions.learningCenters) ? data.filterOptions.learningCenters : [],
-        };
-      }
       if (data.summary) summary.value = data.summary;
       if (Array.isArray(data.latestAnnouncements)) {
         latestAnnouncements.value = data.latestAnnouncements.slice(0, 3);
@@ -2021,21 +1559,7 @@ async function fetchDashboardData() {
       }
       if (data.sexDistributionByLevel) sexDistributionByLevel.value = data.sexDistributionByLevel;
       if (data.attendanceTrend) attendanceTrend.value = data.attendanceTrend;
-      if (data.learningCentersNeedingAttention) {
-        learningCentersNeedingAttention.value = data.learningCentersNeedingAttention;
-      } else if (data.needsAttention) {
-        learningCentersNeedingAttention.value = {
-          hasIssues: Boolean(data.needsAttention.hasIssues),
-          totalIssues: Number(data.needsAttention.totalIssues || 0),
-          lowAttendanceCount: Number(data.needsAttention.lowAttendanceCount || 0),
-          delayedProgressCount: Number(data.needsAttention.delayedProgressCount || 0),
-          noRecentActivityCount: Number(data.needsAttention.noRecentActivityCount || data.needsAttention.inactiveCentersCount || 0),
-          lowAttendanceCenters: Array.isArray(data.needsAttention.lowAttendanceCenters) ? data.needsAttention.lowAttendanceCenters : [],
-          delayedProgressCenters: Array.isArray(data.needsAttention.delayedProgressCenters) ? data.needsAttention.delayedProgressCenters : [],
-          noRecentActivityCenters: Array.isArray(data.needsAttention.noRecentActivityCenters) ? data.needsAttention.noRecentActivityCenters : [],
-          centersDetails: Array.isArray(data.needsAttention.centersDetails) ? data.needsAttention.centersDetails : [],
-        };
-      }
+      clcOverview.value = Array.isArray(data.clcOverview) ? data.clcOverview : [];
 
       // Recent activities categorized
       if (Array.isArray(data.recentLearnerActivities)) {
@@ -2064,21 +1588,6 @@ async function fetchDashboardData() {
   } finally {
     loading.value = false;
   }
-}
-
-function handleFilterChange() {
-  hoveredMonthIndex.value = null;
-  fetchDashboardData();
-  fetchModuleProgressPreview();
-}
-
-function resetFilters() {
-  filters.schoolYear = '';
-  filters.level = '';
-  filters.learningCenterId = '';
-  hoveredMonthIndex.value = null;
-  fetchDashboardData();
-  fetchModuleProgressPreview();
 }
 
 function handleManualRefresh() {
@@ -2212,6 +1721,7 @@ const attendanceLineChart = computed(() => {
   if (months.length === 0) {
     return {
       baselineY,
+      hitWidth: 56,
       yGrid,
       points: [],
       elementarySegments: [],
@@ -2221,6 +1731,7 @@ const attendanceLineChart = computed(() => {
 
   const count = months.length;
   const stepX = count > 1 ? (endX - startX) / (count - 1) : 0;
+  const hitWidth = count > 1 ? Math.max(24, Math.floor(stepX * 10) / 10) : 56;
 
   const points = months.map((m, idx) => {
     const x = count === 1 ? (startX + endX) / 2 : Math.round((startX + idx * stepX) * 10) / 10;
@@ -2271,6 +1782,8 @@ const attendanceLineChart = computed(() => {
     return {
       key: m.key,
       label: m.month,
+      hasRecords: Boolean(m.hasRecords),
+      sessionsCount: Number(m.sessionsCount || 0),
       x,
       elemY,
       jhsY,
@@ -2295,6 +1808,7 @@ const attendanceLineChart = computed(() => {
 
   return {
     baselineY,
+    hitWidth,
     yGrid,
     points,
     elementarySegments,
@@ -2302,14 +1816,188 @@ const attendanceLineChart = computed(() => {
   };
 });
 
-const hoveredMonthPoint = computed(() => {
-  if (hoveredMonthIndex.value === null) return null;
-  return attendanceLineChart.value.points[hoveredMonthIndex.value] || null;
+const activeTrendTarget = computed(() => {
+  return pinnedTrendTarget.value || hoveredTrendTarget.value;
+});
+
+const activeTrendPoint = computed(() => {
+  if (!activeTrendTarget.value) return null;
+  return attendanceLineChart.value.points[activeTrendTarget.value.idx] || null;
+});
+
+const activeTrendSeries = computed(() => {
+  return activeTrendTarget.value?.series || null;
+});
+
+const activeTrendLevelData = computed(() => {
+  const pt = activeTrendPoint.value;
+  const series = activeTrendSeries.value;
+  if (!pt || !series) return null;
+  return series === 'elementary' ? pt.elementary : pt.juniorHigh;
+});
+
+function isSameTrendTarget(a, b) {
+  return Boolean(a && b && a.idx === b.idx && a.series === b.series);
+}
+
+const TREND_MONTHS_LONG = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function formatTrendMonthYear(pt) {
+  if (!pt) return '';
+  const key = String(pt.key || '');
+  const match = key.match(/^(\d{4})-(\d{2})$/);
+  if (match) {
+    const year = match[1];
+    const mIdx = parseInt(match[2], 10) - 1;
+    if (mIdx >= 0 && mIdx < 12) {
+      return `${TREND_MONTHS_LONG[mIdx]} ${year}`;
+    }
+  }
+  return pt.label || '';
+}
+
+function computeTooltipCoords(pt, series = null) {
+  const svgEl = trendSvgRef.value;
+  if (!pt || !svgEl) return null;
+
+  const svgRect = svgEl.getBoundingClientRect();
+  const tipEl = trendTooltipRef.value;
+  const tipWidth = tipEl?.offsetWidth || 245;
+  const tipHeight = tipEl?.offsetHeight || 135;
+
+  const scaleX = svgRect.width / 560;
+  const scaleY = svgRect.height / 225;
+
+  const targetSeries = series || activeTrendSeries.value;
+  let svgAnchorY = attendanceLineChart.value.baselineY - 24;
+  if (targetSeries === 'elementary' && pt.elemY !== null) {
+    svgAnchorY = pt.elemY;
+  } else if (targetSeries === 'juniorHigh' && pt.jhsY !== null) {
+    svgAnchorY = pt.jhsY;
+  } else {
+    const ys = [];
+    if (pt.elemY !== null) ys.push(pt.elemY);
+    if (pt.jhsY !== null) ys.push(pt.jhsY);
+    if (ys.length > 0) {
+      svgAnchorY = ys.reduce((a, b) => a + b, 0) / ys.length;
+    }
+  }
+
+  const pointViewportX = svgRect.left + pt.x * scaleX;
+  const pointViewportY = svgRect.top + svgAnchorY * scaleY;
+
+  const minLeft = Math.max(8, svgRect.left + 4);
+  const maxLeft = Math.min(window.innerWidth - tipWidth - 8, svgRect.right - tipWidth - 4);
+  const offset = 16;
+
+  let left = pt.x < 330 ? pointViewportX + offset : pointViewportX - tipWidth - offset;
+  if (left > maxLeft) left = pointViewportX - tipWidth - offset;
+  if (left < minLeft) left = pointViewportX + offset;
+  left = Math.max(8, Math.min(window.innerWidth - tipWidth - 8, left));
+
+  const minTop = Math.max(8, svgRect.top + 4);
+  const maxTop = Math.min(window.innerHeight - tipHeight - 8, svgRect.bottom - tipHeight - 4);
+  let top = pointViewportY - tipHeight / 2;
+  top = Math.max(minTop, Math.min(maxTop, top));
+
+  return {
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+  };
+}
+
+async function updateTrendTooltipPosition(ptOverride = null, seriesOverride = null) {
+  const pt = ptOverride || activeTrendPoint.value;
+  const series = seriesOverride || activeTrendSeries.value;
+  const immediate = computeTooltipCoords(pt, series);
+  if (immediate) trendTooltipStyle.value = immediate;
+  await nextTick();
+  const refined = computeTooltipCoords(ptOverride || activeTrendPoint.value, seriesOverride || activeTrendSeries.value);
+  if (refined) trendTooltipStyle.value = refined;
+}
+
+function handleSeriesHover(idx, series) {
+  const target = { idx, series };
+  if (isSameTrendTarget(suppressedHoverTarget.value, target)) return;
+  hoveredTrendTarget.value = target;
+  if (pinnedTrendTarget.value === null) {
+    updateTrendTooltipPosition(attendanceLineChart.value.points[idx] || null, series);
+  }
+}
+
+function handleSeriesLeave(idx, series) {
+  const target = { idx, series };
+  if (isSameTrendTarget(suppressedHoverTarget.value, target)) {
+    suppressedHoverTarget.value = null;
+  }
+  if (isSameTrendTarget(hoveredTrendTarget.value, target)) {
+    hoveredTrendTarget.value = null;
+  }
+}
+
+function handleSeriesClick(idx, series) {
+  const target = { idx, series };
+  suppressedHoverTarget.value = null;
+  if (isSameTrendTarget(pinnedTrendTarget.value, target)) {
+    pinnedTrendTarget.value = null;
+    hoveredTrendTarget.value = null;
+    suppressedHoverTarget.value = target;
+  } else {
+    pinnedTrendTarget.value = target;
+    hoveredTrendTarget.value = target;
+    updateTrendTooltipPosition(attendanceLineChart.value.points[idx] || null, series);
+  }
+}
+
+function closePinnedTooltip() {
+  const closed = pinnedTrendTarget.value || hoveredTrendTarget.value;
+  suppressedHoverTarget.value = closed ? { ...closed } : null;
+  pinnedTrendTarget.value = null;
+  hoveredTrendTarget.value = null;
+}
+
+function handleTrendDocumentClick(e) {
+  if (pinnedTrendTarget.value === null) return;
+  const tipEl = trendTooltipRef.value;
+  if (tipEl && tipEl.contains(e.target)) return;
+  if (e.target.closest && e.target.closest('.series-point-group')) return;
+  pinnedTrendTarget.value = null;
+  hoveredTrendTarget.value = null;
+}
+
+function handleTrendKeydown(e) {
+  if (e.key === 'Escape' && pinnedTrendTarget.value !== null) {
+    closePinnedTooltip();
+  }
+}
+
+function handleTrendReposition() {
+  if (activeTrendPoint.value) {
+    updateTrendTooltipPosition();
+  }
+}
+
+watch(activeTrendPoint, (pt) => {
+  if (pt) updateTrendTooltipPosition();
 });
 
 onMounted(() => {
   fetchDashboardData();
   fetchModuleProgressPreview();
+  document.addEventListener('click', handleTrendDocumentClick);
+  document.addEventListener('keydown', handleTrendKeydown);
+  window.addEventListener('resize', handleTrendReposition);
+  window.addEventListener('scroll', handleTrendReposition, true);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', handleTrendDocumentClick);
+  document.removeEventListener('keydown', handleTrendKeydown);
+  window.removeEventListener('resize', handleTrendReposition);
+  window.removeEventListener('scroll', handleTrendReposition, true);
 });
 </script>
 
@@ -2652,6 +2340,8 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  height: 100%;
+  min-height: 0;
 }
 
 .dashboard-col-left {
@@ -2705,24 +2395,95 @@ onMounted(() => {
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
 }
 
-.module-use-table-wrap {
-  flex: 1;
+.dashboard-table-wrap {
   width: 100%;
-  min-height: 0;
-  overflow-y: auto;
   overflow-x: auto;
-  margin-top: 1rem;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   background: #ffffff;
-  scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 #f8fafc;
 }
 
-.module-use-table-wrap.is-refreshing {
+.dashboard-table-wrap.is-refreshing {
   opacity: 0.6;
   pointer-events: none;
   transition: opacity 0.15s ease;
+}
+
+.clc-overview-table .col-clc-name {
+  width: 36%;
+}
+
+.clc-overview-table .col-clc-metric {
+  width: 16%;
+}
+
+.clc-overview-table tbody tr:last-child td {
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.clc-overview-total-row td {
+  background-color: #f8fafc;
+  font-weight: 700;
+  color: #0f172a;
+  border-bottom: none;
+}
+
+.table-muted-text {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.module-summary-indicators {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.module-summary-indicators.is-refreshing {
+  opacity: 0.6;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.module-summary-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 0.875rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.module-chip-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.module-chip-value {
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.module-chip-value.text-mastered {
+  color: #059669;
+}
+
+.module-chip-value.text-not-mastered {
+  color: #dc2626;
+}
+
+.module-chip-value.text-pending {
+  color: #d97706;
+}
+
+.module-use-table-wrap {
+  width: 100%;
+  margin-top: 0.9rem;
 }
 
 .module-use-table-wrap::-webkit-scrollbar {
@@ -3008,10 +2769,19 @@ onMounted(() => {
   display: inline-block;
 }
 
+.legend-square-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
 /* Monthly Attendance Trend Line Chart */
 .attendance-kpi-group {
   display: flex;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 1.15rem;
   flex-wrap: wrap;
 }
 
@@ -3019,12 +2789,18 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
+  font-weight: 500;
   color: #475569;
-  background: #f8fafc;
-  padding: 0.35rem 0.65rem;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  border: none;
+}
+
+.kpi-tag strong {
+  color: #0f172a;
+  font-weight: 700;
 }
 
 .kpi-dot {
@@ -3123,74 +2899,9 @@ onMounted(() => {
   cursor: pointer;
 }
 
-.monthly-breakdown-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 0.75rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid #f1f5f9;
-}
-
-.month-breakdown-card {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 0.65rem 0.8rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.month-breakdown-card.is-hovered {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
-}
-
-.mbc-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-}
-
-.mbc-month {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.mbc-sessions-badge {
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: #475569;
-  background: #e2e8f0;
-  padding: 0.1rem 0.4rem;
-  border-radius: 4px;
-}
-
-.mbc-levels-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.mbc-level-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.75rem;
-}
-
-.mbc-level-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: #475569;
-}
-
-.mbc-level-val {
-  font-weight: 700;
+.month-point-group:focus,
+.series-point-group:focus {
+  outline: none;
 }
 
 .text-blue {
@@ -3199,12 +2910,6 @@ onMounted(() => {
 
 .text-teal {
   color: #0f766e;
-}
-
-.mbc-no-session {
-  font-size: 0.7rem;
-  color: #94a3b8;
-  font-style: italic;
 }
 
 /* Loading & Empty States */
@@ -3276,8 +2981,18 @@ onMounted(() => {
 
 /* Operational Sections */
 .operational-card-section {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+}
+
+.operational-card-section .empty-state-compact {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .card-header-actions {
@@ -3301,14 +3016,14 @@ onMounted(() => {
 }
 
 .btn-card-primary {
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
-  border: 1px solid #2563eb;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
 }
 
 .btn-card-primary:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .link-view-all {
@@ -3434,12 +3149,16 @@ onMounted(() => {
 }
 
 .btn-read-details-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   font-size: 0.76rem;
   font-weight: 600;
   color: #2563eb;
   background: none;
   border: none;
   padding: 0;
+  text-decoration: none;
   cursor: pointer;
   transition: color 0.15s ease;
 }
@@ -3818,8 +3537,8 @@ onMounted(() => {
 .btn-attention-action {
   padding: 0.38rem 0.75rem;
   border-radius: 7px;
-  border: 1px solid #2563eb;
-  background: #2563eb;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   font-size: 0.74rem;
   font-weight: 600;
@@ -3830,8 +3549,8 @@ onMounted(() => {
 }
 
 .btn-attention-action:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .no-session-axis-label {
@@ -3852,36 +3571,42 @@ onMounted(() => {
 .activity-tabs-bar {
   display: inline-flex;
   align-items: center;
-  background: #f1f5f9;
-  padding: 0.25rem;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-  gap: 0.25rem;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 .activity-tab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.45rem 0.9rem;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 36px;
+  padding: 0.45rem 0.95rem;
   border-radius: 8px;
-  border: none;
-  background: transparent;
-  color: #475569;
+  border: 1px solid #e2e8f0;
+  background: #f1f5f9;
+  color: #334155;
   font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
-.activity-tab-btn:hover {
+.activity-tab-btn:not(.is-active):hover {
+  background: #e2e8f0;
   color: #0f172a;
 }
 
 .activity-tab-btn.is-active {
-  background: #ffffff;
-  color: #2563eb;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  background: var(--btn-primary-bg, #1d4ed8);
+  border-color: var(--btn-primary-bg, #1d4ed8);
+  color: var(--btn-primary-text, #ffffff);
+}
+
+.activity-tab-btn.is-active:hover {
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
+  color: var(--btn-primary-text, #ffffff);
 }
 
 .activity-tab-count {
@@ -3899,22 +3624,22 @@ onMounted(() => {
 }
 
 .activity-tab-btn.is-active .activity-tab-count {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 .activity-feed-list {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.5rem;
 }
 
 .activity-feed-row {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
-  padding: 0.75rem 0.95rem;
-  border-radius: 10px;
+  gap: 0.75rem;
+  padding: 0.625rem 0.85rem;
+  border-radius: 8px;
   border: 1px solid #e2e8f0;
   background: #f8fafc;
 }
@@ -4329,14 +4054,14 @@ onMounted(() => {
 }
 
 .btn-primary {
-  background: #2563eb;
-  border: 1px solid #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   color: #ffffff;
 }
 
 .btn-primary:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 /* Responsive Media Queries */
@@ -4373,18 +4098,19 @@ onMounted(() => {
   .dashboard-grid-2-balanced {
     grid-template-columns: 1fr;
   }
-  .dashboard-col-left {
+  .dashboard-col-left,
+  .dashboard-column {
     height: auto;
     min-height: initial;
   }
-  .module-use-preview-card {
+  .module-use-preview-card,
+  .operational-card-section {
     flex: initial;
     height: auto;
     min-height: initial;
   }
   .module-use-table-wrap {
     flex: initial;
-    max-height: 440px;
   }
   .attention-categories-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4408,7 +4134,7 @@ onMounted(() => {
   .summary-cards-grid {
     grid-template-columns: 1fr;
   }
-  .attention-categories-grid {
+  .module-summary-indicators {
     grid-template-columns: 1fr;
   }
   .quick-actions-grid-3 {
@@ -4424,5 +4150,132 @@ onMounted(() => {
   .modal-kpi-grid {
     grid-template-columns: 1fr;
   }
+}
+</style>
+
+<style>
+.trend-custom-tooltip {
+  position: fixed;
+  z-index: 9999;
+  min-width: 235px;
+  max-width: min(300px, calc(100vw - 16px));
+  background: #ffffff;
+  color: #0d2038;
+  border: 1px solid #dce4ef;
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(13, 32, 56, 0.1);
+  padding: 0.75rem 0.9rem;
+  box-sizing: border-box;
+  font-family: inherit;
+  pointer-events: none;
+}
+
+.trend-custom-tooltip.is-pinned {
+  pointer-events: auto;
+}
+
+.trend-tooltip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.trend-tooltip-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0d2038;
+}
+
+.trend-tooltip-close {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.1rem 0.25rem;
+  border-radius: 4px;
+}
+
+.trend-tooltip-close:hover {
+  background: #f1f5f9;
+  color: #0d2038;
+}
+
+.trend-tooltip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.trend-tooltip-level {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.trend-tooltip-level.has-divider {
+  padding-top: 0.45rem;
+  border-top: 1px solid #f1f5f9;
+}
+
+.trend-tooltip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.77rem;
+  line-height: 1.35;
+}
+
+.trend-tooltip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #475569;
+  font-weight: 500;
+}
+
+.trend-tooltip-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #0d2038;
+  font-weight: 600;
+}
+
+.trend-tooltip-rate {
+  font-weight: 700;
+}
+
+.trend-tooltip-rate.elem-rate {
+  color: #2563eb;
+}
+
+.trend-tooltip-rate.jhs-rate {
+  color: #0d9488;
+}
+
+.trend-tooltip-empty {
+  color: #64748b;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.dashboard-top-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+
+.dashboard-top-bar .breadcrumb {
+  margin-bottom: 0;
 }
 </style>

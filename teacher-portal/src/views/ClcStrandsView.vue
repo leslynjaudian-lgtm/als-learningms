@@ -1181,7 +1181,7 @@ function publishCompleteModule() {
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   padding: 0.85rem 1.75rem;
@@ -1194,7 +1194,7 @@ function publishCompleteModule() {
 }
 
 .btn-create-module-primary:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
   transform: translateY(-1px);
 }
 
@@ -1387,7 +1387,7 @@ function publishCompleteModule() {
 
 .btn-copy-pretest:hover {
   background: #eff6ff;
-  border-color: #2563eb;
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .choices-builder-grid {
@@ -1428,7 +1428,7 @@ function publishCompleteModule() {
 
 .btn-outline-action {
   background: #ffffff;
-  border: 1px solid #2563eb;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   color: #2563eb;
   padding: 0.55rem 1.15rem;
   border-radius: 8px;
@@ -2255,12 +2255,12 @@ function publishCompleteModule() {
 }
 
 .btn-primary {
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
 }
 
 .btn-primary:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 /* ============================================================ */
@@ -2278,9 +2278,9 @@ function publishCompleteModule() {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background-color: #2563eb;
+  background-color: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
-  border: 1px solid #2563eb;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   padding: 0.55rem 1.15rem;
   border-radius: 8px;
   font-size: 0.88rem;
@@ -2292,10 +2292,10 @@ function publishCompleteModule() {
 }
 
 .btn-add-record:hover {
-  background-color: #1d4ed8;
-  border-color: #1d4ed8;
+  background-color: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
   transform: translateY(-1px);
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+  /* standardized without glow */
 }
 
 .btn-add-record:active {

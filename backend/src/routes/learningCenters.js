@@ -2,6 +2,7 @@ import { Router } from 'express';
 import prisma from '../config/prisma.js';
 import { optionalAuth } from '../middleware/authMiddleware.js';
 import { notifyLearningCenterUpdated } from '../services/notificationService.js';
+import { resolveSchoolYear } from '../utils/schoolYearHelper.js';
 
 const router = Router();
 
@@ -29,11 +30,38 @@ function formatCenter(c) {
 // GET /api/learning-centers
 // List all learning centers
 // ---------------------
-router.get('/', async (_req, res, next) => {
+router.get('/', async (req, res, next) => {
   try {
+    const { schoolYearId } = req.query;
+    const resolvedSy = await resolveSchoolYear(schoolYearId);
     const centers = await prisma.learningCenter.findMany({
       orderBy: { name: 'asc' },
     });
+
+    if (resolvedSy) {
+      const [tCounts, lCounts] = await Promise.all([
+        prisma.teacherSchoolYearAssignment.groupBy({
+          by: ['learningCenterId'],
+          where: { schoolYearId: resolvedSy.id },
+          _count: { id: true },
+        }),
+        prisma.learnerSchoolYearAssignment.groupBy({
+          by: ['learningCenterId'],
+          where: { schoolYearId: resolvedSy.id },
+          _count: { id: true },
+        }),
+      ]);
+      const tMap = new Map(tCounts.map((r) => [r.learningCenterId, r._count.id]));
+      const lMap = new Map(lCounts.map((r) => [r.learningCenterId, r._count.id]));
+      return res.json(
+        centers.map((c) => ({
+          ...formatCenter(c),
+          teacherCount: tMap.get(c.id) || 0,
+          learnerCount: lMap.get(c.id) || 0,
+        }))
+      );
+    }
+
     res.json(centers.map(formatCenter));
   } catch (err) {
     next(err);

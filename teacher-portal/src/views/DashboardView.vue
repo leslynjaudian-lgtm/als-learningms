@@ -1,9 +1,12 @@
 <template>
   <div class="page-container teacher-dashboard">
-    <!-- Breadcrumb -->
-    <nav class="breadcrumb" aria-label="Breadcrumb">
-      <span class="breadcrumb-current">Dashboard</span>
-    </nav>
+    <!-- Top Bar: Breadcrumb & School Year Indicator -->
+    <div class="dashboard-top-bar">
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <span class="breadcrumb-current">Dashboard</span>
+      </nav>
+      <DashboardSchoolYearIndicator :refresh-signal="loading" />
+    </div>
 
     <!-- Welcome Header & Quick Actions -->
     <div class="welcome-header-card">
@@ -55,84 +58,6 @@
         </div>
       </div>
     </div>
-
-    <!-- TEACHER DASHBOARD FILTERS BAR -->
-    <section class="dashboard-filter-card" aria-label="Teacher Dashboard Filters">
-      <div class="filter-bar-inner">
-        <div class="filter-title-group">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="filter-icon">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-          </svg>
-          <span class="filter-bar-label">Dashboard Filters</span>
-        </div>
-
-        <div
-          class="filter-controls-grid"
-          :class="{ 'two-filters': !showLearningCenterFilter }"
-        >
-          <!-- Filter 1: School Year -->
-          <div class="filter-control-item">
-            <label for="teacher-filter-school-year" class="filter-item-label">School Year</label>
-            <select
-              id="teacher-filter-school-year"
-              v-model="filters.schoolYear"
-              class="filter-select-input"
-              @change="handleFilterChange"
-            >
-              <option value="">All School Years</option>
-              <option v-for="sy in filterOptions.schoolYears" :key="sy" :value="sy">
-                SY {{ sy }}
-              </option>
-            </select>
-          </div>
-
-          <!-- Filter 2: ALS Level -->
-          <div class="filter-control-item">
-            <label for="teacher-filter-als-level" class="filter-item-label">ALS Level</label>
-            <select
-              id="teacher-filter-als-level"
-              v-model="filters.level"
-              class="filter-select-input"
-              @change="handleFilterChange"
-            >
-              <option value="">All ALS Levels</option>
-              <option v-for="lvl in assignedLevelOptions" :key="lvl" :value="lvl">
-                {{ lvl }}
-              </option>
-            </select>
-          </div>
-
-          <!-- Filter 3: Community Learning Center (ONLY shown if teacher is assigned to multiple centers) -->
-          <div v-if="showLearningCenterFilter" class="filter-control-item">
-            <label for="teacher-filter-clc" class="filter-item-label">Community Learning Center</label>
-            <select
-              id="teacher-filter-clc"
-              v-model="filters.learningCenterId"
-              class="filter-select-input"
-              @change="handleFilterChange"
-            >
-              <option value="">All Assigned Centers</option>
-              <option
-                v-for="center in filterOptions.learningCenters"
-                :key="center.id"
-                :value="String(center.id)"
-              >
-                {{ center.name }}
-              </option>
-            </select>
-          </div>
-
-          <!-- Clear Filters Button -->
-          <div class="filter-action-item">
-            <ClearFiltersButton
-              :disabled="!hasActiveFilters || loading"
-              aria-label="Clear all filters to view all assigned learners"
-              @click="resetFilters"
-            />
-          </div>
-        </div>
-      </div>
-    </section>
 
     <!-- Error Banner State -->
     <div v-if="errorMessage" class="dashboard-error-banner" role="alert">
@@ -316,7 +241,7 @@
         </div>
 
         <template v-else>
-          <!-- When all counts are zero: show the green All Clear message banner above the 3 cards -->
+          <!-- When all counts are zero: show the green All Clear message banner above the 2 cards -->
           <div
             v-if="uniqueAttentionCount === 0"
             class="attention-clear-banner"
@@ -336,11 +261,11 @@
               <polyline points="22 4 12 14.01 9 11.01" />
             </svg>
             <span class="attention-clear-text">
-              All Clear — No assigned learners currently need attention across attendance, module progress, or recent learning activity.
+              All Clear — No assigned learners currently need attention across attendance or module progress.
             </span>
           </div>
 
-          <!-- ALWAYS render all three category cards side by side -->
+          <!-- Render the two monitoring category cards side by side -->
           <div class="attention-categories-grid">
             <div
               v-for="item in attentionCategories"
@@ -370,7 +295,7 @@
                     </svg>
                     <!-- Card 2: Orange Module Icon -->
                     <svg
-                      v-else-if="item.key === 'delayedProgress'"
+                      v-else
                       width="18"
                       height="18"
                       viewBox="0 0 24 24"
@@ -382,21 +307,6 @@
                     >
                       <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
                       <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-                    </svg>
-                    <!-- Card 3: Blue Clock Icon -->
-                    <svg
-                      v-else
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <circle cx="12" cy="12" r="10" />
-                      <polyline points="12 6 12 12 16 14" />
                     </svg>
                   </div>
                   <div class="attention-item-heading-wrap">
@@ -440,7 +350,7 @@
                   <button
                     type="button"
                     class="btn-attention-action"
-                    @click="openAttentionLearnerModal(lrn, item.actionType || lrn.actionType || item.key)"
+                    @click="handleAttentionAction(lrn, item.key, item.actionType || lrn.actionType || item.key)"
                   >
                     {{ item.actionLabel || lrn.actionLabel || getAttentionActionLabel(item.key) }}
                   </button>
@@ -715,7 +625,11 @@
                   Published {{ ann.publicationDate || ann.datePosted }}
                 </span>
                 <router-link :to="`/dashboard/announcements?view=${ann.id}`" class="oli-inline-link">
-                  Read details
+                  <span>View Details</span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                    <polyline points="12 5 19 12 12 19"></polyline>
+                  </svg>
                 </router-link>
               </div>
             </article>
@@ -730,7 +644,7 @@
       <section class="chart-card chart-card-section" aria-label="Sex Distribution by ALS Level">
         <div class="card-box-header-wrap">
           <div>
-            <h2 class="chart-card-title">Sex Distribution by ALS Level</h2>
+            <h2 class="chart-card-title">Sex Distribution</h2>
             <p class="chart-card-subtitle">Male and Female distribution across your assigned ALS levels</p>
           </div>
           <div class="inline-legend-pills">
@@ -872,14 +786,14 @@
 
           <div class="attendance-kpi-group">
             <div v-if="showElemChart" class="kpi-tag">
-              <span class="legend-line-swatch" style="background-color: #2563eb;"></span>
+              <span class="legend-square-swatch" style="background-color: #2563eb;"></span>
               <span>
                 A&amp;E Elementary:
                 <strong>{{ attendanceTrend.elementaryHasRecords ? `${attendanceTrend.elementaryRate}%` : 'No sessions' }}</strong>
               </span>
             </div>
             <div v-if="showJhsChart" class="kpi-tag">
-              <span class="legend-line-swatch" style="background-color: #0d9488;"></span>
+              <span class="legend-square-swatch" style="background-color: #0d9488;"></span>
               <span>
                 A&amp;E Junior High:
                 <strong>{{ attendanceTrend.juniorHighHasRecords ? `${attendanceTrend.juniorHighRate}%` : 'No sessions' }}</strong>
@@ -888,7 +802,7 @@
             <div class="kpi-tag">
               <span class="kpi-dot bg-purple"></span>
               <span>
-                Recorded ALS Sessions:
+                Recorded Sessions:
                 <strong>{{ attendanceTrend.hasData ? attendanceTrend.totalSessions : 'No sessions' }}</strong>
               </span>
             </div>
@@ -915,37 +829,9 @@
 
         <!-- Monthly Attendance Line Chart (Discontinuous across months without sessions) -->
         <div v-else class="line-chart-wrapper">
-          <div class="line-chart-hover-banner" aria-live="polite">
-            <template v-if="hoveredMonthPoint">
-              <span class="hover-month-name">{{ hoveredMonthPoint.label }}</span>
-              <span v-if="showElemChart" class="hover-level-item">
-                <span class="legend-swatch" style="background-color: #2563eb;"></span>
-                A&amp;E Elementary:
-                <strong v-if="hoveredMonthPoint.elementary.hasRecords">
-                  {{ hoveredMonthPoint.elementary.attendancePercentage }}%
-                  ({{ hoveredMonthPoint.elementary.sessionsCount }} {{ hoveredMonthPoint.elementary.sessionsCount === 1 ? 'session' : 'sessions' }})
-                </strong>
-                <span v-else class="text-muted">No sessions</span>
-              </span>
-              <span v-if="showJhsChart" class="hover-level-item">
-                <span class="legend-swatch" style="background-color: #0d9488;"></span>
-                A&amp;E Junior High:
-                <strong v-if="hoveredMonthPoint.juniorHigh.hasRecords">
-                  {{ hoveredMonthPoint.juniorHigh.attendancePercentage }}%
-                  ({{ hoveredMonthPoint.juniorHigh.sessionsCount }} {{ hoveredMonthPoint.juniorHigh.sessionsCount === 1 ? 'session' : 'sessions' }})
-                </strong>
-                <span v-else class="text-muted">No sessions</span>
-              </span>
-            </template>
-            <template v-else>
-              <span class="hover-hint-text">
-                Hover over a month to inspect recorded ALS sessions and attendance rates. Months without recorded sessions show "No sessions".
-              </span>
-            </template>
-          </div>
-
           <div class="chart-canvas-container">
             <svg
+              ref="trendSvgRef"
               class="trend-line-svg"
               viewBox="0 0 560 225"
               role="img"
@@ -995,16 +881,22 @@
                 />
               </template>
 
-              <!-- Month Columns, Interactive Hover Zones & Data Points (Plotted ONLY when hasRecords is true) -->
+              <!-- Month Columns, Interactive Hover/Click Zones & Data Points (Plotted ONLY when hasRecords is true) -->
               <g
                 v-for="(pt, idx) in attendanceLineChart.points"
                 :key="pt.key || idx"
                 class="month-point-group"
-                @mouseenter="hoveredMonthIndex = idx"
-                @mouseleave="hoveredMonthIndex = null"
+                style="cursor: pointer;"
+                tabindex="0"
+                :aria-label="`${formatTrendMonthYear(pt)} attendance details`"
+                @mouseenter="handleMonthHover(idx)"
+                @mouseleave="handleMonthLeave(idx)"
+                @click.stop="handleMonthClick(idx)"
+                @keydown.enter.prevent="handleMonthClick(idx)"
+                @keydown.space.prevent="handleMonthClick(idx)"
               >
                 <line
-                  v-if="hoveredMonthIndex === idx"
+                  v-if="activeTrendMonthIndex === idx"
                   :x1="pt.x"
                   y1="22"
                   :x2="pt.x"
@@ -1015,29 +907,35 @@
                 />
 
                 <rect
-                  :x="pt.x - 28"
-                  y="18"
-                  width="56"
-                  :height="attendanceLineChart.baselineY - 8"
+                  :x="pt.x - attendanceLineChart.hitWidth / 2"
+                  y="12"
+                  :width="attendanceLineChart.hitWidth"
+                  :height="attendanceLineChart.baselineY + 18"
                   fill="transparent"
                   style="cursor: pointer;"
-                >
-                  <title>{{ pt.tooltipText }}</title>
-                </rect>
+                />
+
+                <!-- Invisible enlarged hover targets around data points -->
+                <circle
+                  v-if="showElemChart && pt.elementary.hasRecords && pt.elemY !== null"
+                  :cx="pt.x"
+                  :cy="pt.elemY"
+                  r="14"
+                  fill="transparent"
+                  style="cursor: pointer;"
+                />
 
                 <!-- A&E Elementary Point (Only plotted if sessions were recorded) -->
                 <circle
                   v-if="showElemChart && pt.elementary.hasRecords && pt.elemY !== null"
                   :cx="pt.x"
                   :cy="pt.elemY"
-                  :r="hoveredMonthIndex === idx ? 6 : 4.5"
+                  :r="activeTrendMonthIndex === idx ? 6 : 4.5"
                   fill="#2563eb"
                   stroke="#ffffff"
                   stroke-width="2"
                   class="chart-point"
-                >
-                  <title>{{ pt.label }} — A&amp;E Elementary: {{ pt.elementary.attendancePercentage }}% ({{ pt.elementary.sessionsCount }} {{ pt.elementary.sessionsCount === 1 ? 'session' : 'sessions' }})</title>
-                </circle>
+                />
 
                 <text
                   v-if="showElemChart && pt.elementary.hasRecords && pt.elemLabelY !== null"
@@ -1045,23 +943,31 @@
                   :y="pt.elemLabelY"
                   class="point-tooltip-text elem-point-text"
                   text-anchor="middle"
+                  style="pointer-events: none;"
                 >
                   {{ pt.elementary.attendancePercentage }}%
                 </text>
+
+                <circle
+                  v-if="showJhsChart && pt.juniorHigh.hasRecords && pt.jhsY !== null"
+                  :cx="pt.x"
+                  :cy="pt.jhsY"
+                  r="14"
+                  fill="transparent"
+                  style="cursor: pointer;"
+                />
 
                 <!-- A&E Junior High Point (Only plotted if sessions were recorded) -->
                 <circle
                   v-if="showJhsChart && pt.juniorHigh.hasRecords && pt.jhsY !== null"
                   :cx="pt.x"
                   :cy="pt.jhsY"
-                  :r="hoveredMonthIndex === idx ? 6 : 4.5"
+                  :r="activeTrendMonthIndex === idx ? 6 : 4.5"
                   fill="#0d9488"
                   stroke="#ffffff"
                   stroke-width="2"
                   class="chart-point"
-                >
-                  <title>{{ pt.label }} — A&amp;E Junior High: {{ pt.juniorHigh.attendancePercentage }}% ({{ pt.juniorHigh.sessionsCount }} {{ pt.juniorHigh.sessionsCount === 1 ? 'session' : 'sessions' }})</title>
-                </circle>
+                />
 
                 <text
                   v-if="showJhsChart && pt.juniorHigh.hasRecords && pt.jhsLabelY !== null"
@@ -1069,6 +975,7 @@
                   :y="pt.jhsLabelY"
                   class="point-tooltip-text jhs-point-text"
                   text-anchor="middle"
+                  style="pointer-events: none;"
                 >
                   {{ pt.juniorHigh.attendancePercentage }}%
                 </text>
@@ -1096,46 +1003,54 @@
             </svg>
           </div>
 
-          <!-- Monthly Breakdown Pills -->
-          <div class="monthly-breakdown-row">
+          <Teleport to="body">
             <div
-              v-for="(m, mIdx) in attendanceTrend.monthly"
-              :key="m.key"
-              class="month-breakdown-card"
-              :class="{ 'is-hovered': hoveredMonthIndex === mIdx }"
-              @mouseenter="hoveredMonthIndex = mIdx"
-              @mouseleave="hoveredMonthIndex = null"
+              v-if="activeTrendPoint"
+              ref="trendTooltipRef"
+              class="trend-custom-tooltip"
+              :class="{ 'is-pinned': pinnedMonthIndex !== null }"
+              :style="trendTooltipStyle"
+              role="tooltip"
+              @click.stop
             >
-              <div class="mbc-header">
-                <span class="mbc-month">{{ m.month }}</span>
-                <span class="mbc-sessions-badge">
-                  {{ m.hasRecords && m.sessionsCount > 0 ? `${m.sessionsCount} ${m.sessionsCount === 1 ? 'Session' : 'Sessions'}` : 'No sessions' }}
-                </span>
+              <div class="trend-tooltip-header">
+                <span class="trend-tooltip-title">{{ formatTrendMonthYear(activeTrendPoint) }}</span>
+                <button
+                  v-if="pinnedMonthIndex !== null"
+                  type="button"
+                  class="trend-tooltip-close"
+                  aria-label="Close tooltip"
+                  @mousedown.stop
+                  @click.stop.prevent="closePinnedTooltip"
+                >
+                  &times;
+                </button>
               </div>
-              <div class="mbc-levels-list">
-                <div v-if="showElemChart" class="mbc-level-row">
-                  <span class="mbc-level-name">
-                    <span class="legend-swatch-sm" style="background-color: #2563eb;"></span>
-                    A&amp;E Elementary
+
+              <div class="trend-tooltip-body">
+                <div class="trend-tooltip-row">
+                  <span class="trend-tooltip-label">Recorded Sessions</span>
+                  <span class="trend-tooltip-value">
+                    {{
+                      activeTeacherTrendLevel?.hasRecords && activeTeacherTrendLevel.sessionsCount > 0
+                        ? activeTeacherTrendLevel.sessionsCount
+                        : 'No sessions'
+                    }}
                   </span>
-                  <strong v-if="m.elementary?.hasRecords && m.elementary.attendancePercentage !== null" class="mbc-level-val text-blue">
-                    {{ m.elementary.attendancePercentage }}%
-                  </strong>
-                  <span v-else class="mbc-no-session">No sessions</span>
                 </div>
-                <div v-if="showJhsChart" class="mbc-level-row">
-                  <span class="mbc-level-name">
-                    <span class="legend-swatch-sm" style="background-color: #0d9488;"></span>
-                    A&amp;E Junior High
+                <div class="trend-tooltip-row">
+                  <span class="trend-tooltip-label">Attendance Rate</span>
+                  <span
+                    v-if="activeTeacherTrendLevel?.hasRecords && activeTeacherTrendLevel.attendancePercentage !== null"
+                    class="trend-tooltip-rate"
+                  >
+                    {{ activeTeacherTrendLevel.attendancePercentage }}%
                   </span>
-                  <strong v-if="m.juniorHigh?.hasRecords && m.juniorHigh.attendancePercentage !== null" class="mbc-level-val text-teal">
-                    {{ m.juniorHigh.attendancePercentage }}%
-                  </strong>
-                  <span v-else class="mbc-no-session">No sessions</span>
+                  <span v-else class="trend-tooltip-empty">No sessions</span>
                 </div>
               </div>
             </div>
-          </div>
+          </Teleport>
         </div>
       </section>
     </div>
@@ -1175,7 +1090,7 @@
               :class="{ 'is-active': activeActivityTab === 'teacher' }"
               @click="activeActivityTab = 'teacher'"
             >
-              <span>Teacher Activities</span>
+              <span>Your Activities</span>
               <span class="activity-tab-count">{{ recentTeacherActivities.length }}</span>
             </button>
           </div>
@@ -1692,13 +1607,74 @@
         </div>
       </div>
     </div>
+
+    <!-- OVERDUE MODULE SELECTION MODAL (When learner has multiple overdue modules) -->
+    <div
+      v-if="overdueModuleModal.open && overdueModuleModal.learner"
+      class="dashboard-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Select Overdue Module"
+      @click.self="overdueModuleModal.open = false"
+    >
+      <div class="dashboard-modal-card overdue-picker-modal">
+        <div class="dashboard-modal-header">
+          <div>
+            <h2 class="dashboard-modal-title">Select Overdue Module</h2>
+            <p class="dashboard-modal-subtitle">
+              {{ overdueModuleModal.learner.fullName }}
+              <span v-if="overdueModuleModal.learner.level">• {{ overdueModuleModal.learner.level }}</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            class="dashboard-modal-close"
+            aria-label="Close modal"
+            @click="overdueModuleModal.open = false"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div class="dashboard-modal-body">
+          <p class="overdue-picker-hint">
+            Choose an overdue module to review the learner's progress and activity details:
+          </p>
+          <div class="overdue-picker-list">
+            <button
+              v-for="mod in overdueModuleModal.modules"
+              :key="mod.moduleId"
+              type="button"
+              class="overdue-picker-item"
+              @click="navigateToOverdueModuleReview(overdueModuleModal.learner, mod)"
+            >
+              <div class="overdue-picker-item-main">
+                <span class="overdue-picker-title">{{ mod.title }}</span>
+                <span class="overdue-picker-meta">
+                  <span v-if="mod.strand">{{ mod.strand }}</span>
+                  <span v-if="mod.strand && mod.dueDate">•</span>
+                  <span v-if="mod.dueDate">Due {{ mod.dueDate }}</span>
+                </span>
+              </div>
+              <span class="overdue-picker-badge">{{ mod.status || 'Overdue' }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="dashboard-modal-footer">
+          <button type="button" class="btn-modal-secondary" @click="overdueModuleModal.open = false">
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
-import ClearFiltersButton from '../components/ClearFiltersButton.vue';
+import DashboardSchoolYearIndicator from '../components/DashboardSchoolYearIndicator.vue';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { getTeacherDashboardData } from '../api/dashboard.js';
 import { getModuleProgressReport } from '../api/reports.js';
@@ -1719,6 +1695,11 @@ const loading = ref(true);
 const hasLoadedOnce = ref(false);
 const errorMessage = ref('');
 const hoveredMonthIndex = ref(null);
+const pinnedMonthIndex = ref(null);
+const suppressedHoverIndex = ref(null);
+const trendSvgRef = ref(null);
+const trendTooltipRef = ref(null);
+const trendTooltipStyle = ref({ top: '0px', left: '0px' });
 
 // Teacher profile metadata from backend response (with session fallback)
 const teacherMeta = ref({
@@ -1775,34 +1756,13 @@ const handledProgramLevelDisplay = computed(() => {
   return sanitizeLevelLabel(assignedProgramLevel.value);
 });
 
-// Dashboard Filters
-const filters = reactive({
-  schoolYear: '',
-  level: '',
-  learningCenterId: '',
-});
+function getCurrentActiveSchoolYear() {
+  const now = new Date();
+  const year = now.getFullYear();
+  return now.getMonth() >= 5 ? `${year}-${year + 1}` : `${year - 1}-${year}`;
+}
 
-const filterOptions = ref({
-  schoolYears: [],
-  levels: ['A&E Elementary', 'A&E Junior High'],
-  learningCenters: [],
-  hasMultipleCenters: false,
-});
-
-// Requirement 9: Show Community Learning Center filter ONLY if the teacher is assigned to multiple centers
-const showLearningCenterFilter = computed(() => {
-  const apiCentersCount = Array.isArray(filterOptions.value.learningCenters)
-    ? filterOptions.value.learningCenters.length
-    : 0;
-  const sessionCentersCount = Array.isArray(assignedCenters.value)
-    ? assignedCenters.value.length
-    : 0;
-  return apiCentersCount > 1 || sessionCentersCount > 1;
-});
-
-const hasActiveFilters = computed(() => {
-  return Boolean(filters.schoolYear || filters.level || filters.learningCenterId);
-});
+const activeSchoolYear = getCurrentActiveSchoolYear();
 
 // Teacher Level Assignments & Graph Visibility
 const hasElemAssigned = computed(() => {
@@ -1819,18 +1779,8 @@ const hasJhsAssigned = computed(() => {
   return assignedLevelOptions.value.length === 0 || assignedLevelOptions.value.includes('A&E Junior High');
 });
 
-const showElemChart = computed(() => {
-  if (!hasElemAssigned.value) return false;
-  if (!filters.level) return true;
-  return filters.level.toLowerCase().includes('elem');
-});
-
-const showJhsChart = computed(() => {
-  if (!hasJhsAssigned.value) return false;
-  if (!filters.level) return true;
-  const l = filters.level.toLowerCase();
-  return l.includes('jun') || l.includes('jhs') || l.includes('sec');
-});
+const showElemChart = computed(() => hasElemAssigned.value);
+const showJhsChart = computed(() => hasJhsAssigned.value);
 
 // Top Section: Summary Cards (includes Pending Submissions)
 const summary = ref({
@@ -1856,7 +1806,6 @@ const learnersNeedingAttention = ref({
   totalAffectedLearners: 0,
   lowAttendanceCount: 0,
   delayedProgressCount: 0,
-  noRecentActivityCount: 0,
   items: [
     {
       key: 'lowAttendance',
@@ -1874,16 +1823,6 @@ const learnersNeedingAttention = ref({
       description: 'Learners with overdue modules or delayed progress.',
       count: 0,
       actionType: 'module',
-      actionLabel: 'View Module',
-      route: '/dashboard/learners',
-      learners: [],
-    },
-    {
-      key: 'noRecentActivity',
-      label: 'No Recent Learning Activity',
-      description: 'Learners with no recorded learning activity in the last 30 days.',
-      count: 0,
-      actionType: 'activity',
       actionLabel: 'View Details',
       route: '/dashboard/learners',
       learners: [],
@@ -1894,21 +1833,18 @@ const recentLearnerActivities = ref([]);
 const recentTeacherActivities = ref([]);
 const activeActivityTab = ref('learners');
 
+// Only count unique learners across Low Attendance and Delayed Module Progress
 const uniqueAttentionCount = computed(() => {
-  if (learnersNeedingAttention.value?.totalAffectedLearners != null) {
-    return Number(learnersNeedingAttention.value.totalAffectedLearners);
-  }
   const idSet = new Set();
-  const items = learnersNeedingAttention.value?.items || [];
-  for (const item of items) {
-    for (const lrn of (item.learners || [])) {
-      if (lrn?.id) idSet.add(lrn.id);
+  for (const cat of attentionCategories.value) {
+    for (const lrn of (cat.learners || [])) {
+      if (lrn?.id != null) idSet.add(lrn.id);
     }
   }
   return idSet.size;
 });
 
-// Always provide all three category cards in exact order
+// Always provide both monitoring category cards in exact order
 const attentionCategories = computed(() => {
   const definitions = [
     {
@@ -1924,14 +1860,6 @@ const attentionCategories = computed(() => {
       label: 'Delayed Module Progress',
       description: 'Learners with overdue modules or delayed progress.',
       actionType: 'module',
-      actionLabel: 'View Module',
-      route: '/dashboard/learners',
-    },
-    {
-      key: 'noRecentActivity',
-      label: 'No Recent Learning Activity',
-      description: 'Learners with no recorded learning activity in the last 30 days.',
-      actionType: 'activity',
       actionLabel: 'View Details',
       route: '/dashboard/learners',
     },
@@ -1947,6 +1875,7 @@ const attentionCategories = computed(() => {
       ...(found || {}),
       label: def.label,
       description: def.description,
+      actionLabel: def.actionLabel,
       learners,
       count,
     };
@@ -1962,7 +1891,6 @@ function formatCategoryCount(count) {
 function getCategoryEmptyMessage(key) {
   if (key === 'lowAttendance') return 'No learners with low attendance.';
   if (key === 'delayedProgress') return 'No learners with delayed module progress.';
-  if (key === 'noRecentActivity') return 'No learners with inactive learning activity.';
   return 'No learners needing attention in this category.';
 }
 
@@ -1977,12 +1905,6 @@ function getCategoryLearnerIndicator(key, lrn) {
   if (key === 'delayedProgress') {
     return lrn.indicator || 'Delayed Module Progress';
   }
-  if (key === 'noRecentActivity') {
-    if (lrn.activityDetails?.daysSinceLastActivity != null) {
-      return `Inactive for ${lrn.activityDetails.daysSinceLastActivity} days`;
-    }
-    return lrn.indicator || 'No activity in 30+ days';
-  }
   return lrn.indicator || '';
 }
 
@@ -1994,10 +1916,54 @@ const learnerModal = reactive({
   selectedActivity: null,
 });
 
+// Overdue Module Picker Modal (when learner has multiple overdue modules)
+const overdueModuleModal = reactive({
+  open: false,
+  learner: null,
+  modules: [],
+});
+
 function getAttentionActionLabel(key) {
   if (key === 'lowAttendance' || key === 'attendance') return 'View Attendance';
-  if (key === 'delayedProgress' || key === 'module') return 'View Module';
+  if (key === 'delayedProgress' || key === 'module') return 'View Details';
   return 'View Details';
+}
+
+function navigateToOverdueModuleReview(learner, mod) {
+  if (!learner?.id || !mod?.moduleId) return;
+  overdueModuleModal.open = false;
+  router.push({
+    path: `/dashboard/modules/${mod.moduleId}/submissions/learner-${learner.id}`,
+    query: {
+      learnerId: String(learner.id),
+      from: 'dashboard',
+      ...(mod.isOverdue || mod.status === 'Overdue' ? { status: 'overdue' } : {}),
+    },
+  });
+}
+
+function handleAttentionAction(learner, categoryKey, actionType) {
+  if (!learner) return;
+  if (categoryKey === 'delayedProgress' || actionType === 'module') {
+    const allMods = learner.moduleDetails?.modules || [];
+    const strictOverdue = allMods.filter((m) => m.isOverdue || m.status === 'Overdue');
+    const delayedMods = strictOverdue.length > 0 ? strictOverdue : allMods.filter((m) => m.isDelayed);
+
+    if (delayedMods.length === 1) {
+      navigateToOverdueModuleReview(learner, delayedMods[0]);
+      return;
+    }
+    if (delayedMods.length > 1) {
+      overdueModuleModal.learner = learner;
+      overdueModuleModal.modules = delayedMods;
+      overdueModuleModal.open = true;
+      return;
+    }
+    router.push(`/dashboard/learners/${learner.id}`);
+    return;
+  }
+
+  openAttentionLearnerModal(learner, actionType);
 }
 
 function openAttentionLearnerModal(learner, actionType) {
@@ -2111,24 +2077,17 @@ function getMonthDateRange(monthName, schoolYear) {
 }
 
 const viewAllModuleProgressUrl = computed(() => {
-  const query = {};
+  const query = {
+    schoolYear: activeSchoolYear,
+  };
   if (selectedModuleUseMonth.value) {
-    const range = getMonthDateRange(selectedModuleUseMonth.value, filters.schoolYear);
+    const range = getMonthDateRange(selectedModuleUseMonth.value, activeSchoolYear);
     if (range) {
       query.fromDate = range.fromDate;
       query.toDate = range.toDate;
       query.month = selectedModuleUseMonth.value;
       if (range.year) query.year = String(range.year);
     }
-  }
-  if (filters.schoolYear) {
-    query.schoolYear = filters.schoolYear;
-  }
-  if (filters.level) {
-    query.level = filters.level;
-  }
-  if (showLearningCenterFilter.value && filters.learningCenterId) {
-    query.learningCenterId = filters.learningCenterId;
   }
   return {
     path: '/dashboard/reports/module-progress',
@@ -2144,17 +2103,11 @@ async function fetchModuleProgressPreview() {
   try {
     const reportParams = {
       teacherId: tid,
+      schoolYear: activeSchoolYear,
     };
-    if (filters.level) reportParams.programLevel = filters.level;
-    if (showLearningCenterFilter.value && filters.learningCenterId) {
-      reportParams.learningCenterId = filters.learningCenterId;
-    }
-    if (filters.schoolYear) {
-      reportParams.schoolYear = filters.schoolYear;
-    }
 
     if (selectedModuleUseMonth.value) {
-      const range = getMonthDateRange(selectedModuleUseMonth.value, filters.schoolYear);
+      const range = getMonthDateRange(selectedModuleUseMonth.value, activeSchoolYear);
       if (range) {
         reportParams.fromDate = range.fromDate;
         reportParams.toDate = range.toDate;
@@ -2267,9 +2220,7 @@ async function fetchDashboardData() {
     const [data] = await Promise.all([
       getTeacherDashboardData({
         teacherId: tid,
-        schoolYear: filters.schoolYear,
-        level: filters.level,
-        learningCenterId: showLearningCenterFilter.value ? filters.learningCenterId : '',
+        schoolYear: activeSchoolYear,
       }),
       fetchModuleProgressPreview(),
     ]);
@@ -2277,17 +2228,6 @@ async function fetchDashboardData() {
     if (data) {
       if (data.teacher) {
         teacherMeta.value = data.teacher;
-      }
-      if (data.filterOptions) {
-        const authorizedCenters = Array.isArray(data.filterOptions.learningCenters)
-          ? data.filterOptions.learningCenters
-          : [];
-        filterOptions.value = {
-          schoolYears: Array.isArray(data.filterOptions.schoolYears) ? data.filterOptions.schoolYears : [],
-          levels: Array.isArray(data.filterOptions.levels) ? data.filterOptions.levels : ['A&E Elementary', 'A&E Junior High'],
-          learningCenters: authorizedCenters,
-          hasMultipleCenters: Boolean(data.filterOptions.hasMultipleCenters || authorizedCenters.length > 1),
-        };
       }
       if (data.summary) {
         summary.value = {
@@ -2338,33 +2278,6 @@ async function fetchDashboardData() {
     loading.value = false;
   }
 }
-
-function handleFilterChange() {
-  hoveredMonthIndex.value = null;
-  fetchDashboardData();
-}
-
-function resetFilters() {
-  filters.schoolYear = '';
-  filters.level = '';
-  filters.learningCenterId = '';
-  hoveredMonthIndex.value = null;
-  fetchDashboardData();
-}
-
-watch(() => filters.learningCenterId, () => {
-  if (filters.level && !assignedLevelOptions.value.includes(filters.level)) {
-    filters.level = '';
-    handleFilterChange();
-  }
-});
-
-watch(assignedLevelOptions, (newOpts) => {
-  if (filters.level && !newOpts.includes(filters.level)) {
-    filters.level = '';
-    handleFilterChange();
-  }
-});
 
 watch(teacherId, (newTid) => {
   if (newTid) {
@@ -2608,6 +2521,7 @@ const attendanceLineChart = computed(() => {
   if (months.length === 0) {
     return {
       baselineY,
+      hitWidth: 56,
       yGrid,
       points: [],
       elementarySegments: [],
@@ -2617,6 +2531,7 @@ const attendanceLineChart = computed(() => {
 
   const count = months.length;
   const stepX = count > 1 ? (endX - startX) / (count - 1) : 0;
+  const hitWidth = count > 1 ? Math.max(24, Math.floor(stepX * 10) / 10) : 56;
 
   const points = months.map((m, idx) => {
     const x = count === 1 ? (startX + endX) / 2 : Math.round((startX + idx * stepX) * 10) / 10;
@@ -2715,6 +2630,7 @@ const attendanceLineChart = computed(() => {
 
   return {
     baselineY,
+    hitWidth,
     yGrid,
     points,
     elementarySegments,
@@ -2722,12 +2638,169 @@ const attendanceLineChart = computed(() => {
   };
 });
 
-const hoveredMonthPoint = computed(() => {
-  if (hoveredMonthIndex.value === null) return null;
-  return attendanceLineChart.value.points[hoveredMonthIndex.value] || null;
+const activeTrendMonthIndex = computed(() => {
+  return pinnedMonthIndex.value !== null ? pinnedMonthIndex.value : hoveredMonthIndex.value;
 });
 
-onMounted(fetchDashboardData);
+const activeTrendPoint = computed(() => {
+  if (activeTrendMonthIndex.value === null) return null;
+  return attendanceLineChart.value.points[activeTrendMonthIndex.value] || null;
+});
+
+const activeTeacherTrendLevel = computed(() => {
+  const pt = activeTrendPoint.value;
+  if (!pt) return null;
+  if (showElemChart.value && !showJhsChart.value) return pt.elementary;
+  if (showJhsChart.value && !showElemChart.value) return pt.juniorHigh;
+  return pt.elementary?.hasRecords ? pt.elementary : pt.juniorHigh;
+});
+
+const hoveredMonthPoint = computed(() => activeTrendPoint.value);
+
+const TREND_MONTHS_LONG = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function formatTrendMonthYear(pt) {
+  if (!pt) return '';
+  const key = String(pt.key || '');
+  const match = key.match(/^(\d{4})-(\d{2})$/);
+  if (match) {
+    const year = match[1];
+    const mIdx = parseInt(match[2], 10) - 1;
+    if (mIdx >= 0 && mIdx < 12) {
+      return `${TREND_MONTHS_LONG[mIdx]} ${year}`;
+    }
+  }
+  return pt.label || '';
+}
+
+function computeTooltipCoords(pt) {
+  const svgEl = trendSvgRef.value;
+  if (!pt || !svgEl) return null;
+
+  const svgRect = svgEl.getBoundingClientRect();
+  const tipEl = trendTooltipRef.value;
+  const tipWidth = tipEl?.offsetWidth || 245;
+  const tipHeight = tipEl?.offsetHeight || 135;
+
+  const scaleX = svgRect.width / 560;
+  const scaleY = svgRect.height / 225;
+
+  const ys = [];
+  if (showElemChart.value && pt.elemY !== null) ys.push(pt.elemY);
+  if (showJhsChart.value && pt.jhsY !== null) ys.push(pt.jhsY);
+  const svgAnchorY = ys.length > 0
+    ? ys.reduce((a, b) => a + b, 0) / ys.length
+    : attendanceLineChart.value.baselineY - 24;
+
+  const pointViewportX = svgRect.left + pt.x * scaleX;
+  const pointViewportY = svgRect.top + svgAnchorY * scaleY;
+
+  const minLeft = Math.max(8, svgRect.left + 4);
+  const maxLeft = Math.min(window.innerWidth - tipWidth - 8, svgRect.right - tipWidth - 4);
+  const offset = 16;
+
+  let left = pt.x < 330 ? pointViewportX + offset : pointViewportX - tipWidth - offset;
+  if (left > maxLeft) left = pointViewportX - tipWidth - offset;
+  if (left < minLeft) left = pointViewportX + offset;
+  left = Math.max(8, Math.min(window.innerWidth - tipWidth - 8, left));
+
+  const minTop = Math.max(8, svgRect.top + 4);
+  const maxTop = Math.min(window.innerHeight - tipHeight - 8, svgRect.bottom - tipHeight - 4);
+  let top = pointViewportY - tipHeight / 2;
+  top = Math.max(minTop, Math.min(maxTop, top));
+
+  return {
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+  };
+}
+
+async function updateTrendTooltipPosition(ptOverride = null) {
+  const pt = ptOverride || activeTrendPoint.value;
+  const immediate = computeTooltipCoords(pt);
+  if (immediate) trendTooltipStyle.value = immediate;
+  await nextTick();
+  const refined = computeTooltipCoords(ptOverride || activeTrendPoint.value);
+  if (refined) trendTooltipStyle.value = refined;
+}
+
+function handleMonthHover(idx) {
+  if (suppressedHoverIndex.value === idx) return;
+  hoveredMonthIndex.value = idx;
+  if (pinnedMonthIndex.value === null) {
+    updateTrendTooltipPosition(attendanceLineChart.value.points[idx] || null);
+  }
+}
+
+function handleMonthLeave(idx) {
+  if (hoveredMonthIndex.value === idx) {
+    hoveredMonthIndex.value = null;
+  }
+  if (suppressedHoverIndex.value === idx) {
+    suppressedHoverIndex.value = null;
+  }
+}
+
+function handleMonthClick(idx) {
+  if (pinnedMonthIndex.value === idx) {
+    suppressedHoverIndex.value = idx;
+    pinnedMonthIndex.value = null;
+    hoveredMonthIndex.value = null;
+  } else {
+    suppressedHoverIndex.value = null;
+    pinnedMonthIndex.value = idx;
+    updateTrendTooltipPosition(attendanceLineChart.value.points[idx] || null);
+  }
+}
+
+function closePinnedTooltip() {
+  const closedIdx = pinnedMonthIndex.value !== null ? pinnedMonthIndex.value : hoveredMonthIndex.value;
+  suppressedHoverIndex.value = closedIdx;
+  pinnedMonthIndex.value = null;
+  hoveredMonthIndex.value = null;
+}
+
+function handleTrendDocumentClick(e) {
+  if (pinnedMonthIndex.value === null) return;
+  const tipEl = trendTooltipRef.value;
+  if (tipEl && tipEl.contains(e.target)) return;
+  if (e.target.closest && e.target.closest('.month-point-group')) return;
+  pinnedMonthIndex.value = null;
+}
+
+function handleTrendKeydown(e) {
+  if (e.key === 'Escape' && pinnedMonthIndex.value !== null) {
+    pinnedMonthIndex.value = null;
+  }
+}
+
+function handleTrendReposition() {
+  if (activeTrendPoint.value) {
+    updateTrendTooltipPosition();
+  }
+}
+
+watch(activeTrendPoint, (pt) => {
+  if (pt) updateTrendTooltipPosition();
+});
+
+onMounted(() => {
+  fetchDashboardData();
+  document.addEventListener('click', handleTrendDocumentClick);
+  document.addEventListener('keydown', handleTrendKeydown);
+  window.addEventListener('resize', handleTrendReposition);
+  window.addEventListener('scroll', handleTrendReposition, true);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', handleTrendDocumentClick);
+  document.removeEventListener('keydown', handleTrendKeydown);
+  window.removeEventListener('resize', handleTrendReposition);
+  window.removeEventListener('scroll', handleTrendReposition, true);
+});
 </script>
 
 <style scoped>
@@ -3632,10 +3705,19 @@ onMounted(fetchDashboardData);
   border-radius: 50%;
 }
 
+.legend-square-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
 /* Monthly Attendance Trend Line Chart (Graph 5) */
 .attendance-kpi-group {
   display: flex;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 1.15rem;
   flex-wrap: wrap;
 }
 
@@ -3643,12 +3725,18 @@ onMounted(fetchDashboardData);
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
+  font-weight: 500;
   color: #475569;
-  background: #f8fafc;
-  padding: 0.35rem 0.65rem;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  border: none;
+}
+
+.kpi-tag strong {
+  color: #0f172a;
+  font-weight: 700;
 }
 
 .kpi-dot {
@@ -3747,74 +3835,8 @@ onMounted(fetchDashboardData);
   cursor: pointer;
 }
 
-.monthly-breakdown-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 0.75rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid #f1f5f9;
-}
-
-.month-breakdown-card {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 0.65rem 0.8rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.month-breakdown-card.is-hovered {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
-}
-
-.mbc-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-}
-
-.mbc-month {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.mbc-sessions-badge {
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: #475569;
-  background: #e2e8f0;
-  padding: 0.1rem 0.4rem;
-  border-radius: 4px;
-}
-
-.mbc-levels-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.mbc-level-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.75rem;
-}
-
-.mbc-level-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: #475569;
-}
-
-.mbc-level-val {
-  font-weight: 700;
+.month-point-group:focus {
+  outline: none;
 }
 
 .text-blue {
@@ -3823,12 +3845,6 @@ onMounted(fetchDashboardData);
 
 .text-teal {
   color: #0f766e;
-}
-
-.mbc-no-session {
-  font-size: 0.7rem;
-  color: #94a3b8;
-  font-style: italic;
 }
 
 /* Loading & Empty States */
@@ -3984,14 +4000,14 @@ onMounted(fetchDashboardData);
 }
 
 .btn-card-primary {
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
-  border: 1px solid #2563eb;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
 }
 
 .btn-card-primary:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .link-view-all {
@@ -4123,13 +4139,18 @@ onMounted(fetchDashboardData);
 }
 
 .oli-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   font-size: 0.76rem;
   font-weight: 600;
   color: #2563eb;
   text-decoration: none;
+  transition: color 0.15s ease;
 }
 
 .oli-inline-link:hover {
+  color: #1d4ed8;
   text-decoration: underline;
 }
 
@@ -4225,14 +4246,8 @@ onMounted(fetchDashboardData);
 
 .attention-categories-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.25rem;
-}
-
-@media (max-width: 1024px) {
-  .attention-categories-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 768px) {
@@ -4395,44 +4410,7 @@ onMounted(fetchDashboardData);
   color: #9a3412;
 }
 
-/* Category 3: No Recent Learning Activity (Subtle light-blue theme) */
-.attention-category-card.theme-noRecentActivity {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-}
-.attention-category-card.theme-noRecentActivity .attention-category-icon-wrap {
-  background: #dbeafe;
-  color: #2563eb;
-  border: 1px solid #bfdbfe;
-}
-.attention-category-card.theme-noRecentActivity .attention-item-label {
-  color: #1e40af;
-}
-.attention-category-card.theme-noRecentActivity .attention-count-badge.count-alert {
-  background: #dbeafe;
-  color: #1e40af;
-  border: 1px solid #93c5fd;
-}
-.attention-category-card.theme-noRecentActivity .attention-learner-row {
-  border-color: #bfdbfe;
-}
-.attention-category-card.theme-noRecentActivity .attention-indicator-text {
-  color: #1d4ed8;
-}
-.attention-category-card.theme-noRecentActivity .btn-attention-action {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #ffffff;
-}
-.attention-category-card.theme-noRecentActivity .btn-attention-action:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
-}
-.theme-noRecentActivity .attention-category-empty {
-  background: #ffffff;
-  border: 1px dashed #93c5fd;
-  color: #1e40af;
-}
+
 
 .attention-category-empty {
   display: flex;
@@ -4518,8 +4496,8 @@ onMounted(fetchDashboardData);
 .btn-attention-action {
   padding: 0.38rem 0.75rem;
   border-radius: 7px;
-  border: 1px solid #2563eb;
-  background: #2563eb;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   font-size: 0.74rem;
   font-weight: 600;
@@ -4530,8 +4508,8 @@ onMounted(fetchDashboardData);
 }
 
 .btn-attention-action:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .no-session-axis-label {
@@ -4574,14 +4552,19 @@ onMounted(fetchDashboardData);
   transition: all 0.15s ease;
 }
 
-.activity-tab-btn:hover {
+.activity-tab-btn:not(.is-active):hover {
   color: #0f172a;
 }
 
-.activity-tab-btn.active {
-  background: #ffffff;
-  color: #2563eb;
+.activity-tab-btn.is-active {
+  background: var(--btn-primary-bg, #1d4ed8);
+  color: var(--btn-primary-text, #ffffff);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.activity-tab-btn.is-active:hover {
+  background: var(--btn-primary-bg, #1d4ed8);
+  color: var(--btn-primary-text, #ffffff);
 }
 
 .activity-tab-count {
@@ -4598,9 +4581,9 @@ onMounted(fetchDashboardData);
   font-weight: 700;
 }
 
-.activity-tab-btn.active .activity-tab-count {
-  background: #dbeafe;
-  color: #1d4ed8;
+.activity-tab-btn.is-active .activity-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 .activity-feed-list {
@@ -5123,8 +5106,8 @@ onMounted(fetchDashboardData);
 .btn-modal-primary {
   padding: 0.5rem 1rem;
   border-radius: 8px;
-  border: 1px solid #1d4ed8;
-  background: #2563eb;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   font-size: 0.82rem;
   font-weight: 600;
@@ -5132,6 +5115,192 @@ onMounted(fetchDashboardData);
 }
 
 .btn-modal-primary:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+}
+
+.overdue-picker-modal {
+  max-width: 520px;
+}
+
+.overdue-picker-hint {
+  margin: 0 0 0.75rem;
+  font-size: 0.82rem;
+  color: #475569;
+}
+
+.overdue-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.overdue-picker-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.overdue-picker-item:hover {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.overdue-picker-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.overdue-picker-title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.overdue-picker-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  color: #64748b;
+  flex-wrap: wrap;
+}
+
+.overdue-picker-badge {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #c2410c;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+</style>
+
+<style>
+.trend-custom-tooltip {
+  position: fixed;
+  z-index: 9999;
+  min-width: 230px;
+  max-width: min(290px, calc(100vw - 16px));
+  background: #ffffff;
+  color: #0d2038;
+  border: 1px solid #dce4ef;
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(13, 32, 56, 0.1);
+  padding: 0.75rem 0.9rem;
+  box-sizing: border-box;
+  font-family: inherit;
+  pointer-events: none;
+}
+
+.trend-custom-tooltip.is-pinned {
+  pointer-events: auto;
+}
+
+.trend-tooltip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.trend-tooltip-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0d2038;
+}
+
+.trend-tooltip-close {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.1rem 0.25rem;
+  border-radius: 4px;
+}
+
+.trend-tooltip-close:hover {
+  background: #f1f5f9;
+  color: #0d2038;
+}
+
+.trend-tooltip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.trend-tooltip-level {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.trend-tooltip-level.has-divider {
+  padding-top: 0.5rem;
+  border-top: 1px solid #f1f5f9;
+}
+
+.trend-tooltip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.77rem;
+  line-height: 1.35;
+}
+
+.trend-tooltip-label {
+  color: #475569;
+  font-weight: 500;
+}
+
+.trend-tooltip-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #0d2038;
+  font-weight: 600;
+}
+
+.trend-tooltip-rate {
+  color: #2563eb;
+  font-weight: 700;
+}
+
+.trend-tooltip-empty {
+  color: #64748b;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.dashboard-top-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+
+.dashboard-top-bar .breadcrumb {
+  margin-bottom: 0;
 }
 </style>

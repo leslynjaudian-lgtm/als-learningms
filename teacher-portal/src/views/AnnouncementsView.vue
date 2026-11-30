@@ -33,6 +33,37 @@
       </template>
     </PageHeader>
 
+    <!-- Announcement Source Filter Buttons -->
+    <div class="source-filter-bar" role="tablist" aria-label="Filter announcements by source">
+      <button
+        type="button"
+        class="source-filter-btn"
+        :class="{ active: selectedSourceFilter === 'all' }"
+        @click="selectedSourceFilter = 'all'"
+      >
+        <span>All</span>
+        <span class="source-filter-count">{{ allCount }}</span>
+      </button>
+      <button
+        type="button"
+        class="source-filter-btn"
+        :class="{ active: selectedSourceFilter === 'you' }"
+        @click="selectedSourceFilter = 'you'"
+      >
+        <span>You</span>
+        <span class="source-filter-count">{{ youCount }}</span>
+      </button>
+      <button
+        type="button"
+        class="source-filter-btn"
+        :class="{ active: selectedSourceFilter === 'coordinator' }"
+        @click="selectedSourceFilter = 'coordinator'"
+      >
+        <span>Coordinator</span>
+        <span class="source-filter-count">{{ coordinatorCount }}</span>
+      </button>
+    </div>
+
     <!-- Filter Section -->
     <div class="filter-card announcement-filters">
       <div class="filter-search-wrap">
@@ -48,18 +79,7 @@
       </div>
 
       <div class="filter-dropdown-group announcement-filter-group">
-        <!-- Learning Center Dropdown (Assigned Centers Only) -->
-        <div class="filter-dropdown-item">
-          <label class="filter-label">Learning Center</label>
-          <select v-model="selectedCenterFilter" class="filter-select select-center">
-            <option value="">All</option>
-            <option v-for="center in teacherLearningCenters" :key="center.id" :value="center.name">
-              {{ center.name }}
-            </option>
-          </select>
-        </div>
-
-        <!-- Audience Dropdown: All Learners + assigned learner names (scoped to selected Learning Center) -->
+        <!-- Audience Dropdown: All Learners + assigned learner names -->
         <div class="filter-dropdown-item">
           <label class="filter-label">Audience</label>
           <select v-model="selectedAudienceFilter" class="filter-select select-audience">
@@ -224,7 +244,7 @@
           </svg>
         </div>
         <h3>No announcements found</h3>
-        <p>Announcements will appear here once they are created.</p>
+        <p>{{ emptyStateDescription }}</p>
       </div>
     </div>
 
@@ -664,7 +684,7 @@
             </div>
 
             <div class="detail-item">
-              <span class="detail-label">Learning Center</span>
+              <span class="detail-label">Scope</span>
               <span class="detail-value">{{ viewingAnnouncement?.learningCenter || defaultCenterName }}</span>
             </div>
 
@@ -764,12 +784,33 @@ import { useNotifications } from '../composables/useNotifications.js';
 
 const route = useRoute();
 const router = useRouter();
-const { currentTeacher, teacherId, teacherName, assignedCenters, assignedLevelOptions } = useTeacherSession();
+const { currentTeacher, teacherId, teacherName, userId, assignedCenters, assignedLevelOptions } = useTeacherSession();
 const { markAsRead } = useNotifications();
+
+function resolveTokenUserId(storageKey) {
+  try {
+    const token = localStorage.getItem(storageKey);
+    if (!token || !token.includes('.')) return null;
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return payload?.userId != null ? Number(payload.userId) : null;
+  } catch {
+    return null;
+  }
+}
+
+const currentUserId = computed(() => {
+  const id =
+    userId.value ??
+    currentTeacher.value?.userId ??
+    currentTeacher.value?.user?.id ??
+    resolveTokenUserId('als_teacher_token');
+  return id != null ? Number(id) : null;
+});
 
 const announcements = ref([]);
 const loading = ref(false);
 
+const selectedSourceFilter = ref('all');
 const searchQuery = ref('');
 // 'All Learners' or a learner id (string) chosen from the Audience filter
 const selectedAudienceFilter = ref('All Learners');
@@ -983,28 +1024,11 @@ async function loadAnnouncements() {
   }
 }
 
-// Learning Center currently chosen in the filter bar (null = All)
-const selectedCenterFilterObj = computed(() => {
-  if (!selectedCenterFilter.value) return null;
-  return teacherLearningCenters.value.find((c) => c.name === selectedCenterFilter.value) || null;
-});
-
-function learnerMatchesCenterFilter(learner) {
-  const center = selectedCenterFilterObj.value;
-  if (!selectedCenterFilter.value) return true;
-  if (center && learner.learningCenterId) {
-    return Number(learner.learningCenterId) === Number(center.id);
-  }
-  return learner.learningCenter === selectedCenterFilter.value;
-}
-
-// Audience filter options: learners assigned to the logged-in teacher,
-// scoped to the selected Learning Center, sorted alphabetically.
+// Audience filter options: learners assigned to the logged-in teacher, sorted alphabetically.
 const audienceFilterLearners = computed(() => {
   const tid = teacherId.value || currentTeacher.value?.id;
   return assignedLearnersList.value
     .filter((l) => !tid || Number(l.assignedTeacherId) === Number(tid))
-    .filter(learnerMatchesCenterFilter)
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 });
@@ -1040,6 +1064,38 @@ function announcementReachesLearner(a, learner) {
   return centerOk && learnerLevelMatches(a.programLevel, learner);
 }
 
+function isOwnedByCurrentUser(a) {
+  if (currentUserId.value == null || a?.authorId == null) return false;
+  return Number(a.authorId) === Number(currentUserId.value);
+}
+
+function isCoordinatorAnnouncement(a) {
+  if (isOwnedByCurrentUser(a)) return false;
+  return String(a?.creatorRole || '').toUpperCase() === 'ADMIN';
+}
+
+const allCount = computed(() => announcements.value.length);
+const youCount = computed(() => announcements.value.filter(isOwnedByCurrentUser).length);
+const coordinatorCount = computed(() => announcements.value.filter(isCoordinatorAnnouncement).length);
+
+const emptyStateDescription = computed(() => {
+  if (selectedSourceFilter.value === 'coordinator' && coordinatorCount.value === 0) {
+    return 'There are no announcements from the ALS District Coordinator.';
+  }
+  if (selectedSourceFilter.value === 'you' && youCount.value === 0) {
+    return 'You have not created any announcements yet.';
+  }
+  if (
+    searchQuery.value.trim() ||
+    (selectedAudienceFilter.value && selectedAudienceFilter.value !== 'All Learners') ||
+    selectedStatusFilter.value ||
+    selectedSourceFilter.value !== 'all'
+  ) {
+    return 'No announcements match the selected filters.';
+  }
+  return 'Announcements will appear here once they are created.';
+});
+
 // Filtered Announcements
 const filteredAnnouncements = computed(() => {
   const selectedLearner =
@@ -1047,30 +1103,41 @@ const filteredAnnouncements = computed(() => {
       ? assignedLearnersList.value.find((l) => String(l.id) === selectedAudienceFilter.value) || null
       : null;
 
-  return announcements.value.filter((a) => {
-    const q = searchQuery.value.trim().toLowerCase();
-    const matchesQuery =
-      !q ||
-      a.title?.toLowerCase().includes(q) ||
-      a.message?.toLowerCase().includes(q) ||
-      a.targetLearnerName?.toLowerCase().includes(q) ||
-      a.audience?.toLowerCase().includes(q);
+  return announcements.value
+    .filter((a) => {
+      let matchesSource = true;
+      if (selectedSourceFilter.value === 'you') {
+        matchesSource = isOwnedByCurrentUser(a);
+      } else if (selectedSourceFilter.value === 'coordinator') {
+        matchesSource = isCoordinatorAnnouncement(a);
+      }
 
-    // All Learners = no learner-specific narrowing; a specific learner = announcements reaching them
-    const matchesAudience = selectedLearner ? announcementReachesLearner(a, selectedLearner) : true;
+      const q = searchQuery.value.trim().toLowerCase();
+      const matchesQuery =
+        !q ||
+        a.title?.toLowerCase().includes(q) ||
+        a.message?.toLowerCase().includes(q) ||
+        a.targetLearnerName?.toLowerCase().includes(q) ||
+        a.audience?.toLowerCase().includes(q);
 
-    const matchesCenter =
-      !selectedCenterFilter.value || a.learningCenter === selectedCenterFilter.value;
+      // All Learners = no learner-specific narrowing; a specific learner = announcements reaching them
+      const matchesAudience = selectedLearner ? announcementReachesLearner(a, selectedLearner) : true;
 
-    let matchesStatus = true;
-    if (selectedStatusFilter.value) {
-      const target = selectedStatusFilter.value.toUpperCase();
-      const current = String(a.statusRaw || a.status || '').toUpperCase();
-      matchesStatus = current.includes(target);
-    }
+      let matchesStatus = true;
+      if (selectedStatusFilter.value) {
+        const target = selectedStatusFilter.value.toUpperCase();
+        const current = String(a.statusRaw || a.status || '').toUpperCase();
+        matchesStatus = current.includes(target);
+      }
 
-    return matchesQuery && matchesAudience && matchesCenter && matchesStatus;
-  });
+      return matchesSource && matchesQuery && matchesAudience && matchesStatus;
+    })
+    .sort((a, b) => {
+      const timeA = new Date(a.createdAt || a.datePosted || 0).getTime() || 0;
+      const timeB = new Date(b.createdAt || b.datePosted || 0).getTime() || 0;
+      if (timeB !== timeA) return timeB - timeA;
+      return Number(b.id || 0) - Number(a.id || 0);
+    });
 });
 
 // Modal State: Create / Edit
@@ -1841,13 +1908,8 @@ async function confirmDeleteAnnouncement() {
   }
 }
 
-onMounted(async () => {
-  window.addEventListener('keydown', handleGlobalKeydown);
-  window.addEventListener('resize', updateDropdownPosition);
-  window.addEventListener('click', closeSplitMenu);
-  await loadLearners();
-  await loadTeacherLearningCenters();
-  await loadAnnouncements();
+function handleRouteQuery() {
+  if (loading.value) return;
   if (route.query.action === 'create') {
     openCreateModal();
     router.replace({ path: route.path, query: {} });
@@ -1861,6 +1923,23 @@ onMounted(async () => {
     }
     router.replace({ path: route.path, query: {} });
   }
+}
+
+watch(
+  [() => route.query.action, () => route.query.view, () => route.query.id, loading],
+  () => {
+    handleRouteQuery();
+  }
+);
+
+onMounted(async () => {
+  window.addEventListener('keydown', handleGlobalKeydown);
+  window.addEventListener('resize', updateDropdownPosition);
+  window.addEventListener('click', closeSplitMenu);
+  await loadLearners();
+  await loadTeacherLearningCenters();
+  await loadAnnouncements();
+  handleRouteQuery();
 });
 
 onBeforeUnmount(() => {
@@ -1958,12 +2037,12 @@ onBeforeUnmount(() => {
 }
 
 .btn-primary {
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-primary:disabled {
@@ -3020,24 +3099,24 @@ textarea.form-input,
 }
 
 .split-btn-group.is-active .btn-split-main {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border-color: var(--btn-primary-border, #1d4ed8);
   border-right-color: rgba(255, 255, 255, 0.35);
 }
 
 .split-btn-group.is-active .btn-split-main:hover:not(:disabled) {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .split-btn-group.is-active .btn-split-toggle {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border-color: var(--btn-primary-border, #1d4ed8);
 }
 
 .split-btn-group.is-active .btn-split-toggle:hover:not(:disabled) {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-split-main:hover:not(:disabled) {
@@ -3274,5 +3353,54 @@ textarea.form-input,
 .menu-fade-leave-to {
   opacity: 0;
   transform: translateY(6px);
+}
+
+.source-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: -0.5rem;
+  margin-bottom: 1rem;
+}
+
+.source-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.source-filter-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.source-filter-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.source-filter-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  color: inherit;
+}
+
+.source-filter-btn.active .source-filter-count {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
 }
 </style>

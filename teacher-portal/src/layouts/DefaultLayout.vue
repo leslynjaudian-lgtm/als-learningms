@@ -322,6 +322,22 @@
             </span>
             <span class="nav-label">Settings</span>
           </router-link>
+
+          <router-link
+            to="/dashboard/archive"
+            class="nav-link"
+            :class="{ active: activeMenu === 'archive' }"
+            @click="handleNavClick('archive')"
+          >
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="21 8 21 21 3 21 3 8"/>
+                <rect x="1" y="3" width="22" height="5"/>
+                <line x1="10" y1="12" x2="14" y2="12"/>
+              </svg>
+            </span>
+            <span class="nav-label">Archive</span>
+          </router-link>
         </div>
       </nav>
 
@@ -624,6 +640,7 @@ function getMenuFromPath(pathname) {
   if (pathname.startsWith('/dashboard/announcements')) return 'announcements';
   if (pathname.startsWith('/dashboard/notifications')) return 'notifications';
   if (pathname.startsWith('/dashboard/settings') || pathname.startsWith('/dashboard/profile')) return 'settings';
+  if (pathname.startsWith('/dashboard/archive')) return 'archive';
   return '';
 }
 
@@ -1431,21 +1448,35 @@ function confirmSignout() {
   line-height: 1.2;
 }
 
-/* Custom sleek scrollbar for sidebar nav */
+/* Custom visible scrollbar for sidebar nav */
+.sidebar-nav {
+  min-height: 0;
+  scroll-behavior: smooth;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .sidebar-nav {
+    scrollbar-width: auto;
+    scrollbar-color: #94A3B8 #1E3048;
+  }
+}
+
 .sidebar-nav::-webkit-scrollbar {
-  width: 5px;
+  width: 12px;
 }
 
 .sidebar-nav::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.sidebar-nav::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: #1E3048;
   border-radius: 999px;
 }
 
+.sidebar-nav::-webkit-scrollbar-thumb {
+  background: #94A3B8;
+  border-radius: 999px;
+  min-height: 36px;
+}
+
 .sidebar-nav::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: #CBD5E1;
 }
 </style>

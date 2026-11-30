@@ -46,7 +46,7 @@
           <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
           <circle cx="12" cy="13" r="4"/>
         </svg>
-        <span>{{ uploading ? 'Uploading...' : (hasPhoto ? 'Ilisi ang Litrato' : 'Ibutang og Litrato') }}</span>
+        <span>{{ uploading ? 'Saving...' : (hasPhoto ? 'Change Photo' : 'Add Photo') }}</span>
       </button>
 
       <!-- Feedback message -->
@@ -167,6 +167,53 @@
         </span>
       </div>
     </div>
+
+    <!-- Photo Preview & Confirmation Dialog -->
+    <div
+      v-if="confirmDialogOpen"
+      class="photo-confirm-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="photo-confirm-title"
+      @click.self="!uploading && cancelPhotoSelection()"
+    >
+      <div class="photo-confirm-card">
+        <div class="photo-confirm-preview-wrap">
+          <img
+            :src="pendingPreviewUrl"
+            alt="Selected profile photo preview"
+            class="photo-confirm-preview-img"
+          />
+        </div>
+
+        <h2 id="photo-confirm-title" class="photo-confirm-title">
+          {{ hasPhoto ? 'Change Profile Photo?' : 'Add Profile Photo?' }}
+        </h2>
+        <p class="photo-confirm-desc">
+          Gusto nimo i-save kini nga photo?
+        </p>
+
+        <div class="photo-confirm-actions">
+          <button
+            type="button"
+            class="photo-confirm-btn btn-cancel"
+            :disabled="uploading"
+            @click="cancelPhotoSelection"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="photo-confirm-btn btn-save"
+            :disabled="uploading"
+            @click="confirmPhotoUpload"
+          >
+            <span v-if="uploading" class="btn-spinner" aria-hidden="true"></span>
+            <span>{{ uploading ? 'Saving...' : 'Save Photo' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -189,7 +236,9 @@ const displayStrand = computed(() => {
 });
 
 const savedPhoto = ref(user.value.profilePhoto || user.value.user?.profilePhoto || '');
-const previewPhoto = ref('');
+const confirmDialogOpen = ref(false);
+const pendingFile = ref(null);
+const pendingPreviewUrl = ref('');
 const fileInputRef = ref(null);
 const uploading = ref(false);
 const feedbackMessage = ref('');
@@ -208,48 +257,69 @@ const initials = computed(() => {
 });
 
 const hasPhoto = computed(() => {
-  return !!(previewPhoto.value || savedPhoto.value);
+  return Boolean(savedPhoto.value);
 });
 
 const displayedPhoto = computed(() => {
-  if (previewPhoto.value) return previewPhoto.value;
   return savedPhoto.value || '';
 });
 
 function triggerFileInput() {
-  if (fileInputRef.value) {
+  if (fileInputRef.value && !uploading.value) {
     fileInputRef.value.click();
   }
 }
 
-async function handlePhotoChange(event) {
+function clearPendingSelection() {
+  if (pendingPreviewUrl.value && pendingPreviewUrl.value.startsWith('blob:')) {
+    URL.revokeObjectURL(pendingPreviewUrl.value);
+  }
+  pendingPreviewUrl.value = '';
+  pendingFile.value = null;
+}
+
+function cancelPhotoSelection() {
+  if (uploading.value) return;
+  confirmDialogOpen.value = false;
+  clearPendingSelection();
+}
+
+function handlePhotoChange(event) {
   const file = event.target?.files?.[0];
+  if (fileInputRef.value) {
+    fileInputRef.value.value = '';
+  }
   if (!file) return;
 
   const validTypes = ['image/jpeg', 'image/jpg', 'image/png'];
   if (!validTypes.includes(file.type.toLowerCase())) {
     feedbackMessage.value = 'Please select a valid JPG, JPEG, or PNG image.';
     feedbackType.value = 'error';
-    if (fileInputRef.value) fileInputRef.value.value = '';
     return;
   }
 
   if (file.size > 5 * 1024 * 1024) {
     feedbackMessage.value = 'Image size exceeds 5MB limit. Please choose a smaller photo.';
     feedbackType.value = 'error';
-    if (fileInputRef.value) fileInputRef.value.value = '';
     return;
   }
 
-  // Immediate preview for instant visual feedback
-  const objectUrl = URL.createObjectURL(file);
-  previewPhoto.value = objectUrl;
+  clearPendingSelection();
+  pendingFile.value = file;
+  pendingPreviewUrl.value = URL.createObjectURL(file);
+  feedbackMessage.value = '';
+  confirmDialogOpen.value = true;
+}
+
+async function confirmPhotoUpload() {
+  if (!pendingFile.value || uploading.value) return;
+
   uploading.value = true;
   feedbackMessage.value = '';
 
   try {
     const formData = new FormData();
-    formData.append('profilePhoto', file);
+    formData.append('profilePhoto', pendingFile.value);
 
     const res = await api.put('/auth/profile', formData, {
       headers: {
@@ -266,11 +336,7 @@ async function handlePhotoChange(event) {
 
     if (photoUrl) {
       savedPhoto.value = photoUrl;
-      previewPhoto.value = '';
       user.value.profilePhoto = photoUrl;
-    } else {
-      savedPhoto.value = previewPhoto.value;
-      user.value.profilePhoto = previewPhoto.value;
     }
 
     // Persist to localStorage session
@@ -284,24 +350,24 @@ async function handlePhotoChange(event) {
     localStorage.setItem('als_learner_user', JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent('als-learner-profile-updated'));
 
-    feedbackMessage.value = 'Photo updated successfully!';
+    confirmDialogOpen.value = false;
+    clearPendingSelection();
+
+    feedbackMessage.value = 'Profile photo saved successfully!';
     feedbackType.value = 'success';
     setTimeout(() => {
-      if (feedbackMessage.value === 'Photo updated successfully!') {
+      if (feedbackMessage.value === 'Profile photo saved successfully!') {
         feedbackMessage.value = '';
       }
     }, 4000);
   } catch (err) {
     console.error('Failed to upload photo:', err);
-    previewPhoto.value = '';
-    feedbackMessage.value =
-      err.response?.data?.error || 'Failed to upload photo. Please try again.';
+    confirmDialogOpen.value = false;
+    clearPendingSelection();
+    feedbackMessage.value = 'Wala na-save ang photo. Please try again.';
     feedbackType.value = 'error';
   } finally {
     uploading.value = false;
-    if (fileInputRef.value) {
-      fileInputRef.value.value = '';
-    }
   }
 }
 
@@ -336,3 +402,119 @@ onMounted(async () => {
   }
 });
 </script>
+
+<style scoped>
+.photo-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1300;
+}
+
+.photo-confirm-card {
+  width: 100%;
+  max-width: 340px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 1.5rem 1.25rem 1.25rem;
+  text-align: center;
+}
+
+.photo-confirm-preview-wrap {
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 1rem;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid #dbeafe;
+  background: #f8fafc;
+}
+
+.photo-confirm-preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-confirm-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0b1e36;
+  margin: 0 0 0.35rem;
+  line-height: 1.3;
+}
+
+.photo-confirm-desc {
+  font-size: 0.9rem;
+  color: #475569;
+  margin: 0 0 1.25rem;
+  line-height: 1.4;
+}
+
+.photo-confirm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.photo-confirm-btn {
+  min-height: 44px;
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.photo-confirm-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.btn-cancel {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.btn-cancel:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.btn-save {
+  background: var(--btn-primary-bg, #1d4ed8);
+  color: #ffffff;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
+}
+
+.btn-save:hover:not(:disabled) {
+  background: var(--btn-primary-hover, #1e40af);
+}
+
+.btn-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spinLoader 0.7s linear infinite;
+}
+
+@keyframes spinLoader {
+  to {
+    transform: rotate(360deg);
+  }
+}
+</style>

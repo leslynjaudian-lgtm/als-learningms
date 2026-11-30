@@ -30,7 +30,7 @@
         </div>
 
         <!-- Form with Scrollable Content & Fixed Footer -->
-        <form @submit.prevent="emit('save')" class="record-edit-form">
+        <form @submit.prevent="handleFormSubmit" class="record-edit-form">
           <div class="record-modal-scroll-body">
             <!-- 1. Learner Name (Always Read-Only to keep learner identity fixed) -->
             <div class="form-group">
@@ -127,13 +127,13 @@
                     title="This field cannot be edited."
                   />
                 </LockedFieldTooltip>
-                <input
+                <CustomDatePicker
                   v-else
                   v-model="record.dateStarted"
-                  type="date"
-                  class="form-input date-input"
-                  required
-                  @change="emit('clear-error')"
+                  aria-label="Date Started"
+                  placeholder="MM/DD/YYYY"
+                  @change="dateValidationError = ''; emit('clear-error')"
+                  @validation-error="(msg) => { dateValidationError = msg || ''; }"
                 />
               </div>
 
@@ -153,16 +153,20 @@
                     title="This field cannot be edited."
                   />
                 </LockedFieldTooltip>
-                <input
+                <CustomDatePicker
                   v-else
                   v-model="record.dateFinished"
-                  type="date"
-                  class="form-input date-input"
-                  required
-                  @change="emit('clear-error')"
+                  aria-label="Date Finished"
+                  placeholder="MM/DD/YYYY"
+                  :min-date="record.dateStarted"
+                  @change="dateValidationError = ''; emit('clear-error')"
+                  @validation-error="(msg) => { dateValidationError = msg || ''; }"
                 />
               </div>
             </div>
+            <p v-if="dateValidationError" class="modal-validation-error" style="margin-top: -0.5rem; margin-bottom: 0.75rem;">
+              {{ dateValidationError }}
+            </p>
 
             <!-- 6 & 7. Pre-Test and Post-Test Score (2-Column Grid) -->
             <div class="form-grid-2">
@@ -325,8 +329,9 @@
 </template>
 
 <script setup>
-import { watch, onBeforeUnmount } from 'vue';
+import { ref, watch, onBeforeUnmount } from 'vue';
 import LockedFieldTooltip from './LockedFieldTooltip.vue';
+import CustomDatePicker from './CustomDatePicker.vue';
 
 const props = defineProps({
   modelValue: {
@@ -380,7 +385,25 @@ function selectAssessment(val) {
   emit('clear-error');
 }
 
+const dateValidationError = ref('');
+
+function handleFormSubmit() {
+  dateValidationError.value = '';
+  if (props.mode === 'manual') {
+    if (!props.record.dateStarted || !props.record.dateFinished) {
+      dateValidationError.value = 'Please enter both Date Started and Date Finished (MM/DD/YYYY).';
+      return;
+    }
+    if (props.record.dateFinished < props.record.dateStarted) {
+      dateValidationError.value = 'Date Finished cannot be earlier than Date Started.';
+      return;
+    }
+  }
+  emit('save');
+}
+
 function handleClose() {
+  dateValidationError.value = '';
   emit('update:modelValue', false);
   emit('close');
 }
@@ -748,12 +771,12 @@ onBeforeUnmount(() => {
 }
 
 .btn-primary {
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
 }
 
 .btn-primary:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-primary:disabled {

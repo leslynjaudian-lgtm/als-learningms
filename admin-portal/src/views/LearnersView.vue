@@ -32,23 +32,17 @@
     </PageHeader>
 
     <!-- Filter Card -->
-    <div class="filter-card">
-      <div class="filter-search-wrap">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-        </svg>
-        <input
-          v-model="searchQuery"
-          type="text"
-          class="filter-search-input"
-          placeholder="Search learners..."
+    <div class="std-filter-card">
+      <div class="std-filter-row">
+        <SchoolYearFilter
+          v-model="selectedSchoolYearId"
+          @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+          @change="onSchoolYearChange"
         />
-      </div>
 
-      <div class="filter-dropdown-group">
-        <div class="filter-dropdown-item">
-          <label>Learning Center</label>
-          <select v-model="selectedCenter" class="filter-select">
+        <div class="std-filter-field">
+          <label class="std-filter-label">Learning Center</label>
+          <select v-model="selectedCenter" class="std-filter-select">
             <option value="">All</option>
             <option v-for="center in learningCenters" :key="center.id" :value="center.name">
               {{ center.name }}
@@ -56,22 +50,42 @@
           </select>
         </div>
 
-        <div class="filter-dropdown-item">
-          <label>ALS Level</label>
-          <select v-model="selectedLevel" class="filter-select">
+        <div class="std-filter-field">
+          <label class="std-filter-label">ALS Level</label>
+          <select v-model="selectedLevel" class="std-filter-select">
             <option value="">All</option>
-            <option value="A&E Elementary">A&E Elementary</option>
-            <option value="A&E Junior High">A&E Junior High</option>
+            <option value="A&E Elementary">A&amp;E Elementary</option>
+            <option value="A&E Junior High">A&amp;E Junior High</option>
           </select>
         </div>
 
-        <div class="filter-dropdown-item">
-          <label>Status</label>
-          <select v-model="selectedStatus" class="filter-select">
+        <div class="std-filter-field">
+          <label class="std-filter-label">Status</label>
+          <select v-model="selectedStatus" class="std-filter-select">
             <option value="">All</option>
             <option value="Active">Active</option>
             <option value="Inactive">Inactive</option>
           </select>
+        </div>
+
+        <div class="std-filter-field std-filter-search">
+          <label class="std-filter-label" for="learners-search-input">Search</label>
+          <div class="std-search-wrap">
+            <svg class="std-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input
+              id="learners-search-input"
+              v-model="searchQuery"
+              type="text"
+              class="std-search-input"
+              placeholder="Search learners..."
+            />
+          </div>
+        </div>
+
+        <div class="std-filter-action">
+          <ClearFiltersButton @click="clearFilters" />
         </div>
       </div>
     </div>
@@ -575,6 +589,8 @@ import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import { getLearningCenters } from '../api/learningCenters.js';
 import { getLearners, registerLearner, updateLearner, deleteLearner } from '../api/learners.js';
 import { getTeachers } from '../api/teachers.js';
+import SchoolYearFilter from '../components/SchoolYearFilter.vue';
+import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 
 const route = useRoute();
 
@@ -818,10 +834,34 @@ async function loadTeachers() {
   }
 }
 
+const selectedSchoolYearId = ref('');
+const activeSchoolYearId = ref('');
+const selectedSchoolYearObj = ref(null);
+
+function onSchoolYearChange(syObj) {
+  selectedSchoolYearObj.value = syObj;
+  selectedCenter.value = '';
+  selectedLevel.value = '';
+  selectedStatus.value = '';
+  loadLearners();
+}
+
+function clearFilters() {
+  searchQuery.value = '';
+  selectedCenter.value = '';
+  selectedLevel.value = '';
+  selectedStatus.value = '';
+  if (activeSchoolYearId.value) {
+    selectedSchoolYearId.value = activeSchoolYearId.value;
+  }
+  loadLearners();
+}
+
 async function loadLearners() {
   loading.value = true;
   try {
-    const { data } = await getLearners();
+    const params = selectedSchoolYearId.value ? { schoolYearId: selectedSchoolYearId.value } : {};
+    const { data } = await getLearners(params);
     if (Array.isArray(data)) {
       learners.value = data;
     }
@@ -1315,8 +1355,8 @@ onMounted(async () => {
 }
 
 .btn-modal-submit {
-  background: #165dfc;
-  border: 1px solid #165dfc;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   color: #ffffff;
   border-radius: 8px;
   padding: 0.625rem 1.35rem;
@@ -1327,8 +1367,8 @@ onMounted(async () => {
 }
 
 .btn-modal-submit:hover:not(:disabled) {
-  background: #0d4ed8;
-  border-color: #0d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-modal-submit:disabled {
@@ -1417,5 +1457,76 @@ onMounted(async () => {
   display: inline !important;
   vertical-align: middle !important;
   line-height: inherit !important;
+}
+
+.std-filter-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.std-filter-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.std-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 155px;
+}
+.std-filter-search {
+  flex: 1;
+  min-width: 210px;
+}
+.std-filter-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.2;
+}
+.std-filter-select,
+.std-search-input {
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  color: #0f172a;
+  background-color: #ffffff;
+  box-sizing: border-box;
+}
+.std-filter-select {
+  padding: 0 2rem 0 0.75rem;
+}
+.std-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.std-search-icon {
+  position: absolute;
+  left: 0.75rem;
+  color: #64748b;
+  pointer-events: none;
+}
+.std-search-input {
+  padding: 0 0.75rem 0 2.2rem;
+}
+.std-filter-action {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+.std-filter-action :deep(.btn-clear-filters) {
+  height: 40px;
+  min-height: 40px;
 }
 </style>

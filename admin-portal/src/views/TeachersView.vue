@@ -32,23 +32,17 @@
     </PageHeader>
 
     <!-- Filter Card -->
-    <div class="filter-card">
-      <div class="filter-search-wrap">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-        </svg>
-        <input
-          v-model="searchQuery"
-          type="text"
-          class="filter-search-input"
-          placeholder="Search teachers..."
+    <div class="std-filter-card">
+      <div class="std-filter-row">
+        <SchoolYearFilter
+          v-model="selectedSchoolYearId"
+          @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+          @change="onSchoolYearChange"
         />
-      </div>
 
-      <div class="filter-dropdown-group">
-        <div class="filter-dropdown-item">
-          <label>Learning Center</label>
-          <select v-model="selectedCenter" class="filter-select">
+        <div class="std-filter-field">
+          <label class="std-filter-label">Learning Center</label>
+          <select v-model="selectedCenter" class="std-filter-select">
             <option value="">All</option>
             <option v-for="center in learningCenters" :key="center.id" :value="center.name">
               {{ center.name }}
@@ -56,13 +50,33 @@
           </select>
         </div>
 
-        <div class="filter-dropdown-item">
-          <label>Status</label>
-          <select v-model="selectedStatus" class="filter-select">
+        <div class="std-filter-field">
+          <label class="std-filter-label">Status</label>
+          <select v-model="selectedStatus" class="std-filter-select">
             <option value="">All</option>
             <option value="Active">Active</option>
             <option value="Inactive">Inactive</option>
           </select>
+        </div>
+
+        <div class="std-filter-field std-filter-search">
+          <label class="std-filter-label" for="teachers-search-input">Search</label>
+          <div class="std-search-wrap">
+            <svg class="std-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input
+              id="teachers-search-input"
+              v-model="searchQuery"
+              type="text"
+              class="std-search-input"
+              placeholder="Search teachers..."
+            />
+          </div>
+        </div>
+
+        <div class="std-filter-action">
+          <ClearFiltersButton @click="clearFilters" />
         </div>
       </div>
     </div>
@@ -86,6 +100,34 @@
         <h3>Failed to load teachers</h3>
         <p>{{ loadError }}</p>
         <button class="btn btn-secondary" style="margin-top: 1rem;" @click="loadTeachers">Try Again</button>
+      </div>
+    </div>
+
+    <!-- Notice for existing teachers assigned to "Both" (manual reassignment) -->
+    <div v-if="!loading && !loadError && teachersWithBothLevel.length > 0" class="both-level-warning-banner">
+      <div class="both-warning-content">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          <line x1="12" y1="9" x2="12" y2="13"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+        <div>
+          <strong>Action Required:</strong>
+          {{ teachersWithBothLevel.length }}
+          {{ teachersWithBothLevel.length === 1 ? 'teacher is' : 'teachers are' }}
+          currently assigned to "Both" ALS Levels and should be manually reassigned to a single ALS Level:
+          <span class="both-teacher-chips">
+            <button
+              v-for="t in teachersWithBothLevel"
+              :key="t.id"
+              type="button"
+              class="both-teacher-chip"
+              @click="openEditModal(t)"
+            >
+              {{ t.name }} (Reassign)
+            </button>
+          </span>
+        </div>
       </div>
     </div>
 
@@ -256,11 +298,18 @@
                 <label class="field-label">Assigned ALS Level <span class="required">*</span></label>
                 <div class="select-wrapper">
                   <select v-model="teacherForm.programLevel" class="field-select" required>
-                    <option value="Both">Both (A&E Elementary & A&E Junior High)</option>
-                    <option value="A&E Elementary">A&E Elementary</option>
-                    <option value="A&E Junior High">A&E Junior High</option>
+                    <option value="" disabled>Select ALS Level</option>
+                    <option value="A&E Elementary">A&amp;E Elementary</option>
+                    <option value="A&E Junior High">A&amp;E Junior High</option>
                   </select>
                 </div>
+                <span
+                  v-if="editingTeacher && String(editingTeacher.programLevel || editingTeacher.specialization || '').trim().toLowerCase() === 'both' && !teacherForm.programLevel"
+                  class="field-hint"
+                  style="font-size: 0.775rem; color: #b45309; margin-top: 0.35rem; display: block;"
+                >
+                  Previously assigned to "Both". Please select a single ALS Level.
+                </span>
               </div>
             </div>
 
@@ -392,7 +441,7 @@
             </div>
             <div class="detail-item">
               <span class="detail-label">Assigned ALS Level</span>
-              <span class="detail-value">{{ viewingTeacher?.programLevel || viewingTeacher?.specialization || 'Both' }}</span>
+              <span class="detail-value">{{ viewingTeacher?.programLevel || viewingTeacher?.specialization || '—' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Status</span>
@@ -441,6 +490,8 @@ import { useRoute } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
 import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
 import { getLearningCenters } from '../api/learningCenters.js';
+import SchoolYearFilter from '../components/SchoolYearFilter.vue';
+import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 import {
   getTeachers,
   registerTeacher,
@@ -513,7 +564,7 @@ const teacherForm = reactive({
   contactNumber: '',
   email: '',
   learningCenterId: '',
-  programLevel: 'Both',
+  programLevel: '',
   status: 'Active',
   username: '',
   password: '',
@@ -535,6 +586,12 @@ function showToast(message, type = 'success') {
     }, 300);
   }, 3500);
 }
+
+const teachersWithBothLevel = computed(() =>
+  teachers.value.filter(
+    (t) => String(t.programLevel || t.specialization || '').trim().toLowerCase() === 'both'
+  )
+);
 
 // Filtered teachers computed property
 const filteredTeachers = computed(() => {
@@ -586,7 +643,9 @@ function openEditModal(teacher) {
   teacherForm.contactNumber = teacher.contactNumber || teacher.contactNo || '';
   teacherForm.email = teacher.email || '';
   teacherForm.learningCenterId = matchedCenter?.id || learningCenters.value[0]?.id || '';
-  teacherForm.programLevel = teacher.programLevel || teacher.specialization || 'Both';
+  const rawLevel = String(teacher.programLevel || teacher.specialization || '').trim();
+  teacherForm.programLevel =
+    rawLevel === 'A&E Elementary' || rawLevel === 'A&E Junior High' ? rawLevel : '';
   teacherForm.status = teacher.status || 'Active';
   teacherForm.username = teacher.username || '';
   teacherForm.password = '••••••••';
@@ -603,7 +662,7 @@ async function openAddModal() {
   teacherForm.contactNumber = '';
   teacherForm.email = '';
   teacherForm.learningCenterId = learningCenters.value[0]?.id || '';
-  teacherForm.programLevel = 'Both';
+  teacherForm.programLevel = '';
   teacherForm.status = 'Active';
   teacherForm.password = '';
   teacherForm.passwordModified = false;
@@ -637,11 +696,31 @@ async function loadCenters() {
   }
 }
 
+const selectedSchoolYearId = ref('');
+const activeSchoolYearId = ref('');
+
+function onSchoolYearChange() {
+  selectedCenter.value = '';
+  selectedStatus.value = '';
+  loadTeachers();
+}
+
+function clearFilters() {
+  searchQuery.value = '';
+  selectedCenter.value = '';
+  selectedStatus.value = '';
+  if (activeSchoolYearId.value) {
+    selectedSchoolYearId.value = activeSchoolYearId.value;
+  }
+  loadTeachers();
+}
+
 async function loadTeachers() {
   loading.value = true;
   loadError.value = null;
   try {
-    const { data } = await getTeachers();
+    const params = selectedSchoolYearId.value ? { schoolYearId: selectedSchoolYearId.value } : {};
+    const { data } = await getTeachers(params);
     teachers.value = data;
   } catch (err) {
     console.error('Failed to load teachers:', err);
@@ -668,6 +747,10 @@ async function handleRegisterTeacher() {
   }
   if (!teacherForm.learningCenterId) {
     formError.value = 'Please select a learning center.';
+    return;
+  }
+  if (!teacherForm.programLevel || !['A&E Elementary', 'A&E Junior High'].includes(teacherForm.programLevel)) {
+    formError.value = 'Please select an ALS Level.';
     return;
   }
   if (!teacherForm.username.trim()) {
@@ -1071,5 +1154,122 @@ onMounted(async () => {
   .modal-footer {
     padding: 0.875rem 1.25rem;
   }
+}
+
+.both-level-warning-banner {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  border-radius: 10px;
+  padding: 0.85rem 1.1rem;
+  margin-bottom: 1rem;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.both-warning-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.both-warning-content svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #d97706;
+}
+
+.both-teacher-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-left: 0.4rem;
+}
+
+.both-teacher-chip {
+  border: 1px solid #f59e0b;
+  background: #ffffff;
+  color: #92400e;
+  border-radius: 6px;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.both-teacher-chip:hover {
+  background: #fef3c7;
+}
+
+.std-filter-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.std-filter-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.std-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 165px;
+}
+.std-filter-search {
+  flex: 1;
+  min-width: 220px;
+}
+.std-filter-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.2;
+}
+.std-filter-select,
+.std-search-input {
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  color: #0f172a;
+  background-color: #ffffff;
+  box-sizing: border-box;
+}
+.std-filter-select {
+  padding: 0 2rem 0 0.75rem;
+}
+.std-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.std-search-icon {
+  position: absolute;
+  left: 0.75rem;
+  color: #64748b;
+  pointer-events: none;
+}
+.std-search-input {
+  padding: 0 0.75rem 0 2.2rem;
+}
+.std-filter-action {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+.std-filter-action :deep(.btn-clear-filters) {
+  height: 40px;
+  min-height: 40px;
 }
 </style>

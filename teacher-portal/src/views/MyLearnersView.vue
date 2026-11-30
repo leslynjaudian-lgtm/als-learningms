@@ -12,6 +12,13 @@
     <!-- Filter Section Card -->
     <div class="filter-card learners-filter-card">
       <div class="filter-controls-row">
+        <!-- 0. School Year Filter -->
+        <SchoolYearFilter
+          v-model="selectedSchoolYearId"
+          @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+          @change="onSchoolYearChange"
+        />
+
         <!-- 1. Search Field -->
         <div class="filter-group filter-group-search">
           <label class="filter-label" for="search-learners">Search Learners</label>
@@ -42,33 +49,7 @@
           </div>
         </div>
 
-        <!-- 2. Learning Center Filter -->
-        <div class="filter-group filter-group-center">
-          <label class="filter-label" for="filter-learning-center">Learning Center</label>
-          <div class="select-wrapper">
-            <select id="filter-learning-center" v-model="selectedCenter" class="filter-select">
-              <option value="">All Learning Centers</option>
-              <option v-for="center in availableCenters" :key="center.id || center.name" :value="center.name">
-                {{ center.name }}
-              </option>
-            </select>
-          </div>
-        </div>
-
-        <!-- 3. ALS Level Filter -->
-        <div class="filter-group filter-group-level">
-          <label class="filter-label" for="filter-als-level">ALS Level</label>
-          <div class="select-wrapper">
-            <select id="filter-als-level" v-model="selectedLevel" class="filter-select">
-              <option value="">All ALS Levels</option>
-              <option v-for="lvl in assignedLevelOptions" :key="lvl" :value="lvl">
-                {{ lvl }}
-              </option>
-            </select>
-          </div>
-        </div>
-
-        <!-- 4. Clear Filters Button -->
+        <!-- 2. Clear Filters Button -->
         <div class="filter-action-cell">
           <ClearFiltersButton @click="clearFilters" />
         </div>
@@ -196,62 +177,36 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
+import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { getAssignedLearners } from '../api/learners.js';
 
 const route = useRoute();
-const { teacherId, assignedCenters, assignedLevelOptions } = useTeacherSession();
+const { teacherId } = useTeacherSession();
 
 const loading = ref(false);
 const learners = ref([]);
+const selectedSchoolYearId = ref('');
+const activeSchoolYearId = ref('');
+const selectedSchoolYearObj = ref(null);
 const searchQuery = ref('');
-const selectedCenter = ref('');
-const selectedLevel = ref('');
 const pageSize = ref(10);
 const currentPage = ref(1);
 
-// When center changes or assigned levels change, ensure selectedLevel remains valid
-watch(selectedCenter, () => {
-  if (selectedLevel.value && !assignedLevelOptions.value.includes(selectedLevel.value)) {
-    selectedLevel.value = '';
-  }
-});
-
-watch(assignedLevelOptions, (newOpts) => {
-  if (selectedLevel.value && !newOpts.includes(selectedLevel.value)) {
-    selectedLevel.value = '';
-  }
-}, { immediate: true });
-
-// Computed available centers combining assignedCenters and distinct centers from assigned learners
-const availableCenters = computed(() => {
-  const map = new Map();
-  // Include assigned centers from teacher profile
-  (assignedCenters.value || []).forEach((c) => {
-    if (c.name && c.name !== '—') {
-      const key = c.name.toLowerCase().trim();
-      if (!map.has(key)) {
-        map.set(key, { id: c.id || key, name: c.name.trim() });
-      }
-    }
-  });
-  // Also include distinct centers from the teacher's assigned learners
-  (learners.value || []).forEach((l) => {
-    if (l.learningCenter && l.learningCenter !== '—') {
-      const key = l.learningCenter.toLowerCase().trim();
-      if (!map.has(key)) {
-        map.set(key, { id: key, name: l.learningCenter.trim() });
-      }
-    }
-  });
-  return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-});
+function onSchoolYearChange(syObj) {
+  selectedSchoolYearObj.value = syObj || null;
+  searchQuery.value = '';
+  currentPage.value = 1;
+  loadAssignedLearners();
+}
 
 async function loadAssignedLearners() {
   if (!teacherId.value) return;
   loading.value = true;
   try {
-    const { data } = await getAssignedLearners({ teacherId: teacherId.value });
+    const params = { teacherId: teacherId.value };
+    if (selectedSchoolYearId.value) params.schoolYearId = selectedSchoolYearId.value;
+    const { data } = await getAssignedLearners(params);
     learners.value = (data || []).map((l) => ({
       id: l.id,
       name: l.name || (l.lastName && l.firstName ? `${l.lastName}, ${l.firstName}${l.middleName ? ' ' + l.middleName : ''}` : (l.fullName || 'Learner')),
@@ -288,24 +243,6 @@ const filteredLearners = computed(() => {
       }
     }
 
-    // 2. Learning Center filter
-    if (selectedCenter.value && selectedCenter.value.trim()) {
-      const centerStr = (l.learningCenter || '').toLowerCase().trim();
-      const targetCenter = selectedCenter.value.toLowerCase().trim();
-      if (centerStr !== targetCenter) {
-        return false;
-      }
-    }
-
-    // 3. ALS Level filter
-    if (selectedLevel.value && selectedLevel.value.trim()) {
-      const lvlStr = (l.level || '').toLowerCase().trim();
-      const targetLvl = selectedLevel.value.toLowerCase().trim();
-      if (lvlStr !== targetLvl && !lvlStr.includes(targetLvl) && !(lvlStr.includes('junior') && targetLvl.includes('junior'))) {
-        return false;
-      }
-    }
-
     return true;
   });
 });
@@ -320,12 +257,14 @@ const pagedLearners = computed(() => {
 
 function clearFilters() {
   searchQuery.value = '';
-  selectedCenter.value = '';
-  selectedLevel.value = '';
   currentPage.value = 1;
+  if (activeSchoolYearId.value && selectedSchoolYearId.value !== activeSchoolYearId.value) {
+    selectedSchoolYearId.value = activeSchoolYearId.value;
+    loadAssignedLearners();
+  }
 }
 
-watch([searchQuery, selectedCenter, selectedLevel, pageSize], () => {
+watch([searchQuery, pageSize], () => {
   currentPage.value = 1;
 });
 
@@ -414,7 +353,7 @@ onMounted(() => {
 
 .filter-controls-row {
   display: grid;
-  grid-template-columns: minmax(260px, 1.8fr) minmax(180px, 1fr) minmax(160px, 1fr) auto;
+  grid-template-columns: 230px minmax(240px, 1fr) auto;
   gap: 1rem;
   align-items: end;
   width: 100%;

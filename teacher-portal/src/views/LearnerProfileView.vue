@@ -136,13 +136,37 @@
               <span class="info-value">{{ learner.learningCenter || '—' }}</span>
             </div>
 
-            <!-- 7. Assigned Teacher -->
+            <!-- 7. Sex -->
             <div class="info-field">
-              <span class="info-label">Assigned Teacher</span>
-              <span class="info-value teacher-val">{{ learner.assignedTeacher || '—' }}</span>
+              <span class="info-label">Sex</span>
+              <span class="info-value">{{ learner.sex || '—' }}</span>
             </div>
 
-            <!-- 8. Status -->
+            <!-- 8. Date of Birth -->
+            <div class="info-field">
+              <span class="info-label">Date of Birth</span>
+              <span class="info-value">{{ learner.dob || '—' }}</span>
+            </div>
+
+            <!-- 9. Contact Number -->
+            <div class="info-field">
+              <span class="info-label">Contact Number</span>
+              <span class="info-value">{{ learner.contactNumber || '—' }}</span>
+            </div>
+
+            <!-- 10. Address -->
+            <div class="info-field">
+              <span class="info-label">Address</span>
+              <span class="info-value">{{ learner.address || '—' }}</span>
+            </div>
+
+            <!-- 11. Date Registered -->
+            <div class="info-field">
+              <span class="info-label">Date Registered</span>
+              <span class="info-value">{{ learner.dateRegistered || '—' }}</span>
+            </div>
+
+            <!-- 12. Status -->
             <div class="info-field">
               <span class="info-label">Status</span>
               <span class="info-value">
@@ -150,36 +174,6 @@
                   {{ learner.status || 'Active' }}
                 </span>
               </span>
-            </div>
-
-            <!-- 9. Sex -->
-            <div class="info-field">
-              <span class="info-label">Sex</span>
-              <span class="info-value">{{ learner.sex || '—' }}</span>
-            </div>
-
-            <!-- 10. Date of Birth -->
-            <div class="info-field">
-              <span class="info-label">Date of Birth</span>
-              <span class="info-value">{{ learner.dob || '—' }}</span>
-            </div>
-
-            <!-- 11. Contact Number -->
-            <div class="info-field">
-              <span class="info-label">Contact Number</span>
-              <span class="info-value">{{ learner.contactNumber || '—' }}</span>
-            </div>
-
-            <!-- 12. Address -->
-            <div class="info-field">
-              <span class="info-label">Address</span>
-              <span class="info-value">{{ learner.address || '—' }}</span>
-            </div>
-
-            <!-- 13. Date Registered -->
-            <div class="info-field">
-              <span class="info-label">Date Registered</span>
-              <span class="info-value">{{ learner.dateRegistered || '—' }}</span>
             </div>
           </div>
         </div>

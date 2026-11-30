@@ -9,56 +9,46 @@
     <!-- FILTER SECTION (print-hidden) -->
     <div class="report-filter-bar print-hidden">
       <div class="filter-controls-row">
-        <!-- 1. Learning Center (flexible width) -->
-        <div class="filter-field-col col-center">
-          <label class="filter-label">Learning Center</label>
-          <select v-model="selectedCenter" class="filter-select">
-            <option value="">All Assigned Centers</option>
-            <option v-for="c in availableCenters" :key="c.id || c.name" :value="c.name">
-              {{ c.name }}
-            </option>
-          </select>
+        <!-- 0. School Year -->
+        <div class="filter-field-col">
+          <SchoolYearFilter
+            v-model="selectedSchoolYearId"
+            @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+            @change="onSchoolYearChange"
+          />
         </div>
 
-        <!-- 2. ALS Level (flexible width) -->
-        <div class="filter-field-col col-level">
-          <label class="filter-label">ALS Level</label>
-          <select v-model="selectedLevel" class="filter-select">
-            <option value="">All ALS Levels</option>
-            <option v-for="lvl in assignedLevelOptions" :key="lvl" :value="lvl">
-              {{ lvl }}
-            </option>
-          </select>
-        </div>
-
-        <!-- 3. From Date (smaller width) -->
+        <!-- 1. From Date -->
         <div class="filter-field-col col-date">
           <label class="filter-label">From</label>
-          <input
+          <CustomDatePicker
             v-model="fromDate"
-            type="date"
-            class="filter-input"
+            aria-label="From Date"
+            placeholder="MM/DD/YYYY"
             @change="dateError = ''"
+            @validation-error="(msg) => { if (msg) dateError = msg; else if (fromDate && toDate && fromDate > toDate) dateError = 'From date cannot be later than To date.'; else dateError = ''; }"
           />
         </div>
 
-        <!-- 4. To Date (smaller width) -->
+        <!-- 2. To Date -->
         <div class="filter-field-col col-date">
           <label class="filter-label">To</label>
-          <input
+          <CustomDatePicker
             v-model="toDate"
-            type="date"
-            class="filter-input"
+            aria-label="To Date"
+            placeholder="MM/DD/YYYY"
+            :min-date="fromDate"
             @change="dateError = ''"
+            @validation-error="(msg) => { if (msg) dateError = msg; else if (fromDate && toDate && fromDate > toDate) dateError = 'From date cannot be later than To date.'; else dateError = ''; }"
           />
         </div>
 
-        <!-- 5. Clear Filters -->
+        <!-- 3. Clear Filters -->
         <div class="filter-btn-col col-reset">
           <ClearFiltersButton @click="resetFilters" />
         </div>
 
-        <!-- 6. Generate Report (ALS LMS blue button, same height) -->
+        <!-- 4. Generate Report -->
         <div class="filter-btn-col col-generate">
           <button
             type="button"
@@ -599,6 +589,8 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import ReportsPageHeader from '../components/ReportsPageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
+import CustomDatePicker from '../components/CustomDatePicker.vue';
+import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { exportReportToPdf } from '../utils/pdfExport.js';
 import { getModuleProgressReport, getLearnerModuleProgressDetails } from '../api/reports.js';
 import { getLearner } from '../api/learners.js';
@@ -611,8 +603,6 @@ const { currentTeacher, teacherName, teacherId, assignedCenters, assignedLevelOp
 const reportContentRef = ref(null);
 
 // 1. Current Filter Selections (Inputs)
-const selectedCenter = ref('');
-const selectedLevel = ref('');
 const fromDate = ref('');
 const toDate = ref('');
 const dateError = ref('');
@@ -625,19 +615,6 @@ const lastGeneratedFilters = ref({
   fromDate: '',
   toDate: '',
 });
-
-// When learning center changes or assigned levels change, ensure selectedLevel remains valid
-watch(selectedCenter, () => {
-  if (selectedLevel.value && !assignedLevelOptions.value.includes(selectedLevel.value)) {
-    selectedLevel.value = '';
-  }
-});
-
-watch(assignedLevelOptions, (newOpts) => {
-  if (selectedLevel.value && !newOpts.includes(selectedLevel.value)) {
-    selectedLevel.value = '';
-  }
-}, { immediate: true });
 
 // 3. Report Generation Status
 const loading = ref(false);
@@ -857,10 +834,6 @@ onMounted(async () => {
   const q = route.query;
   if (q.fromDate) fromDate.value = String(q.fromDate);
   if (q.toDate) toDate.value = String(q.toDate);
-  if (q.level) selectedLevel.value = String(q.level);
-  if (q.learningCenter || q.learningCenterId) {
-    selectedCenter.value = String(q.learningCenter || q.learningCenterId);
-  }
   if (q.autoGenerate === '1' || (q.fromDate && q.toDate)) {
     await handleGenerateReport();
   }
@@ -879,10 +852,18 @@ async function handleGenerateReport() {
   const requestId = ++activeRequestId;
   loading.value = true;
   try {
+const selectedSchoolYearId = ref('');
+const activeSchoolYearId = ref('');
+
+function onSchoolYearChange() {
+  fromDate.value = '';
+  toDate.value = '';
+  handleGenerateReport();
+}
+
     const params = {};
     if (teacherId.value) params.teacherId = teacherId.value;
-    if (selectedCenter.value) params.learningCenter = selectedCenter.value;
-    if (selectedLevel.value) params.programLevel = selectedLevel.value;
+    if (selectedSchoolYearId.value) params.schoolYearId = selectedSchoolYearId.value;
     if (fromDate.value) params.fromDate = fromDate.value;
     if (toDate.value) params.toDate = toDate.value;
 
@@ -895,8 +876,8 @@ async function handleGenerateReport() {
     femaleLearners.value = data.female || [];
     reportMeta.value = data.meta || {};
     lastGeneratedFilters.value = {
-      center: selectedCenter.value,
-      level: selectedLevel.value,
+      center: '',
+      level: '',
       fromDate: fromDate.value,
       toDate: toDate.value,
     };
@@ -915,8 +896,9 @@ async function handleGenerateReport() {
 // Reset Filters Action: Resets filter inputs, clears generated report data, returns to blank template
 function resetFilters() {
   activeRequestId++; // Cancel any in-flight requests
-  selectedCenter.value = '';
-  selectedLevel.value = '';
+  if (activeSchoolYearId.value) {
+    selectedSchoolYearId.value = activeSchoolYearId.value;
+  }
   fromDate.value = '';
   toDate.value = '';
   dateError.value = '';
@@ -1149,6 +1131,7 @@ function closeLearnerModal() {
 
 .col-generate {
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .filter-select,
@@ -1205,9 +1188,9 @@ function closeLearnerModal() {
   font-size: 0.875rem;
   font-weight: 600;
   border-radius: 8px;
-  background-color: #1d4ed8;
+  background-color: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
-  border: 1px solid #1d4ed8;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1220,9 +1203,9 @@ function closeLearnerModal() {
 }
 
 .generate-report-btn:hover:not(:disabled) {
-  background-color: #1e40af;
-  border-color: #1e40af;
-  box-shadow: 0 2px 4px rgba(29, 78, 216, 0.3);
+  background-color: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
+  /* standardized without glow */
 }
 
 .generate-report-btn:disabled {
@@ -1552,7 +1535,7 @@ function closeLearnerModal() {
 
 .btn-view-details:hover {
   background: #eff6ff;
-  border-color: #2563eb;
+  border-color: var(--btn-primary-hover, #1e40af);
   color: #1e40af;
 }
 
@@ -1607,7 +1590,7 @@ function closeLearnerModal() {
 .btn-generate-pdf {
   height: 48px;
   padding: 0 2.25rem;
-  background-color: #1d4ed8; /* Blue ALS LMS button style */
+  background-color: var(--btn-primary-bg, #1d4ed8); /* Blue ALS LMS button style */
   color: #ffffff;
   border: none;
   border-radius: 24px; /* Rounded corners */
@@ -1622,8 +1605,8 @@ function closeLearnerModal() {
 }
 
 .btn-generate-pdf:hover:not(:disabled) {
-  background-color: #1e40af;
-  box-shadow: 0 6px 14px rgba(29, 78, 216, 0.45);
+  background-color: var(--btn-primary-hover, #1e40af);
+  /* standardized without glow */
   transform: translateY(-1px);
 }
 
@@ -1932,8 +1915,8 @@ function closeLearnerModal() {
 }
 
 .btn-modal-action:hover:not(:disabled) {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
   color: #ffffff;
 }
 

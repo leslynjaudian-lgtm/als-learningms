@@ -3,8 +3,37 @@ import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { signToken } from '../config/jwt.js';
 import { optionalAuth, authenticate, requireRole } from '../middleware/authMiddleware.js';
+import { resolveSchoolYear } from '../utils/schoolYearHelper.js';
 
 const router = Router();
+
+const ALLOWED_TEACHER_ALS_LEVELS = new Set(['A&E Elementary', 'A&E Junior High']);
+
+function validateSingleAlsLevel(rawValue) {
+  if (Array.isArray(rawValue)) {
+    return {
+      valid: false,
+      error: 'Each teacher can only be assigned to a single ALS Level (A&E Elementary or A&E Junior High).',
+    };
+  }
+  const trimmed = typeof rawValue === 'string' ? rawValue.trim() : '';
+  if (!trimmed) {
+    return { valid: false, error: 'Please select an ALS Level.' };
+  }
+  if (trimmed.toLowerCase() === 'both' || trimmed.includes(',') || trimmed.includes('& A&E')) {
+    return {
+      valid: false,
+      error: 'Multiple ALS Levels ("Both") are not allowed. Please select either A&E Elementary or A&E Junior High.',
+    };
+  }
+  if (!ALLOWED_TEACHER_ALS_LEVELS.has(trimmed)) {
+    return {
+      valid: false,
+      error: 'Invalid ALS Level. Must be A&E Elementary or A&E Junior High.',
+    };
+  }
+  return { valid: true, value: trimmed };
+}
 
 // Helper to format teacher record for frontend
 function formatTeacher(t) {
@@ -174,8 +203,11 @@ router.post('/login', async (req, res, next) => {
 // GET /api/teachers
 // List all teachers
 // ---------------------
-router.get('/', async (_req, res, next) => {
+router.get('/', async (req, res, next) => {
   try {
+    const { schoolYearId } = req.query;
+    const resolvedSy = await resolveSchoolYear(schoolYearId);
+
     const teachers = await prisma.teacher.findMany({
       include: {
         user: {
@@ -204,6 +236,57 @@ router.get('/', async (_req, res, next) => {
       },
       orderBy: { fullName: 'asc' },
     });
+
+    if (resolvedSy && (schoolYearId || resolvedSy.status === 'ARCHIVED')) {
+      const [syTeacherAssigns, syLearnerAssigns] = await Promise.all([
+        prisma.teacherSchoolYearAssignment.findMany({
+          where: { schoolYearId: resolvedSy.id },
+          include: {
+            learningCenter: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+                locationAddress: true,
+                municipality: true,
+                province: true,
+              },
+            },
+          },
+        }),
+        prisma.learnerSchoolYearAssignment.findMany({
+          where: { schoolYearId: resolvedSy.id },
+          include: { learningCenter: true },
+        }),
+      ]);
+
+      const taByTeacher = new Map(syTeacherAssigns.map((ta) => [ta.teacherId, ta]));
+      const learnersByTeacher = new Map();
+      for (const la of syLearnerAssigns) {
+        if (!la.teacherId) continue;
+        if (!learnersByTeacher.has(la.teacherId)) learnersByTeacher.set(la.teacherId, []);
+        learnersByTeacher.get(la.teacherId).push({
+          id: la.learnerId,
+          learningCenter: la.learningCenter,
+        });
+      }
+
+      const mapped = teachers
+        .filter((t) => resolvedSy.status !== 'ARCHIVED' || taByTeacher.has(t.id) || learnersByTeacher.has(t.id))
+        .map((t) => {
+          const ta = taByTeacher.get(t.id);
+          return formatTeacher({
+            ...t,
+            learningCenterId: ta ? ta.learningCenterId : t.learningCenterId,
+            learningCenter: ta ? ta.learningCenter : t.learningCenter,
+            specialization: ta?.alsLevel || t.specialization,
+            status: ta?.assignmentStatus || t.status,
+            assignedLearners: learnersByTeacher.get(t.id) || [],
+          });
+        });
+
+      return res.json(mapped);
+    }
 
     res.json(teachers.map(formatTeacher));
   } catch (err) {
@@ -459,7 +542,13 @@ router.put('/:id', async (req, res, next) => {
     if (contactNumber !== undefined) updateData.contactNo = contactNumber?.trim() || null;
     if (learningCenterId) updateData.learningCenterId = parseInt(learningCenterId, 10);
     if (programLevel !== undefined || specialization !== undefined) {
-      updateData.specialization = programLevel?.trim() || specialization?.trim() || 'Both';
+      const levelCheck = validateSingleAlsLevel(
+        programLevel !== undefined ? programLevel : specialization
+      );
+      if (!levelCheck.valid) {
+        return res.status(400).json({ error: levelCheck.error });
+      }
+      updateData.specialization = levelCheck.value;
     }
     if (status) updateData.status = status;
 
@@ -542,6 +631,12 @@ router.post('/', async (req, res, next) => {
     }
     if (!learningCenterId) {
       return res.status(400).json({ error: 'Learning center is required' });
+    }
+    const levelCheck = validateSingleAlsLevel(
+      programLevel !== undefined ? programLevel : specialization
+    );
+    if (!levelCheck.valid) {
+      return res.status(400).json({ error: levelCheck.error });
     }
     if (!username?.trim()) {
       return res.status(400).json({ error: 'Username is required' });
@@ -632,7 +727,7 @@ router.post('/', async (req, res, next) => {
           position: 'ALS Teacher',
           contactNo: contactNumber?.trim() || null,
           learningCenterId: parsedCenterId,
-          specialization: programLevel?.trim() || specialization?.trim() || 'Both',
+          specialization: levelCheck.value,
           status: teacherStatus,
         },
         include: {
@@ -652,6 +747,24 @@ router.post('/', async (req, res, next) => {
           },
         },
       });
+
+      const activeSy = await tx.schoolYear.findFirst({
+        where: { status: 'ACTIVE' },
+        orderBy: { startDate: 'desc' },
+      });
+      if (activeSy) {
+        await tx.teacherSchoolYearAssignment.create({
+          data: {
+            teacherId: newTeacher.id,
+            schoolYearId: activeSy.id,
+            learningCenterId: parsedCenterId,
+            alsLevel: levelCheck.value,
+            assignmentStartDate: activeSy.startDate,
+            assignmentEndDate: activeSy.endDate,
+            assignmentStatus: teacherStatus,
+          },
+        });
+      }
 
       return newTeacher;
     });

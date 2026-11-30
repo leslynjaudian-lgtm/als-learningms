@@ -3,89 +3,27 @@
     <!-- Welcome Section -->
     <section class="welcome-card" aria-label="Pagtimbaya">
       <div class="welcome-text-col">
-        <h1 class="welcome-title">Maayong adlaw, {{ learnerFirstName }}!</h1>
+        <h1 class="welcome-title">Hello, {{ learnerFirstName }}!</h1>
         <p class="welcome-subtitle">Padayon sa imong pagtuon sa ALS.</p>
+        <span v-if="activeSchoolYearName" class="sy-subtle-badge">SY {{ activeSchoolYearName }}</span>
       </div>
       <div class="welcome-illustration" aria-hidden="true">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+          <path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z" />
+          <path d="M22 10v7h-7a3 3 0 0 0-3 3V9a4 4 0 0 1 4-4h1" />
+          <path d="M18.5 2.5a1.8 1.8 0 0 1 2.5 2.5L13.5 12.5l-3.5 1 1-3.5z" fill="#eff6ff" />
         </svg>
       </div>
     </section>
 
-    <!-- Main Action — Continue Learning -->
-    <section class="main-action-section" aria-label="Pangunahing Lakang">
-      <div v-if="loadingModules" class="primary-action-card primary-action-loading">
-        <div class="primary-action-icon" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-          </svg>
-        </div>
-        <div class="primary-action-text">
-          <span class="primary-action-kicker">Nagkarga...</span>
-          <span class="primary-action-title">Gikuha ang imong mga module</span>
-        </div>
-      </div>
-
-      <router-link
-        v-else-if="currentUnfinishedModule"
-        :to="`/modules/${currentUnfinishedModule.id}`"
-        class="primary-action-card"
-      >
-        <div class="primary-action-icon" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-          </svg>
-        </div>
-        <div class="primary-action-text">
-          <span class="primary-action-kicker">Padayon sa Module</span>
-          <span class="primary-action-title">{{ currentUnfinishedModule.title }}</span>
-        </div>
-        <div class="primary-action-arrow" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </div>
-      </router-link>
-
-      <router-link
-        v-else
-        to="/modules"
-        class="primary-action-card"
-      >
-        <div class="primary-action-icon" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-          </svg>
-        </div>
-        <div class="primary-action-text">
-          <span class="primary-action-kicker">Tan-awa ang mga Module</span>
-          <span class="primary-action-title">
-            {{ assignedModules.length > 0 ? 'Nahuman na nimo ang tanang module' : 'Ablihi ang imong mga module' }}
-          </span>
-        </div>
-        <div class="primary-action-arrow" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="5" y1="12" x2="19" y2="12" />
-            <polyline points="12 5 19 12 12 19" />
-          </svg>
-        </div>
-      </router-link>
-    </section>
-
-    <!-- Quick Access Menu (2x2 grid) -->
-    <section class="quick-access-section" aria-label="Dali nga Pag-abli">
+    <!-- Quick Access Menu (3-column grid) -->
+    <section class="quick-access-section" aria-label="Options">
       <div class="quick-access-header">
-        <h2 class="quick-access-heading">Mga Opsyon</h2>
-        <p class="quick-access-subtitle">Pilia ug pindota ang usa sa mga opsyon sa ubos.</p>
+        <h2 class="quick-access-heading">Options</h2>
+        <p class="quick-access-subtitle">Pili lang sa mga options sa ubos.</p>
       </div>
       <div class="quick-access-grid">
-        <!-- Option 1: Akong mga Module (BookOpen) -->
+        <!-- Option 1: My Modules (BookOpen) -->
         <router-link to="/modules" class="quick-access-card">
           <div class="quick-icon-wrap icon-blue" aria-hidden="true">
             <svg class="quick-option-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -93,10 +31,13 @@
               <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
             </svg>
           </div>
-          <span class="quick-card-label">Akong mga Module</span>
+          <div class="quick-card-text">
+            <span class="quick-card-label">My Modules</span>
+            <span class="quick-card-desc">Tan-awa imong mga modules.</span>
+          </div>
         </router-link>
 
-        <!-- Option 2: Mga Pahibalo (Bell) -->
+        <!-- Option 2: Notifications (Bell) -->
         <router-link to="/notifications" class="quick-access-card">
           <div class="quick-icon-wrap icon-blue" aria-hidden="true">
             <svg class="quick-option-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -105,10 +46,13 @@
             </svg>
             <span v-if="unreadCount > 0" class="quick-unread-dot" aria-hidden="true"></span>
           </div>
-          <span class="quick-card-label">Mga Pahibalo</span>
+          <div class="quick-card-text">
+            <span class="quick-card-label">Notifications</span>
+            <span class="quick-card-desc">Tan-awa ang mga updates.</span>
+          </div>
         </router-link>
 
-        <!-- Option 3: Tabang / Giya (CircleHelp) -->
+        <!-- Option 3: Help / Guide (CircleHelp) -->
         <router-link to="/help" class="quick-access-card">
           <div class="quick-icon-wrap icon-blue" aria-hidden="true">
             <svg class="quick-option-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -117,19 +61,91 @@
               <path d="M12 17h.01" />
             </svg>
           </div>
-          <span class="quick-card-label">Tabang / Giya</span>
-        </router-link>
-
-        <!-- Option 4: Akong Profile (UserRound) -->
-        <router-link to="/profile" class="quick-access-card">
-          <div class="quick-icon-wrap icon-blue" aria-hidden="true">
-            <svg class="quick-option-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="8" r="5" />
-              <path d="M20 21a8 8 0 0 0-16 0" />
-            </svg>
+          <div class="quick-card-text">
+            <span class="quick-card-label">Help / Guide</span>
+            <span class="quick-card-desc">Guide sa paggamit sa LMS.</span>
           </div>
-          <span class="quick-card-label">Akong Profile</span>
         </router-link>
+      </div>
+    </section>
+
+    <!-- New Learning Modules Section -->
+    <section class="continue-learning-section" aria-label="New Learning Modules">
+      <div class="section-header-row">
+        <h2 class="section-title">New Learning Modules</h2>
+        <router-link to="/modules" class="section-link">
+          View All ({{ newLearningModules.length }})
+        </router-link>
+      </div>
+
+      <!-- Loading State -->
+      <div v-if="loadingModules" class="learner-card empty-module-card">
+        <p class="empty-module-main-text">Nag-load sa mga modules...</p>
+      </div>
+
+      <!-- Unfinished / New Modules -->
+      <template v-else-if="newLearningModules.length > 0">
+        <div
+          v-for="mod in newLearningModules"
+          :key="mod.id"
+          class="learner-card active-module-card"
+        >
+          <div class="active-module-header">
+            <ModuleThumbnail
+              :file-url="mod.fileUrl"
+              :cover-image-url="mod.coverImageUrl"
+              :title="mod.title"
+              :module-id="mod.id"
+            />
+            <div class="active-module-info">
+              <div class="active-module-text-top">
+                <h3 class="active-module-title">
+                  {{ mod.title }}
+                </h3>
+                <p v-if="getModuleInstructions(mod)" class="active-module-instructions">
+                  {{ getModuleInstructions(mod) }}
+                </p>
+              </div>
+
+              <div class="active-module-meta-bottom">
+                <div class="active-module-strand-row">
+                  <div class="active-module-strand">
+                    {{ getModuleStrand(mod) }}
+                  </div>
+                  <div class="active-module-progress-text">
+                    {{ mod.progress || 0 }}%
+                  </div>
+                </div>
+
+                <div class="progress-bar-track">
+                  <div class="progress-bar-fill" :style="{ width: `${mod.progress || 0}%` }"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <router-link :to="`/modules/${mod.id}`" class="btn-primary continue-btn">
+            {{ getModuleActionLabel(mod) }}
+          </router-link>
+        </div>
+      </template>
+
+      <!-- Empty State -->
+      <div v-else class="learner-card empty-module-card">
+        <div class="empty-module-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+        </div>
+        <p class="empty-module-main-text">No new learning modules.</p>
+        <p class="empty-module-sub-text">
+          {{
+            assignedModules.length > 0
+              ? 'Nahuman na nimo tanan nga modules! Tan-awa ang Completed sa My Modules.'
+              : 'Wala pay gi-add nga new modules ang imong teacher.'
+          }}
+        </p>
       </div>
     </section>
   </div>
@@ -138,7 +154,10 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import api from '../api/axios';
+import ModuleThumbnail from '../components/ModuleThumbnail.vue';
 import { useNotifications } from '../composables/useNotifications.js';
+import { formatStrandName } from '../utils/formatStrand.js';
+import { stripRichTextToPlain } from '../utils/sanitizeRichText.js';
 
 const { unreadCount, fetchNotifications } = useNotifications();
 
@@ -154,6 +173,7 @@ function loadStoredUser() {
 const userStored = ref(loadStoredUser());
 const modules = ref([]);
 const loadingModules = ref(true);
+const activeSchoolYearName = ref('');
 
 function extractFirstName(userObj) {
   if (!userObj || typeof userObj !== 'object') return 'Learner';
@@ -214,6 +234,22 @@ function isModuleInProgress(mod) {
   return hasReadingActivity || hasAssessmentActivity || hasSubmissionActivity;
 }
 
+function getModuleActionLabel(mod) {
+  return isModuleInProgress(mod) ? 'Continue' : 'Start';
+}
+
+function getModuleStrand(mod) {
+  if (!mod) return 'General Curriculum';
+  const raw = mod.strand?.name || mod.strand || mod.learningArea?.name || 'General Curriculum';
+  return formatStrandName(raw, mod.strand?.code || mod.code || mod.learningArea?.code);
+}
+
+function getModuleInstructions(mod) {
+  if (!mod) return '';
+  const raw = mod.instructions || mod.description || '';
+  return stripRichTextToPlain(raw);
+}
+
 const assignedModules = computed(() => {
   return modules.value.filter(
     (m) =>
@@ -224,11 +260,8 @@ const assignedModules = computed(() => {
   );
 });
 
-const currentUnfinishedModule = computed(() => {
-  const unfinished = assignedModules.value.filter((mod) => !isModuleCompleted(mod));
-  if (unfinished.length === 0) return null;
-  const inProgress = unfinished.find((mod) => isModuleInProgress(mod));
-  return inProgress || unfinished[0];
+const newLearningModules = computed(() => {
+  return assignedModules.value.filter((mod) => !isModuleCompleted(mod));
 });
 
 async function loadLearnerData() {
@@ -250,6 +283,9 @@ async function loadLearnerData() {
     const modulesRes = await api.get('/modules');
     const mods = modulesRes.data?.data || modulesRes.data || [];
     modules.value = Array.isArray(mods) ? mods : [];
+    api.get('/school-years/active').then((syRes) => {
+      if (syRes.data?.name) activeSchoolYearName.value = syRes.data.name;
+    }).catch(() => {});
   } catch (err) {
     console.error('Failed to load modules:', err);
     modules.value = [];
@@ -289,9 +325,8 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 1.25rem;
   width: 100%;
-  background: #ffffff;
-  border-radius: 16px;
-  padding: 0.25rem 0;
+  background: transparent;
+  padding: 0;
 }
 
 /* Welcome Section */
@@ -340,86 +375,7 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-/* Main Action — Continue Learning */
-.main-action-section {
-  width: 100%;
-}
-
-.primary-action-card {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  width: 100%;
-  min-height: 84px;
-  padding: 1.15rem 1.1rem;
-  background: #165dfc;
-  color: #ffffff;
-  border-radius: 16px;
-  text-decoration: none;
-  border: 1px solid #165dfc;
-  box-shadow: 0 2px 8px rgba(22, 93, 252, 0.2);
-  transition: background-color 0.15s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.primary-action-card:hover {
-  background: #0d4ed8;
-}
-
-.primary-action-card:active {
-  background: #1e40af;
-  transform: scale(0.99);
-}
-
-.primary-action-loading {
-  opacity: 0.85;
-  cursor: default;
-}
-
-.primary-action-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.primary-action-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.primary-action-kicker {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #dbeafe;
-  line-height: 1.2;
-}
-
-.primary-action-title {
-  font-size: 1.1rem;
-  font-weight: 800;
-  color: #ffffff;
-  line-height: 1.3;
-  word-break: break-word;
-}
-
-.primary-action-arrow {
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-/* Quick Access Menu (2x2 grid) */
+/* Quick Access Menu (3-column grid) */
 .quick-access-section {
   display: flex;
   flex-direction: column;
@@ -449,7 +405,7 @@ onUnmounted(() => {
 
 .quick-access-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.75rem;
   align-items: stretch;
 }
@@ -458,12 +414,12 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.6rem;
   height: 100%;
   min-width: 44px;
-  min-height: 118px;
-  padding: 1rem 0.75rem;
+  min-height: 134px;
+  padding: 1rem 0.65rem;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 14px;
@@ -527,22 +483,56 @@ onUnmounted(() => {
   border: 2px solid #eff6ff;
 }
 
+.quick-card-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+}
+
 .quick-card-label {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 700;
   color: #0b1e36;
   line-height: 1.25;
   text-align: center;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  max-width: 100%;
 }
 
-@media (max-width: 359px) {
+.quick-card-desc {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: #64748b;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+
+@media (max-width: 420px) {
   .quick-access-grid {
     gap: 0.6rem;
   }
   .quick-access-card {
-    min-height: 108px;
-    padding: 0.85rem 0.5rem;
+    padding: 0.9rem 0.45rem;
+  }
+  .quick-card-label {
+    font-size: 0.82rem;
+  }
+  .quick-card-desc {
+    font-size: 0.7rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .quick-access-grid {
+    gap: 0.5rem;
+  }
+  .quick-access-card {
+    min-height: 126px;
+    padding: 0.8rem 0.35rem;
   }
   .quick-icon-wrap {
     width: 48px;
@@ -553,7 +543,10 @@ onUnmounted(() => {
     height: 26px;
   }
   .quick-card-label {
-    font-size: 0.84rem;
+    font-size: 0.76rem;
+  }
+  .quick-card-desc {
+    font-size: 0.66rem;
   }
 }
 
@@ -565,5 +558,210 @@ onUnmounted(() => {
     min-height: 96px;
     padding: 0.85rem 0.75rem;
   }
+}
+
+/* New Learning Modules */
+.continue-learning-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.15rem;
+}
+
+.section-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.section-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0b1e36;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.section-link {
+  font-size: 0.825rem;
+  font-weight: 700;
+  color: #165dfc;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.section-link:hover {
+  text-decoration: underline;
+}
+
+.active-module-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  padding: 1.15rem;
+  height: auto;
+}
+
+.active-module-header {
+  display: flex;
+  gap: 0.85rem;
+  align-items: stretch;
+  width: 100%;
+}
+
+.active-module-header :deep(.module-thumb-box) {
+  align-self: flex-start;
+}
+
+.active-module-info {
+  flex: 1;
+  min-width: 0;
+  min-height: 110px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.active-module-text-top {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.active-module-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+  margin: 0;
+  word-break: break-word;
+}
+
+.active-module-instructions {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: #475569;
+  line-height: 1.45;
+  margin: 0.25rem 0 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+}
+
+.active-module-meta-bottom {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+}
+
+.active-module-strand-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+}
+
+.active-module-strand {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.775rem;
+  font-weight: 600;
+  color: #64748b;
+  margin: 0;
+  padding: 0;
+  line-height: 1.2;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.active-module-progress-text {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #165dfc;
+  line-height: 1.2;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
+}
+
+.active-module-meta-bottom .progress-bar-track {
+  width: 100%;
+  margin-top: 0;
+}
+
+@media (max-width: 480px) {
+  .active-module-info {
+    min-height: 94px;
+  }
+}
+
+.continue-btn {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  margin-top: 0;
+  box-shadow: none;
+}
+
+.continue-btn:hover {
+  transform: none;
+}
+
+.empty-module-card {
+  padding: 1.75rem 1rem;
+  text-align: center;
+}
+
+.empty-module-icon {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 0.75rem;
+  border-radius: 12px;
+  background: #f1f5f9;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.empty-module-main-text {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #475569;
+  margin: 0;
+}
+
+.empty-module-sub-text {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  margin: 4px 0 0;
+}
+
+.sy-subtle-badge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #1e40af;
+  background: #dbeafe;
 }
 </style>

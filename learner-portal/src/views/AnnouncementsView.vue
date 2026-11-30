@@ -6,13 +6,13 @@
         type="button"
         class="back-btn"
         @click="closeDetails"
-        aria-label="Balik sa Mga Pahibalo"
+        aria-label="Back to Notifications"
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <line x1="19" y1="12" x2="5" y2="12"></line>
           <polyline points="12 19 5 12 12 5"></polyline>
         </svg>
-        <span>Balik sa Mga Pahibalo</span>
+        <span>Back to Notifications</span>
       </button>
 
       <div class="learner-card notification-details-card">
@@ -38,11 +38,11 @@
 
         <div class="details-meta-footer">
           <div v-if="getRelevantSender(selectedNotification)" class="meta-row">
-            <span class="meta-label">Gikan kang:</span>
+            <span class="meta-label">From:</span>
             <span class="meta-value">{{ getRelevantSender(selectedNotification) }}</span>
           </div>
           <div class="meta-row">
-            <span class="meta-label">Petsa:</span>
+            <span class="meta-label">Date:</span>
             <span class="meta-value">{{ formatFullDate(selectedNotification.createdAt || selectedNotification.datePosted) }}</span>
           </div>
         </div>
@@ -63,15 +63,15 @@
 
     <!-- View 2: Notifications List View -->
     <div v-else class="notifications-list-container">
-      <h1 class="page-title">Mga Pahibalo</h1>
+      <h1 class="page-title">Notifications</h1>
       <p class="page-subtitle">
-        Dinhi nimo makita ang mga mensahe ug pahibalo gikan sa imong ALS Teacher. Pindota ang pahibalo aron mabasa ang detalye.
+        Diri nimo makita ang mga messages ug updates gikan sa imong ALS Teacher. I-tap ang notification para mabasa ang details.
       </p>
 
       <!-- Loading State -->
       <div v-if="loading" class="learner-card notif-loading-card">
         <div class="loading-spinner"></div>
-        <p>Nagkarga sa mga pahibalo...</p>
+        <p>Nag-load sa mga notifications...</p>
       </div>
 
       <!-- Notifications List -->
@@ -143,7 +143,7 @@
 
             <div v-if="getRelevantSender(item) || hasDestination(item)" class="notif-card-footer">
               <span v-if="getRelevantSender(item)" class="notif-card-sender">
-                Gikan kang {{ getRelevantSender(item) }}
+                From {{ getRelevantSender(item) }}
               </span>
               <span v-if="hasDestination(item)" class="notif-action-pill">
                 {{ getActionLabel(item) }} →
@@ -168,9 +168,9 @@
             <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
           </svg>
         </div>
-        <h3 class="empty-title">Wala pay pahibalo</h3>
+        <h3 class="empty-title">No Notifications Yet</h3>
         <p class="empty-desc">
-          Dinhi makita ang mga bag-ong pahibalo gikan sa imong teacher.
+          Diri makita ang mga bag-ong messages ug updates gikan sa imong teacher.
         </p>
       </div>
     </div>
@@ -632,7 +632,7 @@ onMounted(() => {
   gap: 0.5rem;
   width: 100%;
   min-height: 48px;
-  background: #165dfc;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   font-size: 0.95rem;
   font-weight: 700;
@@ -642,7 +642,7 @@ onMounted(() => {
 }
 
 .details-action-link:hover {
-  background: #0d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 /* Empty State */

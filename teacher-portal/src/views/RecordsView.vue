@@ -14,95 +14,44 @@
         ]"
       />
 
-      <!-- Filter Card: Rearranged horizontally in exact order:
-           1. Learning Center -> 2. ALS Level -> 3. Learner Name -> 4. Clear Filters -->
-      <div class="filter-card">
-        <div class="filter-row-four">
-          <!-- 1. Learning Center Dropdown (Assigned to logged-in teacher ONLY) -->
-          <div class="filter-field">
-            <label class="filter-label" for="records-filter-center">Learning Center</label>
-            <div class="select-wrapper">
-              <select
-                id="records-filter-center"
-                v-model="filterLearningCenter"
-                class="filter-select"
-              >
-                <option value="">All Learning Centers</option>
-                <option
-                  v-for="c in availableLearningCenters"
-                  :key="c.id || c.name"
-                  :value="c.name"
-                >
-                  {{ c.name }}
-                </option>
-              </select>
-              <span class="select-chevron">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9"/>
-                </svg>
-              </span>
-            </div>
-          </div>
-
-          <!-- 2. ALS Level Dropdown -->
-          <div class="filter-field">
-            <label class="filter-label" for="records-filter-level">ALS Level</label>
-            <div class="select-wrapper">
-              <select
-                id="records-filter-level"
-                v-model="filterProgramLevel"
-                class="filter-select"
-              >
-                <option value="">All ALS Levels</option>
-                <option v-for="lvl in assignedLevelOptions" :key="lvl" :value="lvl">
-                  {{ lvl }}
-                </option>
-              </select>
-              <span class="select-chevron">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9"/>
-                </svg>
-              </span>
-            </div>
-          </div>
-
-          <!-- 3. Learner Name Dropdown (Filtered by selected Learning Center & ALS Level) -->
-          <div class="filter-field">
-            <label class="filter-label" for="records-filter-learner">Learner Name</label>
-            <div class="select-wrapper">
-              <select
-                id="records-filter-learner"
-                v-model="filterLearnerId"
-                class="filter-select"
-              >
-                <option value="">All Learners</option>
-                <option
-                  v-for="l in availableLearnersForDropdown"
-                  :key="l.id"
-                  :value="String(l.id)"
-                >
-                  {{ l.name }}
-                </option>
-              </select>
-              <span class="select-chevron">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9"/>
-                </svg>
-              </span>
-            </div>
-          </div>
-
-          <!-- 4. Clear Filters Button -->
-          <div class="filter-action-cell">
-            <ClearFiltersButton @click="clearFilters" />
-          </div>
-        </div>
-      </div>
-
       <!-- Error Banner -->
       <div v-if="learnersError" class="records-error-banner" role="alert">
         <span>{{ learnersError }}</span>
         <button type="button" class="btn-retry-inline" @click="loadTeacherLearners">Retry</button>
+      </div>
+
+      <!-- Separate Filter Container -->
+      <div class="records-standalone-filter-card">
+        <div class="records-standalone-filter-row">
+          <div class="records-sy-wrap">
+            <SchoolYearFilter
+              v-model="selectedSchoolYearId"
+              @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+              @change="onSchoolYearChange"
+            />
+          </div>
+
+          <div class="records-search-field">
+            <label class="records-filter-label" for="records-learner-search">Search Learners</label>
+            <div class="learners-search-wrap learners-search-wrap-full">
+              <svg class="search-input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input
+                id="records-learner-search"
+                v-model="learnersSearchQuery"
+                type="text"
+                placeholder="Search learner name or LRN..."
+                class="records-search-input with-icon records-search-input-full"
+              />
+            </div>
+          </div>
+
+          <div class="records-clear-action">
+            <ClearFiltersButton @click="clearLearnersFilters" />
+          </div>
+        </div>
       </div>
 
       <!-- Assigned Learners Container -->
@@ -112,24 +61,9 @@
             <h3 class="records-card-title">Assigned Learners</h3>
           </div>
 
-          <div class="records-filter-bar">
-            <div class="learners-search-wrap">
-              <svg class="search-input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8"/>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-              </svg>
-              <input
-                v-model="learnersSearchQuery"
-                type="text"
-                placeholder="Search learner name or LRN..."
-                class="records-search-input with-icon"
-              />
-            </div>
-
-            <span class="learner-count-badge">
-              {{ filteredAssignedLearners.length }} {{ filteredAssignedLearners.length === 1 ? 'Learner' : 'Learners' }}
-            </span>
-          </div>
+          <span class="learner-count-badge">
+            {{ filteredAssignedLearners.length }} {{ filteredAssignedLearners.length === 1 ? 'Learner' : 'Learners' }}
+          </span>
         </div>
 
         <div class="table-wrapper">
@@ -154,22 +88,7 @@
                 >
                   <td class="col-num">{{ idx + 1 }}</td>
                   <td class="col-learner-name">
-                    <div class="learner-name-cell-flex">
-                      <span class="learner-avatar-circle" aria-hidden="true">
-                        <img
-                          v-if="learner.profilePhoto"
-                          :src="learner.profilePhoto"
-                          :alt="learner.name"
-                          class="learner-avatar-img"
-                          @error="learner.profilePhoto = null"
-                        />
-                        <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                          <circle cx="12" cy="7" r="4"/>
-                        </svg>
-                      </span>
-                      <span class="learner-name-text">{{ learner.name }}</span>
-                    </div>
+                    <span class="learner-name-text">{{ learner.name }}</span>
                   </td>
                   <td class="col-lrn-text">{{ learner.lrn || '—' }}</td>
                   <td class="table-cell-als-level">{{ formatAlsLevel(learner.level) }}</td>
@@ -273,19 +192,6 @@
       <div class="learner-info-header-card">
         <div class="learner-info-top-row">
           <div class="learner-identity-group">
-            <span class="learner-avatar-circle lg" aria-hidden="true">
-              <img
-                v-if="selectedLearner.profilePhoto"
-                :src="selectedLearner.profilePhoto"
-                :alt="selectedLearner.name"
-                class="learner-avatar-img"
-                @error="selectedLearner.profilePhoto = null"
-              />
-              <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                <circle cx="12" cy="7" r="4"/>
-              </svg>
-            </span>
             <div class="learner-identity-text">
               <h2 class="selected-learner-title">{{ selectedLearner.name }}</h2>
               <p class="selected-learner-subtitle">Individual learning module performance records</p>
@@ -293,6 +199,7 @@
           </div>
 
           <button
+            v-if="!isArchivedSchoolYear"
             type="button"
             class="btn-add-record"
             @click="openAddRecordModal(selectedLearner)"
@@ -306,10 +213,6 @@
         </div>
 
         <div class="learner-meta-strip">
-          <div class="learner-meta-item">
-            <span class="meta-item-label">Full Name</span>
-            <span class="meta-item-value strong">{{ selectedLearner.name }}</span>
-          </div>
           <div class="learner-meta-item">
             <span class="meta-item-label">LRN</span>
             <span class="meta-item-value">{{ selectedLearner.lrn || '—' }}</span>
@@ -351,6 +254,7 @@
           </div>
 
           <div class="records-filter-bar">
+            <SchoolYearFilter v-model="selectedSchoolYearId" @change="onSchoolYearChange" />
             <div class="learners-search-wrap">
               <svg class="search-input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="11" cy="11" r="8"/>
@@ -424,6 +328,7 @@
                         </svg>
                       </button>
                       <button
+                        v-if="!isArchivedSchoolYear"
                         type="button"
                         class="record-icon-btn btn-edit-act"
                         title="Edit"
@@ -436,6 +341,7 @@
                         </svg>
                       </button>
                       <button
+                        v-if="!isArchivedSchoolYear"
                         type="button"
                         class="record-icon-btn btn-delete-act"
                         title="Delete"
@@ -824,6 +730,7 @@ import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import AddLearnerRecordModal from '../components/AddLearnerRecordModal.vue';
 import { getAssignedLearners } from '../api/learners.js';
+import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { getRecords, getRecordContext, createRecord, updateRecord, deleteRecord } from '../api/records.js';
 
 const route = useRoute();
@@ -895,41 +802,9 @@ const availableLearningCenters = computed(() => {
   return centers;
 });
 
-// Learner Name dropdown options: only learners matching selected Learning Center and ALS Level
-const availableLearnersForDropdown = computed(() => {
-  return (assignedLearnersList.value || []).filter((l) => {
-    if (filterLearningCenter.value) {
-      const lCenter = (l.learningCenter || '').trim().toLowerCase();
-      const targetCenter = filterLearningCenter.value.trim().toLowerCase();
-      if (lCenter !== targetCenter) return false;
-    }
-    if (filterProgramLevel.value) {
-      const lLevel = formatAlsLevel(l.level);
-      if (lLevel !== filterProgramLevel.value) return false;
-    }
-    return true;
-  });
-});
-
-// Automatically reset selected learner dropdown filter if it no longer matches Learning Center or ALS Level
-watch([filterLearningCenter, filterProgramLevel], () => {
-  if (filterLearnerId.value) {
-    const stillMatches = availableLearnersForDropdown.value.some(
-      (l) => String(l.id) === String(filterLearnerId.value)
-    );
-    if (!stillMatches) {
-      filterLearnerId.value = '';
-    }
-  }
-});
-
 // Filtered Assigned Learners for the main Records table
 const filteredAssignedLearners = computed(() => {
-  let list = availableLearnersForDropdown.value;
-
-  if (filterLearnerId.value) {
-    list = list.filter((l) => String(l.id) === String(filterLearnerId.value));
-  }
+  let list = assignedLearnersList.value || [];
 
   const q = learnersSearchQuery.value.trim().toLowerCase();
   if (q) {
@@ -944,12 +819,7 @@ const filteredAssignedLearners = computed(() => {
 });
 
 const isAnyLearnerFilterActive = computed(() => {
-  return Boolean(
-    filterLearningCenter.value ||
-      filterProgramLevel.value ||
-      filterLearnerId.value ||
-      learnersSearchQuery.value.trim()
-  );
+  return Boolean(learnersSearchQuery.value.trim());
 });
 
 // Currently selected learner object for Individual Learner Records view
@@ -999,6 +869,7 @@ async function fetchRecordsForSelectedLearner() {
     const params = {
       teacherId: tid || undefined,
       learnerId: targetId,
+      schoolYearId: selectedSchoolYearId.value || undefined,
     };
     const { data } = await getRecords(params);
     if (Array.isArray(data)) {
@@ -1065,9 +936,6 @@ function backToRecordsList() {
 }
 
 function clearFilters() {
-  filterLearningCenter.value = '';
-  filterProgramLevel.value = '';
-  filterLearnerId.value = '';
   learnersSearchQuery.value = '';
 }
 
@@ -1226,6 +1094,28 @@ async function confirmDeleteRecord(record) {
   }
 }
 
+const selectedSchoolYearId = ref('');
+const activeSchoolYearId = ref('');
+const selectedSchoolYearObj = ref(null);
+const isArchivedSchoolYear = computed(() => selectedSchoolYearObj.value?.status === 'ARCHIVED');
+
+function clearLearnersFilters() {
+  learnersSearchQuery.value = '';
+  if (activeSchoolYearId.value) {
+    selectedSchoolYearId.value = activeSchoolYearId.value;
+  }
+  loadTeacherLearners();
+}
+
+function onSchoolYearChange(syObj) {
+  selectedSchoolYearObj.value = syObj || null;
+  learnersSearchQuery.value = '';
+  loadTeacherLearners();
+  if (selectedLearnerId.value) {
+    loadLearnerRecords();
+  }
+}
+
 async function loadTeacherLearners() {
   loadingLearners.value = true;
   learnersError.value = '';
@@ -1235,7 +1125,9 @@ async function loadTeacherLearners() {
       assignedLearnersList.value = [];
       return;
     }
-    const { data } = await getAssignedLearners({ teacherId: tid });
+    const params = { teacherId: tid };
+    if (selectedSchoolYearId.value) params.schoolYearId = selectedSchoolYearId.value;
+    const { data } = await getAssignedLearners(params);
     if (Array.isArray(data)) {
       assignedLearnersList.value = data.map((l) => ({
         id: Number(l.id),
@@ -1825,6 +1717,63 @@ async function saveNewRecord() {
   margin: 0;
 }
 
+.records-standalone-filter-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.records-standalone-filter-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.records-sy-wrap {
+  flex: 0 0 auto;
+}
+
+.records-sy-wrap :deep(.sy-filter-item) {
+  width: 260px;
+  min-width: 250px;
+  max-width: 280px;
+}
+
+.records-search-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: 220px;
+}
+
+.records-filter-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.2;
+}
+
+.learners-search-wrap-full {
+  width: 100%;
+}
+
+.records-clear-action {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.records-clear-action :deep(.btn-clear-filters) {
+  height: 40px;
+  min-height: 40px;
+}
+
 .records-filter-bar {
   display: flex;
   align-items: center;
@@ -1869,6 +1818,23 @@ async function saveNewRecord() {
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
+.records-search-input.records-search-input-full {
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+}
+
+@media (max-width: 640px) {
+  .records-sy-wrap {
+    width: 100%;
+  }
+  .records-sy-wrap :deep(.sy-filter-item) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 .learner-count-badge {
   display: inline-flex;
   align-items: center;
@@ -1883,7 +1849,64 @@ async function saveNewRecord() {
 }
 
 @media (max-width: 640px) {
-  .records-filter-bar {
+  .records-standalone-filter-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.records-standalone-filter-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.records-sy-wrap {
+  flex: 0 0 auto;
+}
+
+.records-sy-wrap :deep(.sy-filter-item) {
+  width: 260px;
+  min-width: 250px;
+  max-width: 280px;
+}
+
+.records-search-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: 220px;
+}
+
+.records-filter-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.2;
+}
+
+.learners-search-wrap-full {
+  width: 100%;
+}
+
+.records-clear-action {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.records-clear-action :deep(.btn-clear-filters) {
+  height: 40px;
+  min-height: 40px;
+}
+
+.records-filter-bar {
     width: 100%;
   }
   .learners-search-wrap {
@@ -2148,7 +2171,7 @@ async function saveNewRecord() {
 
 .learner-meta-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
   padding-top: 1rem;
   border-top: 1px solid #f1f5f9;
@@ -2911,21 +2934,21 @@ async function saveNewRecord() {
 }
 
 .btn-primary {
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
 }
 
 .btn-primary:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-add-record {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background-color: #2563eb;
+  background-color: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
-  border: 1px solid #2563eb;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   padding: 0.55rem 1.15rem;
   border-radius: 8px;
   font-size: 0.88rem;
@@ -2937,10 +2960,10 @@ async function saveNewRecord() {
 }
 
 .btn-add-record:hover {
-  background-color: #1d4ed8;
-  border-color: #1d4ed8;
+  background-color: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
   transform: translateY(-1px);
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+  /* standardized without glow */
 }
 
 .btn-add-record:active {

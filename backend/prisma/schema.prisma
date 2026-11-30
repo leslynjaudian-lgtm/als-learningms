@@ -85,6 +85,19 @@ enum AnnouncementStatus {
   SCHEDULED
 }
 
+enum SchoolYearStatus {
+  UPCOMING
+  ACTIVE
+  ARCHIVED
+}
+
+enum ContinuationStatus {
+  CONTINUING
+  PROGRAM_COMPLETER
+  TRANSFERRED
+  INACTIVE_DROPPED
+}
+
 
 // ==========================================
 // 2. USERS & AUTHENTICATION
@@ -151,11 +164,13 @@ model LearningCenter {
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   // Relations
-  teachers       Teacher[]
-  learners       Learner[]
-  modules        Module[]
-  attendanceLogs Attendance[]
-  schedules      Schedule[]
+  teachers                 Teacher[]
+  learners                 Learner[]
+  modules                  Module[]
+  attendanceLogs           Attendance[]
+  schedules                Schedule[]
+  teacherYearAssignments   TeacherSchoolYearAssignment[]
+  learnerYearAssignments   LearnerSchoolYearAssignment[]
 
   @@map("learning_centers")
 }
@@ -202,6 +217,8 @@ model Teacher {
   createdAssessments Assessment[]
   attendanceMarked   Attendance[]
   schedules          Schedule[]
+  yearAssignments    TeacherSchoolYearAssignment[]
+  learnerYearLinks   LearnerSchoolYearAssignment[]
 
   @@map("teachers")
 }
@@ -238,6 +255,7 @@ model Learner {
   attendanceRecords Attendance[]
   assignedModules   ModuleAssignment[]
   submissions       Submission[]
+  yearAssignments   LearnerSchoolYearAssignment[]
 
   @@map("learners")
 }
@@ -259,6 +277,8 @@ model Module {
   teacher          Teacher         @relation(fields: [teacherId], references: [id], onDelete: Restrict)
   learningCenterId Int?            @map("learning_center_id")
   learningCenter   LearningCenter? @relation(fields: [learningCenterId], references: [id], onDelete: SetNull)
+  schoolYearId     Int?            @map("school_year_id")
+  schoolYear       SchoolYear?     @relation(fields: [schoolYearId], references: [id], onDelete: SetNull)
   targetLevel      AlsLevel        @default(JUNIOR) @map("target_level")
   fileUrl          String?         @map("file_url") @db.VarChar(500)
   coverImageUrl    String?         @map("cover_image_url") @db.VarChar(500)
@@ -284,10 +304,18 @@ model ModuleAssignment {
   module      Module    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   learnerId   Int       @map("learner_id")
   learner     Learner   @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  schoolYearId Int?     @map("school_year_id")
+  schoolYear  SchoolYear? @relation(fields: [schoolYearId], references: [id], onDelete: SetNull)
+  carriedFromAssignmentId Int? @map("carried_from_assignment_id")
+  isCarriedForward Boolean @default(false) @map("is_carried_forward")
+  approvalStatus String @default("APPROVED") @map("approval_status") @db.VarChar(30)
   assignedAt  DateTime  @default(now()) @map("assigned_at")
   dueDate     DateTime? @map("due_date") @db.Date
 
-  @@unique([moduleId, learnerId])
+  @@index([moduleId])
+  @@index([learnerId])
+  @@index([schoolYearId])
+  @@unique([moduleId, learnerId, schoolYearId])
   @@map("module_assignments")
 }
 
@@ -297,6 +325,8 @@ model Submission {
   module      Module    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   learnerId   Int       @map("learner_id")
   learner     Learner   @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  schoolYearId Int?     @map("school_year_id")
+  schoolYear  SchoolYear? @relation(fields: [schoolYearId], references: [id], onDelete: SetNull)
   title       String?   @db.VarChar(255)
   fileUrl     String?   @map("file_url") @db.VarChar(500)
   fileName    String?   @map("file_name") @db.VarChar(255)
@@ -396,6 +426,8 @@ model AssessmentAttempt {
   assessment   Assessment    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
   learnerId    Int           @map("learner_id")
   learner      Learner       @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  schoolYearId Int?          @map("school_year_id")
+  schoolYear   SchoolYear?   @relation(fields: [schoolYearId], references: [id], onDelete: SetNull)
   score        Decimal       @default(0.00) @db.Decimal(5, 2)
   maxScore     Decimal       @default(0.00) @map("max_score") @db.Decimal(5, 2)
   percentage   Decimal       @default(0.00) @db.Decimal(5, 2)
@@ -434,9 +466,13 @@ model LearnerProgress {
   id             Int            @id @default(autoincrement())
   learnerId      Int            @map("learner_id")
   learner        Learner        @relation(fields: [learnerId], references: [id], onDelete: Cascade)
-  moduleId       Int            @map("module_id")
-  module         Module         @relation(fields: [moduleId], references: [id], onDelete: Cascade)
-  status         ProgressStatus @default(NOT_STARTED)
+  moduleId              Int            @map("module_id")
+  module                Module         @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  schoolYearId          Int?           @map("school_year_id")
+  schoolYear            SchoolYear?    @relation("ProgressStartSchoolYear", fields: [schoolYearId], references: [id], onDelete: SetNull)
+  completedSchoolYearId Int?           @map("completed_school_year_id")
+  completedSchoolYear   SchoolYear?    @relation("ProgressCompletedSchoolYear", fields: [completedSchoolYearId], references: [id], onDelete: SetNull)
+  status                ProgressStatus @default(NOT_STARTED)
   completedPages Int            @default(0) @map("completed_pages")
   totalPages     Int            @default(0) @map("total_pages")
   preTestScore   Decimal?       @map("pre_test_score") @db.Decimal(5, 2)
@@ -462,6 +498,8 @@ model Attendance {
   recordedBy       Teacher          @relation(fields: [recordedById], references: [id], onDelete: Restrict)
   learningCenterId Int              @map("learning_center_id")
   learningCenter   LearningCenter   @relation(fields: [learningCenterId], references: [id], onDelete: Restrict)
+  schoolYearId     Int?             @map("school_year_id")
+  schoolYear       SchoolYear?      @relation(fields: [schoolYearId], references: [id], onDelete: SetNull)
   sessionDate      DateTime         @map("session_date") @db.Date
   status           AttendanceStatus @default(PRESENT)
   remarks          String?          @db.VarChar(255)
@@ -531,6 +569,8 @@ model Schedule {
   learningCenter   LearningCenter @relation(fields: [learningCenterId], references: [id], onDelete: Cascade)
   teacherId        Int?           @map("teacher_id")
   teacher          Teacher?       @relation(fields: [teacherId], references: [id], onDelete: SetNull)
+  schoolYearId     Int?           @map("school_year_id")
+  schoolYear       SchoolYear?    @relation(fields: [schoolYearId], references: [id], onDelete: SetNull)
   createdByUserId  Int?           @map("created_by_user_id")
   createdByRole    String?        @map("created_by_role") @db.VarChar(50)
   description      String?        @db.Text
@@ -584,4 +624,81 @@ model NotificationRead {
   @@unique([userId, notificationKey])
   @@index([userId])
   @@map("notification_reads")
+}
+
+// ==========================================
+// 16. SCHOOL YEARS & YEARLY ASSIGNMENTS
+// ==========================================
+
+model SchoolYear {
+  id          Int              @id @default(autoincrement())
+  name        String           @unique @db.VarChar(50)
+  startDate   DateTime         @map("start_date") @db.Date
+  endDate     DateTime         @map("end_date") @db.Date
+  status      SchoolYearStatus @default(UPCOMING)
+  activatedAt DateTime?        @map("activated_at")
+  archivedAt  DateTime?        @map("archived_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  teacherAssignments TeacherSchoolYearAssignment[]
+  learnerAssignments LearnerSchoolYearAssignment[]
+  modules            Module[]
+  moduleAssignments  ModuleAssignment[]
+  startedProgress    LearnerProgress[] @relation("ProgressStartSchoolYear")
+  completedProgress  LearnerProgress[] @relation("ProgressCompletedSchoolYear")
+  attendance         Attendance[]
+  assessmentAttempts AssessmentAttempt[]
+  submissions        Submission[]
+  schedules          Schedule[]
+
+  @@map("school_years")
+}
+
+model TeacherSchoolYearAssignment {
+  id                  Int             @id @default(autoincrement())
+  teacherId           Int             @map("teacher_id")
+  teacher             Teacher         @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  schoolYearId        Int             @map("school_year_id")
+  schoolYear          SchoolYear      @relation(fields: [schoolYearId], references: [id], onDelete: Cascade)
+  learningCenterId    Int?            @map("learning_center_id")
+  learningCenter      LearningCenter? @relation(fields: [learningCenterId], references: [id], onDelete: SetNull)
+  alsLevel            String?         @map("als_level") @db.VarChar(50)
+  assignmentStartDate DateTime?       @map("assignment_start_date") @db.Date
+  assignmentEndDate   DateTime?       @map("assignment_end_date") @db.Date
+  assignmentStatus    String          @default("Active") @map("assignment_status") @db.VarChar(50)
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+
+  learnerAssignments LearnerSchoolYearAssignment[]
+
+  @@unique([teacherId, schoolYearId])
+  @@index([schoolYearId])
+  @@index([learningCenterId])
+  @@map("teacher_school_year_assignments")
+}
+
+model LearnerSchoolYearAssignment {
+  id                  Int                          @id @default(autoincrement())
+  learnerId           Int                          @map("learner_id")
+  learner             Learner                      @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  schoolYearId        Int                          @map("school_year_id")
+  schoolYear          SchoolYear                   @relation(fields: [schoolYearId], references: [id], onDelete: Cascade)
+  learningCenterId    Int?                         @map("learning_center_id")
+  learningCenter      LearningCenter?              @relation(fields: [learningCenterId], references: [id], onDelete: SetNull)
+  teacherId           Int?                         @map("teacher_id")
+  teacher             Teacher?                     @relation(fields: [teacherId], references: [id], onDelete: SetNull)
+  teacherAssignmentId Int?                         @map("teacher_assignment_id")
+  teacherAssignment   TeacherSchoolYearAssignment? @relation(fields: [teacherAssignmentId], references: [id], onDelete: SetNull)
+  level               AlsLevel                     @default(JUNIOR)
+  continuationStatus  ContinuationStatus           @default(CONTINUING) @map("continuation_status")
+  remarks             String?                      @db.VarChar(255)
+  createdAt           DateTime                     @default(now()) @map("created_at")
+  updatedAt           DateTime                     @updatedAt @map("updated_at")
+
+  @@unique([learnerId, schoolYearId])
+  @@index([schoolYearId])
+  @@index([learningCenterId])
+  @@index([teacherId])
+  @@map("learner_school_year_assignments")
 }

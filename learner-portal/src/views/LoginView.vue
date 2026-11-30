@@ -38,20 +38,25 @@
               v-model="fullName"
               type="text"
               class="field-text-input"
-              placeholder="Ibutang ang imong tibuok ngalan"
+              placeholder="I-enter imong name diri"
               required
               autocomplete="name"
             />
           </div>
         </div>
 
-        <!-- Error Banner -->
-        <div v-if="loginError" class="login-error-banner" style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.8125rem; padding: 0.6rem 0.85rem; border-radius: 8px; margin-bottom: 0.5rem; text-align: center;">
-          {{ loginError }}
+        <!-- Inline Error Banner (below Full Name input) -->
+        <div v-if="loginError" class="learner-inline-error" role="alert">
+          <svg class="learner-error-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <span>{{ loginError }}</span>
         </div>
 
         <button type="submit" class="btn-learner-signin" :disabled="submitting">
-          <span>{{ submitting ? 'Signing In…' : 'Sign In &rarr;' }}</span>
+          <span>{{ submitting ? 'Logging In…' : 'Login &rarr;' }}</span>
         </button>
 
         <!-- Info Guidance Callout -->
@@ -64,8 +69,8 @@
             </svg>
           </div>
           <div class="info-callout-text">
-            <div>Gamita ang imong rehistradong ngalan ug apelyido aron makasulod.</div>
-            <div class="info-callout-example">Pananglitan: Sophia Bautista</div>
+            <div>Gamita imong registered "First Name" at "Last Name" para maka login.</div>
+            <div class="info-callout-example">Example: "Sophia Bautista"</div>
           </div>
         </div>
       </form>
@@ -111,8 +116,13 @@
         </div>
 
         <!-- Error Banner -->
-        <div v-if="loginError" class="login-error-banner" style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.8125rem; padding: 0.6rem 0.85rem; border-radius: 8px; margin-bottom: 0.5rem; text-align: center;">
-          {{ loginError }}
+        <div v-if="loginError" class="learner-inline-error" role="alert">
+          <svg class="learner-error-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <span>{{ loginError }}</span>
         </div>
 
         <!-- Actions -->
@@ -126,11 +136,48 @@
         </div>
       </form>
     </div>
+
+    <!-- Help Modal after 3+ Failed Login Attempts -->
+    <Teleport to="body">
+      <div v-if="troubleModalOpen" class="learner-modal-overlay" @click.self="closeTroubleModal">
+        <div class="learner-modal-card" role="dialog" aria-modal="true" aria-labelledby="learner-trouble-title">
+          <div class="learner-modal-header">
+            <h2 id="learner-trouble-title" class="learner-modal-title">Having Trouble Logging In?</h2>
+            <button
+              type="button"
+              class="learner-modal-close"
+              @click="closeTroubleModal"
+              title="Close"
+              aria-label="Close modal"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="learner-modal-body">
+            <p class="learner-modal-desc">
+              Kung dili gihapon ka maka-login, please contact your ALS Teacher or ALS District Coordinator.
+            </p>
+            <div class="learner-modal-note">
+              Matabangan ka nila nga ma-check ang imong registered name.
+            </div>
+          </div>
+
+          <div class="learner-modal-footer">
+            <button type="button" class="btn-learner-modal-okay" @click="closeTroubleModal">
+              Okay
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../api/axios.js';
 import { clearLegacySharedModuleProgressKeys, clearLearnerSessionStorage } from '../utils/learnerStorage.js';
@@ -141,9 +188,32 @@ const fullName = ref('');
 const lrn = ref('');
 const submitting = ref(false);
 const loginError = ref('');
+const failedAttempts = ref(0);
+const troubleModalOpen = ref(false);
+
+watch(troubleModalOpen, (isOpen) => {
+  document.body.style.overflow = isOpen ? 'hidden' : '';
+});
+
+function closeTroubleModal() {
+  troubleModalOpen.value = false;
+}
+
+function handleEscapeKey(e) {
+  if (e.key === 'Escape' && troubleModalOpen.value) {
+    closeTroubleModal();
+  }
+}
 
 onMounted(() => {
   clearLearnerSessionStorage();
+  failedAttempts.value = 0;
+  window.addEventListener('keydown', handleEscapeKey);
+});
+
+onBeforeUnmount(() => {
+  document.body.style.overflow = '';
+  window.removeEventListener('keydown', handleEscapeKey);
 });
 
 function goBackToName() {
@@ -152,7 +222,21 @@ function goBackToName() {
   loginError.value = '';
 }
 
+function recordFailedLoginAttempt() {
+  failedAttempts.value += 1;
+  if (failedAttempts.value === 1) {
+    loginError.value = 'Please i-enter ang imong registered First Name ug Last Name.';
+  } else if (failedAttempts.value === 2) {
+    loginError.value = 'Dili gihapon maka-login. Please check ang spelling sa imong name.';
+  } else {
+    loginError.value = 'Dili gihapon maka-login. Please check ang spelling sa imong name.';
+    troubleModalOpen.value = true;
+  }
+}
+
 function processSuccessfulAuth(data) {
+  failedAttempts.value = 0;
+  troubleModalOpen.value = false;
   if (data?.token) {
     clearLegacySharedModuleProgressKeys();
     try {
@@ -214,12 +298,16 @@ async function handleLogin() {
       step.value = 'lrn';
       lrn.value = '';
       loginError.value = '';
-    } else if (err.response?.data?.error) {
-      loginError.value = err.response.data.error;
     } else if (err.message === 'Network Error' || !err.response) {
       loginError.value = 'Cannot connect to the backend server. Please check your internet connection or verify the server is running.';
+    } else if (err.response.status >= 500) {
+      loginError.value = 'Something went wrong on the server. Please try again in a moment.';
+    } else if (err.response.status === 429) {
+      loginError.value = err.response.data?.error || 'Too many login attempts. Please wait a minute and try again.';
+    } else if (err.response.status === 401 || err.response.status === 403) {
+      recordFailedLoginAttempt();
     } else {
-      loginError.value = 'Unable to find your learner account. Please enter your complete registered First Name and Last Name.';
+      loginError.value = err.response?.data?.error || 'Please i-enter ang imong registered First Name ug Last Name.';
     }
   } finally {
     submitting.value = false;
@@ -247,12 +335,16 @@ async function handleLrnVerification() {
 
     processSuccessfulAuth(res.data);
   } catch (err) {
-    if (err.response?.data?.error) {
-      loginError.value = err.response.data.error;
-    } else if (err.message === 'Network Error' || !err.response) {
+    if (err.message === 'Network Error' || !err.response) {
       loginError.value = 'Cannot connect to the backend server. Please check your internet connection or verify the server is running.';
+    } else if (err.response.status >= 500) {
+      loginError.value = 'Something went wrong on the server. Please try again in a moment.';
+    } else if (err.response.status === 429) {
+      loginError.value = err.response.data?.error || 'Too many login attempts. Please wait a minute and try again.';
+    } else if (err.response.status === 401 || err.response.status === 403) {
+      recordFailedLoginAttempt();
     } else {
-      loginError.value = 'Unable to verify your learner information. Please check your details or contact your ALS teacher.';
+      loginError.value = err.response?.data?.error || 'Unable to verify your learner information. Please check your details or contact your ALS teacher.';
     }
   } finally {
     submitting.value = false;
@@ -290,5 +382,124 @@ async function handleLrnVerification() {
 
 .info-callout-example {
   margin-top: 0.25rem;
+}
+
+.learner-inline-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.learner-error-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #dc2626;
+}
+
+.learner-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 30, 54, 0.6);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 1rem;
+}
+
+.learner-modal-card {
+  width: 100%;
+  max-width: 460px;
+  background: #ffffff;
+  border-radius: 14px;
+  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+}
+
+.learner-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.15rem 1.35rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.learner-modal-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.learner-modal-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: none;
+  color: #64748b;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.learner-modal-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.learner-modal-body {
+  padding: 1.25rem 1.35rem;
+}
+
+.learner-modal-desc {
+  margin: 0 0 0.9rem;
+  font-size: 0.9rem;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.learner-modal-note {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  border-radius: 8px;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.learner-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.95rem 1.35rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.btn-learner-modal-okay {
+  background: #0b1e36;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.55rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.btn-learner-modal-okay:hover {
+  background: #142f52;
 }
 </style>

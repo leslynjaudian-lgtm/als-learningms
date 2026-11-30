@@ -12,6 +12,11 @@ import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import { formatLearningArea, normalizeLearningAreaStatus } from './learningAreas.js';
 import { sanitizeInstructionsHtml } from '../utils/sanitizeInstructions.js';
 import { persistUploadedFileToDb, resolveOrRestoreModuleFile } from '../utils/fileStore.js';
+import {
+  resolveSchoolYear,
+  getActiveSchoolYear,
+  isArchivedSchoolYear,
+} from '../utils/schoolYearHelper.js';
 
 const router = Router();
 
@@ -124,6 +129,29 @@ function validateAndNormalizeAssessmentQuestions(rawQuestions, label = 'Assessme
       };
     }
 
+    const correctFb =
+      q.correctFeedback !== undefined && q.correctFeedback !== null
+        ? String(q.correctFeedback).trim()
+        : '';
+    const incorrectFb =
+      q.incorrectFeedback !== undefined && q.incorrectFeedback !== null
+        ? String(q.incorrectFeedback).trim()
+        : '';
+
+    if (!correctFb) {
+      return {
+        valid: false,
+        error: `${label} Question ${qNum}: Please provide Correct Answer Feedback.`,
+      };
+    }
+
+    if (!incorrectFb) {
+      return {
+        valid: false,
+        error: `${label} Question ${qNum}: Please provide Incorrect Answer Feedback.`,
+      };
+    }
+
     const qId = q.id ? Number(q.id) : null;
     const hasCorrectFeedback = q.correctFeedback !== undefined;
     const hasIncorrectFeedback = q.incorrectFeedback !== undefined;
@@ -132,14 +160,8 @@ function validateAndNormalizeAssessmentQuestions(rawQuestions, label = 'Assessme
       id: !isNaN(qId) && qId > 0 ? qId : null,
       questionText: qText,
       explanation: q.explanation ? String(q.explanation).trim() : null,
-      correctFeedback:
-        q.correctFeedback !== undefined && q.correctFeedback !== null
-          ? String(q.correctFeedback).trim() || null
-          : null,
-      incorrectFeedback:
-        q.incorrectFeedback !== undefined && q.incorrectFeedback !== null
-          ? String(q.incorrectFeedback).trim() || null
-          : null,
+      correctFeedback: correctFb,
+      incorrectFeedback: incorrectFb,
       hasCorrectFeedback,
       hasIncorrectFeedback,
       hasExplanation,
@@ -644,8 +666,9 @@ function formatModule(m, reqUser) {
 // ---------------------
 router.get('/', optionalAuth, async (req, res, next) => {
   try {
-    const { teacherId, learningCenterId, level, targetLevel, target_level, strandId, portal } = req.query;
+    const { teacherId, learningCenterId, level, targetLevel, target_level, strandId, portal, schoolYearId, allSchoolYears } = req.query;
     const where = {};
+    const resolvedSy = allSchoolYears === 'true' ? null : await resolveSchoolYear(schoolYearId);
 
     // Normalize requested ALS level directly to Prisma's AlsLevel enum ('ELEMENTARY' or 'JUNIOR')
     const rawLevel = targetLevel || target_level || level;
@@ -679,23 +702,54 @@ router.get('/', optionalAuth, async (req, res, next) => {
 
       // Condition 1: Module status = PUBLISHED
       where.status = 'PUBLISHED';
-
-      // Condition 2: Module Learning Center matches learner's assigned Learning Center
-      where.learningCenterId = learner.learningCenterId;
-
-      // Condition 3: Module Program Level matches learner's Program Level
-      where.targetLevel = learner.level;
-
-      // Condition 4: Module Assignments (Applicable to all or specifically assigned to this learner)
-      where.AND = [
-        {
-          OR: [
-            { assignments: { none: {} } },
-            { assignments: { some: { learnerId: learner.id } } },
-          ],
-        },
-      ];
       where.code = { not: 'LS2-MOCK-001' };
+
+      const activeSy = await getActiveSchoolYear();
+      if (activeSy) {
+        // Learner sees:
+        // 1) Active school year modules matching their CLC & ALS level (all-learners or specifically assigned), OR
+        // 2) Carried-forward unfinished modules approved for this learner in the active school year, OR
+        // 3) Previously completed modules in their learning history
+        where.OR = [
+          {
+            schoolYearId: activeSy.id,
+            learningCenterId: learner.learningCenterId,
+            targetLevel: learner.level,
+            OR: [
+              { assignments: { none: {} } },
+              { assignments: { some: { learnerId: learner.id, schoolYearId: activeSy.id } } },
+            ],
+          },
+          {
+            assignments: {
+              some: {
+                learnerId: learner.id,
+                schoolYearId: activeSy.id,
+                approvalStatus: 'APPROVED',
+              },
+            },
+          },
+          {
+            learnerProgress: {
+              some: {
+                learnerId: learner.id,
+                status: 'COMPLETED',
+              },
+            },
+          },
+        ];
+      } else {
+        where.learningCenterId = learner.learningCenterId;
+        where.targetLevel = learner.level;
+        where.AND = [
+          {
+            OR: [
+              { assignments: { none: {} } },
+              { assignments: { some: { learnerId: learner.id } } },
+            ],
+          },
+        ];
+      }
     } else if (portal === 'learner' && !req.user) {
       return res.status(401).json({ error: 'Authentication required' });
     } else if (req.user && req.user.role === 'TEACHER') {
@@ -732,6 +786,10 @@ router.get('/', optionalAuth, async (req, res, next) => {
     }
 
     if (req.user?.role !== 'LEARNER') {
+      if (resolvedSy) {
+        where.schoolYearId = resolvedSy.id;
+      }
+
       if (learningCenterId) {
         const cid = parseInt(learningCenterId, 10);
         if (!isNaN(cid)) where.learningCenterId = cid;
@@ -1032,12 +1090,14 @@ router.get('/:id/download', authenticate, async (req, res, next) => {
 
     const stat = fs.statSync(resolvedFilePath);
     const downloadFileName = buildReadablePdfFilename(mod);
+    const isInline = req.query.inline === '1' || req.query.inline === 'true';
+    const dispositionType = isInline ? 'inline' : 'attachment';
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Length', stat.size);
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${downloadFileName}"; filename*=UTF-8''${encodeURIComponent(downloadFileName)}`
+      `${dispositionType}; filename="${downloadFileName}"; filename*=UTF-8''${encodeURIComponent(downloadFileName)}`
     );
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Length, Content-Type');
     res.setHeader('Cache-Control', 'private, no-transform');
@@ -1141,7 +1201,20 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
       teacherId: explicitTeacherId,
       isAllLearners,
       assignedLearnerIds,
+      sourceArchivedModuleId,
     } = req.body;
+
+    const activeSy = await getActiveSchoolYear();
+    let resolvedFileUrl = fileUrl?.trim() || null;
+    if (!resolvedFileUrl && sourceArchivedModuleId) {
+      const srcId = parseInt(sourceArchivedModuleId, 10);
+      if (!isNaN(srcId)) {
+        const srcMod = await prisma.module.findUnique({ where: { id: srcId } });
+        if (srcMod && (req.user.role === 'ADMIN' || srcMod.teacherId === req.user.profileId)) {
+          resolvedFileUrl = srcMod.fileUrl || null;
+        }
+      }
+    }
 
     if (!title?.trim()) {
       return res.status(400).json({ error: 'Module title is required' });
@@ -1262,8 +1335,9 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
         learningAreaId: resolvedAreaId,
         teacherId: resolvedTeacherId,
         learningCenterId: resolvedCenterId,
+        schoolYearId: activeSy?.id || null,
         targetLevel: alsLevel,
-        fileUrl: fileUrl?.trim() || null,
+        fileUrl: resolvedFileUrl,
         coverImageUrl: coverImageUrl?.trim() || null,
         status: status || 'PUBLISHED',
       },
@@ -1321,6 +1395,7 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
           data: {
             moduleId: newModule.id,
             learnerId: lId,
+            schoolYearId: activeSy?.id || null,
           },
         });
       }
@@ -1395,24 +1470,29 @@ router.post('/:id/assign', authenticate, requireRole(['TEACHER', 'ADMIN']), asyn
       return res.status(400).json({ error: 'At least one learner ID is required' });
     }
 
+    const activeSy = await getActiveSchoolYear();
     const assignedRecords = [];
     for (const lid of targetIds) {
-      const record = await prisma.moduleAssignment.upsert({
+      const existingAssign = await prisma.moduleAssignment.findFirst({
         where: {
-          moduleId_learnerId: {
-            moduleId,
-            learnerId: lid,
-          },
-        },
-        create: {
           moduleId,
           learnerId: lid,
-          dueDate: dueDate ? new Date(dueDate) : null,
-        },
-        update: {
-          dueDate: dueDate ? new Date(dueDate) : null,
+          schoolYearId: activeSy?.id || null,
         },
       });
+      const record = existingAssign
+        ? await prisma.moduleAssignment.update({
+            where: { id: existingAssign.id },
+            data: { dueDate: dueDate ? new Date(dueDate) : null },
+          })
+        : await prisma.moduleAssignment.create({
+            data: {
+              moduleId,
+              learnerId: lid,
+              schoolYearId: activeSy?.id || null,
+              dueDate: dueDate ? new Date(dueDate) : null,
+            },
+          });
 
       // Also ensure LearnerProgress entry exists
       await prisma.learnerProgress.upsert({
@@ -1455,9 +1535,12 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
 
     const existingMod = await prisma.module.findUnique({
       where: { id },
-      include: { assignments: true },
+      include: { assignments: true, schoolYear: true },
     });
     if (!existingMod) return res.status(404).json({ error: 'Module not found' });
+    if (isArchivedSchoolYear(existingMod.schoolYear)) {
+      return res.status(403).json({ error: 'Archived school year modules cannot be modified.' });
+    }
 
     if (req.user && req.user.role === 'TEACHER' && existingMod.teacherId !== req.user.profileId) {
       return res.status(403).json({ error: 'You can only update your own modules' });
@@ -1788,8 +1871,11 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) return res.status(400).json({ error: 'Invalid module ID' });
 
-    const mod = await prisma.module.findUnique({ where: { id } });
+    const mod = await prisma.module.findUnique({ where: { id }, include: { schoolYear: true } });
     if (!mod) return res.status(404).json({ error: 'Module not found' });
+    if (isArchivedSchoolYear(mod.schoolYear)) {
+      return res.status(403).json({ error: 'Archived school year modules cannot be deleted.' });
+    }
 
     if (req.user && req.user.role === 'TEACHER' && mod.teacherId !== req.user.profileId) {
       return res.status(403).json({ error: 'You can only delete your own modules' });
@@ -1926,10 +2012,12 @@ router.post('/:id/attempt', authenticate, requireRole(['LEARNER']), async (req, 
     const passingPct = Number(assessment.passingScorePct) || 75;
     const isPassed = percentage >= passingPct;
 
+    const activeSy = await getActiveSchoolYear();
     const attempt = await prisma.assessmentAttempt.create({
       data: {
         assessmentId: parsedAssessmentId,
         learnerId,
+        schoolYearId: activeSy?.id || null,
         score: earnedPoints,
         maxScore: totalPoints,
         percentage,

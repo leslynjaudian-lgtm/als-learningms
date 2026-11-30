@@ -3,6 +3,12 @@ import prisma from '../config/prisma.js';
 import { optionalAuth } from '../middleware/authMiddleware.js';
 import { formatLearnerName } from './learners.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
+import {
+  resolveSchoolYear,
+  getActiveSchoolYear,
+  isArchivedSchoolYear,
+  getTeacherLearnerIdsForSchoolYear,
+} from '../utils/schoolYearHelper.js';
 
 const router = Router();
 
@@ -46,8 +52,13 @@ function formatAttendance(att) {
 // ---------------------
 router.get('/', optionalAuth, async (req, res, next) => {
   try {
-    const { learningCenterId, teacherId, level, learnerId, fromDate, toDate, status, portal } = req.query;
+    const { learningCenterId, teacherId, level, learnerId, fromDate, toDate, status, portal, schoolYearId } = req.query;
     const where = {};
+
+    const resolvedSy = await resolveSchoolYear(schoolYearId);
+    if (resolvedSy) {
+      where.schoolYearId = resolvedSy.id;
+    }
 
     // 1. Strict Teacher Scoping:
     // Teachers may ONLY see attendance they recorded or attendance for their assigned learners
@@ -58,9 +69,15 @@ router.get('/', optionalAuth, async (req, res, next) => {
           error: 'Access denied. You cannot view attendance records of another teacher.',
         });
       }
+      const syLearnerIds = resolvedSy
+        ? await getTeacherLearnerIdsForSchoolYear(currentTid, resolvedSy)
+        : [];
       where.OR = [
         { recordedById: currentTid },
-        { learner: { assignedTeacherId: currentTid } },
+        ...(syLearnerIds.length > 0 ? [{ learnerId: { in: syLearnerIds } }] : []),
+        ...(!resolvedSy || resolvedSy.status === 'ACTIVE'
+          ? [{ learner: { assignedTeacherId: currentTid } }]
+          : []),
       ];
     } else if (teacherId) {
       const tid = parseInt(teacherId, 10);
@@ -197,44 +214,140 @@ router.get('/', optionalAuth, async (req, res, next) => {
 // ---------------------
 router.post('/batch', optionalAuth, async (req, res, next) => {
   try {
-    let { learningCenterId, teacherId, sessionDate, records } = req.body;
+    let { learningCenterId, teacherId, sessionDate, records, schoolYearId } = req.body;
+
+    if (schoolYearId) {
+      const reqSy = await resolveSchoolYear(schoolYearId);
+      if (isArchivedSchoolYear(reqSy)) {
+        return res.status(403).json({
+          error: 'Cannot record attendance for an archived school year.',
+        });
+      }
+    }
+    const activeSy = await getActiveSchoolYear();
+    if (!activeSy) {
+      return res.status(400).json({
+        error: 'No active school year found. Attendance can only be recorded during an active school year.',
+      });
+    }
 
     // If authenticated as TEACHER, enforce their own teacher ID
     if (req.user && req.user.role === 'TEACHER') {
       teacherId = req.user.profileId;
     }
 
-    if (!sessionDate || !records || !Array.isArray(records) || records.length === 0) {
-      return res.status(400).json({ error: 'Invalid attendance batch payload. sessionDate and records array required.' });
+    if (!sessionDate || typeof sessionDate !== 'string' || !sessionDate.trim()) {
+      return res.status(400).json({ error: 'A valid session date is required.' });
     }
 
-    const dateObj = new Date(sessionDate);
+    const trimmedDate = sessionDate.trim();
+    const dateObj = /^\d{4}-\d{2}-\d{2}$/.test(trimmedDate)
+      ? new Date(`${trimmedDate}T00:00:00.000Z`)
+      : new Date(trimmedDate);
+
+    if (isNaN(dateObj.getTime())) {
+      return res.status(400).json({ error: 'Invalid session date format.' });
+    }
+
+    const startStr = new Date(activeSy.startDate).toISOString().slice(0, 10);
+    const endStr = new Date(activeSy.endDate).toISOString().slice(0, 10);
+    const reqDateStr = dateObj.toISOString().slice(0, 10);
+    if (reqDateStr < startStr || reqDateStr > endStr) {
+      return res.status(400).json({
+        error: `Attendance date (${reqDateStr}) must be within the active School Year ${activeSy.name} (${startStr} to ${endStr}).`,
+      });
+    }
+
+    if (!records || !Array.isArray(records) || records.length === 0) {
+      return res.status(400).json({ error: 'Invalid attendance batch payload. records array is required.' });
+    }
+
+    const validStatuses = new Set(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']);
+    const normalizedRecords = [];
+    const seenLearnerIds = new Set();
+
+    for (const item of records) {
+      const lid = parseInt(item?.learnerId, 10);
+      if (isNaN(lid) || lid <= 0) {
+        return res.status(400).json({ error: 'Each attendance record must include a valid learnerId.' });
+      }
+      if (seenLearnerIds.has(lid)) {
+        return res.status(400).json({ error: 'Duplicate learner entries are not allowed in the same session.' });
+      }
+      seenLearnerIds.add(lid);
+
+      const status = String(item?.status || '').trim().toUpperCase();
+      if (!validStatuses.has(status)) {
+        return res.status(400).json({ error: 'Each learner must have a valid attendance status (Present or Absent).' });
+      }
+
+      normalizedRecords.push({
+        learnerId: lid,
+        status,
+        remarks: item?.remarks || (status === 'PRESENT' ? 'Present' : 'Absent'),
+      });
+    }
+
+    const learnerIds = normalizedRecords.map((r) => r.learnerId);
+    const dbLearners = await prisma.learner.findMany({
+      where: { id: { in: learnerIds } },
+      select: { id: true, assignedTeacherId: true, learningCenterId: true },
+    });
+    const learnerById = new Map(dbLearners.map((l) => [l.id, l]));
+
+    const effectiveTeacherId =
+      req.user && req.user.role === 'TEACHER'
+        ? Number(req.user.profileId)
+        : !isNaN(parseInt(teacherId, 10))
+          ? parseInt(teacherId, 10)
+          : null;
+
+    for (const rec of normalizedRecords) {
+      const dbLearner = learnerById.get(rec.learnerId);
+      if (!dbLearner) {
+        return res.status(404).json({ error: `Learner (ID ${rec.learnerId}) was not found.` });
+      }
+      if (effectiveTeacherId && dbLearner.assignedTeacherId !== effectiveTeacherId) {
+        return res.status(403).json({
+          error: 'Access denied. You can only record attendance for learners assigned to you.',
+        });
+      }
+    }
+
+    const existingRecords = await prisma.attendance.findMany({
+      where: {
+        learnerId: { in: learnerIds },
+        sessionDate: dateObj,
+      },
+      select: { id: true, learnerId: true },
+    });
+
+    const existingLearnerIdSet = new Set(existingRecords.map((r) => r.learnerId));
+    const recordsToCreate = normalizedRecords.filter(
+      (r) => !existingLearnerIdSet.has(r.learnerId)
+    );
+
+    if (recordsToCreate.length === 0) {
+      return res.status(409).json({
+        error: `Attendance has already been recorded for the selected learner(s) on ${trimmedDate}. Duplicate records or overwriting existing attendance is not allowed.`,
+        existingCount: existingRecords.length,
+      });
+    }
+
     const results = [];
 
     await prisma.$transaction(async (tx) => {
-      for (const item of records) {
-        if (!item.learnerId) continue;
-
+      for (const item of recordsToCreate) {
+        const dbLearner = learnerById.get(item.learnerId);
         let centerId = parseInt(learningCenterId, 10);
-        let teacherIdInt = parseInt(teacherId, 10);
+        let teacherIdInt = effectiveTeacherId || parseInt(teacherId, 10);
 
-        // If not specified directly, look up learner's assigned center and teacher
-        if (isNaN(centerId) || isNaN(teacherIdInt)) {
-          const learner = await tx.learner.findUnique({
-            where: { id: item.learnerId },
-          });
-          if (learner) {
-            if (isNaN(centerId) && learner.learningCenterId) centerId = learner.learningCenterId;
-            if (isNaN(teacherIdInt) && learner.assignedTeacherId) teacherIdInt = learner.assignedTeacherId;
-          }
+        if (isNaN(centerId) && dbLearner?.learningCenterId) {
+          centerId = dbLearner.learningCenterId;
         }
-
-        // If teacher is still not found, check authenticated user
-        if (isNaN(teacherIdInt) && req.user?.profileId) {
-          teacherIdInt = req.user.profileId;
+        if (isNaN(teacherIdInt) && dbLearner?.assignedTeacherId) {
+          teacherIdInt = dbLearner.assignedTeacherId;
         }
-
-        // If center is still not found, fallback to first available center
         if (isNaN(centerId)) {
           const firstCenter = await tx.learningCenter.findFirst();
           if (firstCenter) centerId = firstCenter.id;
@@ -244,31 +357,15 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
           continue;
         }
 
-        let status = (item.status || 'PRESENT').toUpperCase();
-        if (!['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'].includes(status)) {
-          status = 'PRESENT';
-        }
-
-        const saved = await tx.attendance.upsert({
-          where: {
-            learnerId_sessionDate: {
-              learnerId: item.learnerId,
-              sessionDate: dateObj,
-            },
-          },
-          update: {
-            status,
-            remarks: item.remarks || (status === 'PRESENT' ? 'Present' : 'Absent'),
-            learningCenterId: centerId,
-            recordedById: teacherIdInt,
-          },
-          create: {
+        const saved = await tx.attendance.create({
+          data: {
             learnerId: item.learnerId,
             learningCenterId: centerId,
             recordedById: teacherIdInt,
+            schoolYearId: activeSy?.id || null,
             sessionDate: dateObj,
-            status,
-            remarks: item.remarks || (status === 'PRESENT' ? 'Present' : 'Absent'),
+            status: item.status,
+            remarks: item.remarks,
           },
         });
 
@@ -290,7 +387,11 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
       });
     }
 
-    res.status(201).json({ message: 'Attendance recorded successfully', count: results.length });
+    res.status(201).json({
+      message: 'Attendance recorded successfully',
+      count: results.length,
+      skippedDuplicates: existingLearnerIdSet.size,
+    });
   } catch (err) {
     next(err);
   }
@@ -302,8 +403,13 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
 // ---------------------
 router.get('/summary', optionalAuth, async (req, res, next) => {
   try {
-    const { learningCenterId, teacherId, level, fromDate, toDate } = req.query;
+    const { learningCenterId, teacherId, level, fromDate, toDate, schoolYearId } = req.query;
     const where = {};
+
+    const resolvedSy = await resolveSchoolYear(schoolYearId);
+    if (resolvedSy) {
+      where.schoolYearId = resolvedSy.id;
+    }
 
     let effectiveTeacherId = teacherId;
     let teacherSpecialization = null;

@@ -688,8 +688,8 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  background: #2563eb;
-  border: 1px solid #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   border-radius: 6px;
   padding: 4px 10px;
   font-size: 0.75rem;
@@ -700,8 +700,8 @@ onMounted(() => {
 }
 
 .btn-card-navigate:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 @media (max-width: 640px) {

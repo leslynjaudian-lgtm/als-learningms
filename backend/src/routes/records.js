@@ -4,6 +4,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import prisma from '../config/prisma.js';
 import { optionalAuth, authenticate, requireRole } from '../middleware/authMiddleware.js';
+import {
+  resolveSchoolYear,
+  getActiveSchoolYear,
+  isArchivedSchoolYear,
+} from '../utils/schoolYearHelper.js';
 import { formatLearnerName } from './learners.js';
 import { notifyLearnerRecordCreated } from '../services/notificationService.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
@@ -90,13 +95,33 @@ router.get('/', optionalAuth, async (req, res, next) => {
       toDate,
       dateStarted,
       dateFinished,
+      schoolYearId,
     } = req.query;
 
+    const resolvedSy = await resolveSchoolYear(schoolYearId);
     const targetLearnerId = learnerId ? parseInt(learnerId, 10) : null;
 
-    // 2. Fetch learners assigned to this teacher or target learner
+    // 2. Fetch learners assigned to this teacher or target learner (scoped by school year)
     let assignedLearners = [];
-    if (teacherId) {
+    if (resolvedSy && (schoolYearId || resolvedSy.status === 'ARCHIVED')) {
+      const assignWhere = { schoolYearId: resolvedSy.id };
+      if (teacherId) assignWhere.teacherId = teacherId;
+      if (targetLearnerId) assignWhere.learnerId = targetLearnerId;
+      const syRows = await prisma.learnerSchoolYearAssignment.findMany({
+        where: assignWhere,
+        include: {
+          learner: true,
+          learningCenter: { select: { id: true, name: true } },
+        },
+      });
+      assignedLearners = syRows.map((sa) => ({
+        ...sa.learner,
+        level: sa.level,
+        learningCenterId: sa.learningCenterId,
+        learningCenter: sa.learningCenter,
+        assignedTeacherId: sa.teacherId,
+      }));
+    } else if (teacherId) {
       assignedLearners = await prisma.learner.findMany({
         where: { assignedTeacherId: teacherId },
         include: {

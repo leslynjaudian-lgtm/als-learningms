@@ -706,7 +706,7 @@ function alertFileOpen() {
 
 .btn-download-preview:hover {
   background: #eff6ff;
-  border-color: #2563eb;
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 /* Submissions Table Card */
@@ -1116,7 +1116,7 @@ function alertFileOpen() {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   padding: 0.6rem 1.25rem;
@@ -1127,7 +1127,7 @@ function alertFileOpen() {
 }
 
 .btn-save-feedback:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 /* File Viewer Modal */

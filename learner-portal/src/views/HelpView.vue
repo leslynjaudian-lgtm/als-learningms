@@ -8,7 +8,7 @@
         </svg>
       </button>
       <div>
-        <h1 class="help-title">Tabang / Giya</h1>
+        <h1 class="help-title">Help / Guide</h1>
         <p class="help-subtitle">Unsaon paggamit sa ALS LMS Learner Portal</p>
       </div>
     </div>
@@ -19,8 +19,7 @@
         <div class="help-step-body">
           <h2 class="help-step-title">Pilia ang Module</h2>
           <p class="help-step-desc">
-            Adto sa <strong>Akong mga Module</strong> o pindota ang <strong>Padayon sa Module</strong> sa Home.
-            Pindota ang <strong>Sugdi</strong> kung bag-o pa, o <strong>Padayon</strong> kung nasugdan na.
+            Adto sa <strong>New Learning Modules</strong> sa <strong>Home</strong>. Pindota ang <strong>Start</strong> o <strong>Continue</strong> kung gusto nimo sugdan o ipadayon ang module, o pindota ang <strong>View All</strong>. Pwede pud ka moadto sa <strong>Modules</strong> sa ubos sa screen o sa <strong>My Modules</strong> sa <strong>Home</strong> para makita ang imong mga module.
           </p>
         </div>
       </div>
@@ -28,11 +27,13 @@
       <div class="help-card">
         <div class="help-step-num">2</div>
         <div class="help-step-body">
-          <h2 class="help-step-title">Tubaga ang Pre-Test</h2>
+          <h2 class="help-step-title">Gamita ang Module Filters</h2>
           <p class="help-step-desc">
-            Sa dili pa nimo basahon ang module, tubaga una ang <strong>Pre-Test</strong>.
-            Basaha ang matag pangutana ug pilia ang imong tubag.
-            Human nimo matubag ang tanan, pindota ang button aron mahuman ang <strong>Pre-Test</strong>.
+            Sa <strong>My Modules</strong>, pwede nimo gamiton ang mga filters:<br />
+            &bull; <strong>All</strong> – Tanan nimong modules.<br />
+            &bull; <strong>Not Started</strong> – Wala pa nimo nasugdan.<br />
+            &bull; <strong>In Progress</strong> – Wala pa nimo nahuman.<br />
+            &bull; <strong>Completed</strong> – Nahuman na nimo.
           </p>
         </div>
       </div>
@@ -40,11 +41,9 @@
       <div class="help-card">
         <div class="help-step-num">3</div>
         <div class="help-step-body">
-          <h2 class="help-step-title">Basaha ang Module</h2>
+          <h2 class="help-step-title">Basaha ang Instructions</h2>
           <p class="help-step-desc">
-            Basaha ang PDF sa module.
-            Gamita ang <strong>I-scroll Pababa</strong> aron mag-scroll pataas ug paubos, o <strong>I-swipe Pakilid</strong> aron mag-swipe pakilid.
-            Pindota ang screen aron matago o makita ang mga button.
+            Pindota ang module nga gusto nimong tun-an. Basaha ang instructions ug tan-awa ang <strong>Start Date</strong> ug <strong>Deadline</strong>. Kung gusto nimo nga Bisaya ang instructions, pindota ang <strong>Translate to Bisaya</strong>. Makita pud nimo sa <strong>Your Progress</strong> kung pila na ka percent ang imong nahuman.
           </p>
         </div>
       </div>
@@ -52,11 +51,12 @@
       <div class="help-card">
         <div class="help-step-num">4</div>
         <div class="help-step-body">
-          <h2 class="help-step-title">I-download ang Module</h2>
+          <h2 class="help-step-title">Answer ang Pre-Test</h2>
           <p class="help-step-desc">
-            Kung gusto nimo basahon ang module bisan walay internet, pindota ang <strong>I-download ang Module</strong> button.
-            Kinahanglan og internet sa pag-download, ug hulata nga mahuman kini.
-            Ablihi ang na-download nga PDF sa imong cellphone gamit ang PDF reader aron mabasa nimo bisan walay data.
+            Sa <strong>Your Learning Activities</strong>, adto sa <strong>Step 1: Pre-Test (Let's See What You Already Know)</strong> ug pindota ang <strong>Start Pre-Test</strong>. Pilia ang imong tubag ug pindota ang <strong>Ipasa ang Tubag</strong>, dayon pindota ang <strong>Sunod nga Pangutana</strong> o <strong>Tan-awa ang Resulta</strong>.
+          </p>
+          <p class="help-step-desc" style="margin-top: 0.4rem;">
+            Kinahanglan nimo mahuman ang Pre-Test bago ma-open ang module. Kung <strong>Completed</strong> na kini, pindota ang <strong>View Results</strong> para makita ang imong score ug answers (pwede pud nimo pindoton ang <strong>View Answers</strong> ug <strong>Translate to Bisaya</strong>).
           </p>
         </div>
       </div>
@@ -64,11 +64,12 @@
       <div class="help-card">
         <div class="help-step-num">5</div>
         <div class="help-step-body">
-          <h2 class="help-step-title">Tubaga ang Post-Test</h2>
+          <h2 class="help-step-title">Basaha ang Module</h2>
           <p class="help-step-desc">
-            Human nimo mabasa ang module, pindota ang <strong>Padayon sa Post-Test</strong>.
-            Basaha ang matag pangutana ug pilia ang imong tubag.
-            Siguroha nga nahuman nimo ang tanan.
+            Adto sa <strong>Step 2: Read the Module</strong> ug pindota ang <strong>Read Module</strong> (o <strong>Continue Reading</strong>). Basaha ug sabta ang lesson gamit ang <strong>I-scroll Pababa</strong> o <strong>I-swipe Pakilid</strong>. Pwede pud nimo gamiton ang zoom controls (sa mobile naa sa <strong>Dugang nga Opsyon</strong>) ug ang <strong>Full Screen</strong> button, o i-tap ang screen aron matago o makita ang mga controls.
+          </p>
+          <p class="help-step-desc" style="margin-top: 0.4rem;">
+            Kung gusto nimo basahon pag-usab ang module nga <strong>Completed</strong> na nimo, pindota ang <strong>Read Again</strong>.
           </p>
         </div>
       </div>
@@ -76,10 +77,9 @@
       <div class="help-card">
         <div class="help-step-num">6</div>
         <div class="help-step-body">
-          <h2 class="help-step-title">Ipasa ang Activity</h2>
+          <h2 class="help-step-title">I-download ang Module</h2>
           <p class="help-step-desc">
-            Kung naa kay activity nga ipasa, pindota ang kahon sa pag-upload aron mopili og file o mokuha og litrato, dayon pindota ang <strong>Ipasa ang Activity</strong>.
-            Siguroha nga klaro ug sakto ang imong gipili sa dili pa nimo ipasa.
+            Kung gusto nimo basahon ang module bisan walay internet, pindota ang download icon nga naay <strong>I-download ang Module</strong> sa taas nga tuo sa PDF viewer. Kinahanglan og internet sa pag-download. Human ma-download, pwede na nimo basahon ang PDF sa imong cellphone bisan walay data.
           </p>
         </div>
       </div>
@@ -87,10 +87,12 @@
       <div class="help-card">
         <div class="help-step-num">7</div>
         <div class="help-step-body">
-          <h2 class="help-step-title">Tan-awa ang Gipasa</h2>
+          <h2 class="help-step-title">Answer ang Post-Test</h2>
           <p class="help-step-desc">
-            Aron makita ang imong gipasa nga activity, adto sa imong submission.
-            Pindota ang litrato o PDF file nga imong gipasa aron makita nimo kini.
+            Human nimo mabasa ang module, pindota ang <strong>Padayon sa Post-Test</strong> sa ubos sa PDF viewer o adto sa <strong>Step 3: Post-Test (What Have You Learned?)</strong> ug pindota ang <strong>Start Post-Test</strong>. Basaha ang mga questions, pilia ang imong tubag, ug pindota ang <strong>Ipasa ang Tubag</strong> hangtod mahuman.
+          </p>
+          <p class="help-step-desc" style="margin-top: 0.4rem;">
+            Kung <strong>Completed</strong> na ang Post-Test, pindota ang <strong>View Results</strong> para makita ang imong score ug answers.
           </p>
         </div>
       </div>
@@ -98,16 +100,31 @@
       <div class="help-card">
         <div class="help-step-num">8</div>
         <div class="help-step-body">
-          <h2 class="help-step-title">Ilisi o Tangtanga ang File</h2>
+          <h2 class="help-step-title">Submit ang Activity</h2>
           <p class="help-step-desc">
-            Kung sayop ang imong napili nga file, pwede nimo kini tangtangon pinaagi sa pagpindot sa <strong>X</strong> sa kilid niini, kung gitugotan pa sa system.
-            Human niini, pwede ka mopili ug <strong>Dugang og File</strong>.
+            Adto sa <strong>Step 4: Submit Your Activity</strong> ug pindota ang <strong>Submit Activity</strong>. Pindota ang <strong>Upload File</strong> nga kahon aron mopili og klaro nga picture sa imong answers (JPG, JPEG, o PNG, hangtod 15MB matag file).
+          </p>
+          <p class="help-step-desc" style="margin-top: 0.4rem;">
+            Siguroha nga klaro ug sakto ang file nga imong i-submit, dayon pindota ang <strong>I-submit</strong> ug kumpirmaha pinaagi sa pagpindot og balik sa <strong>I-submit</strong>.
           </p>
         </div>
       </div>
 
       <div class="help-card">
         <div class="help-step-num">9</div>
+        <div class="help-step-body">
+          <h2 class="help-step-title">Tan-awa o Ilisi ang Submitted File</h2>
+          <p class="help-step-desc">
+            Pwede nimo tan-awon ang imong submitted activity pinaagi sa pagpindot sa <strong>View Submission</strong> ug pag-tap sa file ubos sa <strong>Submitted Files</strong>.
+          </p>
+          <p class="help-step-desc" style="margin-top: 0.4rem;">
+            Kung sayop o kulang ang file (ug wala pa ma-check sa teacher o wala pa molapas ang deadline), pindota ang <strong>I-Unsubmit</strong> ug kumpirmaha. Human niini, pwede nimo tangtangon ang file pinaagi sa pula nga <strong>X</strong> ug <strong>Delete</strong>, magdugang og bag-ong file sa <strong>Upload File</strong>, dayon pindota og balik ang <strong>I-submit</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="help-card">
+        <div class="help-step-num">10</div>
         <div class="help-step-body">
           <h2 class="help-step-title help-step-title-with-icon">
             <span>Bantayi ang Deadline</span>
@@ -118,20 +135,10 @@
             </svg>
           </h2>
           <p class="help-step-desc">
-            Tan-awa kanunay ang <strong>Deadline</strong> sa imong activity.
-            Kung molapas na sa <strong>Deadline</strong>, dili na ka maka-<strong>Upload</strong>, makapang-<strong>Ilis</strong>, o makapang-<strong>Tangtang</strong> sa imong gipasa nga file, gawas na lang kung gihatagan ka og extension sa imong teacher.
-            Ang mga file nga napasa na pwede gihapon nimo tan-awon.
+            Tan-awa kanunay ang <strong>Deadline</strong> sa imong module ug sa <strong>Step 4: Submit Your Activity</strong>. Siguroha nga ma-submit nimo ang imong activity sa dili pa matapos ang deadline.
           </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">10</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Tan-awa ang Mga Pahibalo</h2>
-          <p class="help-step-desc">
-            Kung gusto nimo makita ang mga bag-ong pahibalo, pindota ang <strong>bell icon</strong> sa taas o ang <strong>Mga Pahibalo</strong> sa Home.
-            Dinhi nimo makita ang mga importanteng anunsyo ug pahibalo bahin sa imong pagtuon gikan sa imong ALS Teacher o Admin.
+          <p class="help-step-desc" style="margin-top: 0.4rem;">
+            Kung <strong>Submission Closed</strong> na (lapas sa deadline) o <strong>Reviewed by Teacher</strong> na, dili na ka maka-upload, maka-<strong>I-Unsubmit</strong>, o maka-<strong>Delete</strong> og file, gawas na lang kung gihatagan ka og extension sa imong teacher. Ang mga file nga napasa na pwede gihapon nimo tan-awon.
           </p>
         </div>
       </div>
@@ -139,10 +146,9 @@
       <div class="help-card">
         <div class="help-step-num">11</div>
         <div class="help-step-body">
-          <h2 class="help-step-title">Tan-awa ang Akong Profile</h2>
+          <h2 class="help-step-title">Tan-awa ang Notifications</h2>
           <p class="help-step-desc">
-            Kung gusto nimo makita ang imong impormasyon, pindota ang <strong>Akong Profile</strong> sa Home o sa <strong>Uban</strong> nga menu.
-            Dinhi nimo makita ang imong ngalan, LRN, Learning Center, ug ALS Teacher, ug pwede ka mag-<strong>Ibutang og Litrato</strong>.
+            Pindota ang bell icon sa taas sa screen o ang <strong>Notifications</strong> sa <strong>Home</strong> (under sa <strong>Options</strong>) para makita ang mga bag-ong updates ug announcements gikan sa imong teacher o admin. I-tap ang notification para mabasa ang detalye.
           </p>
         </div>
       </div>
@@ -150,10 +156,9 @@
       <div class="help-card">
         <div class="help-step-num">12</div>
         <div class="help-step-body">
-          <h2 class="help-step-title">Gamita ang Uban</h2>
+          <h2 class="help-step-title">Tan-awa ang My Profile</h2>
           <p class="help-step-desc">
-            Kung gusto nimo makita ang ubang opsyon, pindota ang <strong>Uban</strong> sa ubos sa screen.
-            Dinhi nimo makita ang <strong>Home</strong>, <strong>Akong Modules</strong>, <strong>Mga Pahibalo</strong>, <strong>Akong Profile</strong>, <strong>Tabang / Giya</strong>, ug <strong>Sign Out</strong>.
+            Pindota ang imong profile picture sa taas sa screen, dayon pilia ang <strong>My Profile</strong>. Pwede pud nimo kini makita pinaagi sa <strong>More</strong> sa ubos sa screen. Dinhi nimo makita ang imong Full Name, LRN, Learning Center, Teacher, ALS Level, ug Learning Strand, ug pwede ka mag-<strong>Add Photo</strong> o <strong>Change Photo</strong> dayon <strong>Save Photo</strong>.
           </p>
         </div>
       </div>
@@ -161,10 +166,25 @@
       <div class="help-card">
         <div class="help-step-num">13</div>
         <div class="help-step-body">
-          <h2 class="help-step-title">Pag-sign Out</h2>
+          <h2 class="help-step-title">Gamita ang More</h2>
           <p class="help-step-desc">
-            Kung nahuman na ka sa paggamit sa ALS LMS, pindota ang <strong>Uban</strong> sa ubos sa screen.
-            Pangitaa ug pindota ang <strong>Sign Out</strong> aron makagawas sa imong account.
+            Pindota ang <strong>More</strong> sa ubos sa screen para makita ang ubang options:<br />
+            &bull; <strong>Home</strong><br />
+            &bull; <strong>My Modules</strong><br />
+            &bull; <strong>Notifications</strong><br />
+            &bull; <strong>My Profile</strong><br />
+            &bull; <strong>Help / Guide</strong><br />
+            &bull; <strong>Logout</strong>
+          </p>
+        </div>
+      </div>
+
+      <div class="help-card">
+        <div class="help-step-num">14</div>
+        <div class="help-step-body">
+          <h2 class="help-step-title">Pag-logout</h2>
+          <p class="help-step-desc">
+            Kung human na ka sa paggamit sa ALS LMS, pindota ang imong profile picture sa taas o ang <strong>More</strong> sa ubos. Dayon, pindota ang <strong>Logout</strong> ug pindota ang <strong>Oo, mag-logout ko</strong> aron makagawas sa imong account.
           </p>
         </div>
       </div>
@@ -178,9 +198,9 @@
           </svg>
         </div>
         <div class="help-step-body">
-          <h2 class="help-step-title">Nagkinahanglan pa ug tabang?</h2>
+          <h2 class="help-step-title">Need Help?</h2>
           <p class="help-step-desc">
-            Kung naa kay pangutana o naglisod ka sa paggamit sa ALS LMS, pangayo ug tabang sa imong <strong>ALS Teacher</strong>.
+            Kung naa kay questions o naglisod ka sa paggamit sa ALS LMS, pwede ka mangayo og tabang sa imong <strong>ALS Teacher</strong>.
           </p>
         </div>
       </div>

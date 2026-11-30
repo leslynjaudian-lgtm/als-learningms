@@ -32,27 +32,41 @@
     </PageHeader>
 
     <!-- Filter Card -->
-    <div class="filter-card">
-      <div class="filter-search-wrap">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-        </svg>
-        <input
-          v-model="searchQuery"
-          type="text"
-          class="filter-search-input"
-          placeholder="Search learning centers..."
+    <div class="std-filter-card">
+      <div class="std-filter-row">
+        <SchoolYearFilter
+          v-model="selectedSchoolYearId"
+          @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+          @change="onSchoolYearChange"
         />
-      </div>
 
-      <div class="filter-dropdown-group">
-        <div class="filter-dropdown-item">
-          <label>Status</label>
-          <select v-model="selectedStatus" class="filter-select">
+        <div class="std-filter-field">
+          <label class="std-filter-label">Status</label>
+          <select v-model="selectedStatus" class="std-filter-select">
             <option value="">All</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
+        </div>
+
+        <div class="std-filter-field std-filter-search">
+          <label class="std-filter-label" for="lc-search-input">Search</label>
+          <div class="std-search-wrap">
+            <svg class="std-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input
+              id="lc-search-input"
+              v-model="searchQuery"
+              type="text"
+              class="std-search-input"
+              placeholder="Search learning centers..."
+            />
+          </div>
+        </div>
+
+        <div class="std-filter-action">
+          <ClearFiltersButton @click="clearFilters" />
         </div>
       </div>
     </div>
@@ -294,6 +308,8 @@ import {
   updateLearningCenter,
   deleteLearningCenter,
 } from '../api/learningCenters.js';
+import SchoolYearFilter from '../components/SchoolYearFilter.vue';
+import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -350,11 +366,29 @@ const filteredCenters = computed(() => {
   });
 });
 
+const selectedSchoolYearId = ref('');
+const activeSchoolYearId = ref('');
+
+function onSchoolYearChange() {
+  selectedStatus.value = '';
+  fetchCenters();
+}
+
+function clearFilters() {
+  searchQuery.value = '';
+  selectedStatus.value = '';
+  if (activeSchoolYearId.value) {
+    selectedSchoolYearId.value = activeSchoolYearId.value;
+  }
+  fetchCenters();
+}
+
 async function fetchCenters() {
   loading.value = true;
   loadError.value = null;
   try {
-    const { data } = await getLearningCenters();
+    const params = selectedSchoolYearId.value ? { schoolYearId: selectedSchoolYearId.value } : {};
+    const { data } = await getLearningCenters(params);
     centers.value = data;
   } catch (err) {
     loadError.value =
@@ -611,8 +645,8 @@ onMounted(async () => {
 }
 
 .btn-submit-custom {
-  background: #2563eb;
-  border: 1px solid #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   color: #ffffff;
   border-radius: 8px;
   padding: 0.625rem 1.35rem;
@@ -623,8 +657,8 @@ onMounted(async () => {
 }
 
 .btn-submit-custom:hover:not(:disabled) {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-submit-custom:disabled {
@@ -637,5 +671,76 @@ onMounted(async () => {
     padding: 1.5rem 1.25rem;
     border-radius: 12px;
   }
+}
+
+.std-filter-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.std-filter-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.std-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 165px;
+}
+.std-filter-search {
+  flex: 1;
+  min-width: 220px;
+}
+.std-filter-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.2;
+}
+.std-filter-select,
+.std-search-input {
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  color: #0f172a;
+  background-color: #ffffff;
+  box-sizing: border-box;
+}
+.std-filter-select {
+  padding: 0 2rem 0 0.75rem;
+}
+.std-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.std-search-icon {
+  position: absolute;
+  left: 0.75rem;
+  color: #64748b;
+  pointer-events: none;
+}
+.std-search-input {
+  padding: 0 0.75rem 0 2.2rem;
+}
+.std-filter-action {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+.std-filter-action :deep(.btn-clear-filters) {
+  height: 40px;
+  min-height: 40px;
 }
 </style>

@@ -3,8 +3,8 @@ import api from './axios.js';
 /**
  * Get all teachers.
  */
-export function getTeachers() {
-  return api.get('/teachers');
+export function getTeachers(params = {}) {
+  return api.get('/teachers', { params });
 }
 
 /**

@@ -31,7 +31,7 @@ body {
   touch-action: pan-y;
 }
 
-@media (min-width: 481px) {
+@media (min-width: 577px) {
   body {
     background-color: #0b1e36;
   }
@@ -74,6 +74,13 @@ textarea {
   --color-primary-50: #eff6ff;
   --color-primary-100: #dbeafe;
   --color-primary-200: #bfdbfe;
+
+  /* Standardized Solid Blue Button Tokens (Generate Report reference) */
+  --btn-primary-bg: #1d4ed8;
+  --btn-primary-hover: #1e40af;
+  --btn-primary-active: #1e3a8a;
+  --btn-primary-border: #1d4ed8;
+  --btn-primary-text: #ffffff;
 
   /* Navy Sidebar & Brand Elements */
   --color-navy: #0b1e36;
@@ -124,7 +131,8 @@ textarea {
 .app-shell {
   height: 100vh;
   height: 100dvh;
-  max-width: 480px;
+  width: 100%;
+  max-width: 576px;
   margin: 0 auto;
   background-color: var(--color-bg);
   position: relative;
@@ -132,6 +140,12 @@ textarea {
   flex-direction: column;
   box-shadow: 0 0 40px rgba(0, 0, 0, 0.3);
   overflow: hidden;
+}
+
+@media (min-width: 577px) {
+  .app-shell {
+    max-width: 480px;
+  }
 }
 
 /* Top App Header */
@@ -238,7 +252,28 @@ textarea {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
-  padding: 1.25rem 1rem calc(64px + 1.25rem + env(safe-area-inset-bottom, 0px));
+  padding: 1rem 0.9rem calc(68px + 1.25rem + env(safe-area-inset-bottom, 0px));
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+@media (max-width: 359px) {
+  .app-main {
+    padding: 0.85rem 0.75rem calc(68px + 1.25rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.app-main::-webkit-scrollbar {
+  width: 5px;
+}
+
+.app-main::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.app-main::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
 }
 
 /* ================================================
@@ -262,7 +297,7 @@ textarea {
   box-sizing: border-box;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 576px) {
   .bottom-nav {
     left: 0;
     right: 0;
@@ -273,14 +308,16 @@ textarea {
 }
 
 .bottom-tab-item {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 44px;
+  min-height: 44px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
   color: #94a3b8;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 600;
   transition: all 0.15s ease;
   cursor: pointer;
@@ -325,7 +362,8 @@ textarea {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 2rem 1.5rem 1.75rem;
+  overflow-y: auto;
+  padding: calc(1.5rem + env(safe-area-inset-top, 0px)) 1.25rem calc(1.5rem + env(safe-area-inset-bottom, 0px));
   box-shadow: var(--shadow-drawer);
   animation: slideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -677,18 +715,33 @@ textarea {
   align-items: center;
   justify-content: center;
   padding: 0.65rem 1.25rem;
-  background: var(--color-primary);
-  color: #ffffff;
+  background: var(--btn-primary-bg, #1d4ed8);
+  color: var(--btn-primary-text, #ffffff);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   font-size: 0.9rem;
   font-weight: 700;
   border-radius: var(--radius-md);
-  box-shadow: 0 4px 12px rgba(22, 93, 252, 0.25);
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.btn-primary:hover {
-  background: var(--color-primary-hover);
-  transform: translateY(-1px);
+.btn-primary:hover:not(:disabled) {
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--btn-primary-active, #1e3a8a);
+  border-color: var(--btn-primary-active, #1e3a8a);
+}
+
+.btn-primary:focus-visible {
+  outline: 2px solid var(--btn-primary-bg, #1d4ed8);
+  outline-offset: 2px;
+}
+
+.btn-primary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .btn-outline {

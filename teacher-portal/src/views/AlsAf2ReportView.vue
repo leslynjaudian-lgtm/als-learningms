@@ -24,71 +24,27 @@
 
     <!-- Filter Section (Above the Report) -->
     <div class="filter-card print-hidden">
-      <!-- Row 1: Balanced 3-Column Grid (Center, Level, Learner) -->
-      <div class="filter-dropdowns-row">
-        <!-- 1. Learning Center Dropdown -->
+      <div class="filter-single-row">
+        <!-- 0. School Year -->
         <div class="filter-field">
-          <label class="filter-label">Learning Center <span class="req-star">*</span></label>
-          <div class="select-wrapper">
-            <select
-              v-model="filterCenter"
-              class="filter-select"
-              @change="handleCenterChange"
-            >
-              <option value="" disabled>Select Learning Center</option>
-              <option
-                v-for="center in centerOptions"
-                :key="center"
-                :value="center"
-              >
-                {{ center }}
-              </option>
-            </select>
-            <span class="select-chevron">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-            </span>
-          </div>
+          <SchoolYearFilter
+            v-model="selectedSchoolYearId"
+            @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+            @change="onSchoolYearChange"
+          />
         </div>
 
-        <!-- 2. ALS Level Dropdown (Dependent on Learning Center) -->
-        <div class="filter-field">
-          <label class="filter-label">ALS Level <span class="req-star">*</span></label>
-          <div class="select-wrapper">
-            <select
-              v-model="filterLevel"
-              class="filter-select"
-              :disabled="!filterCenter"
-              @change="handleLevelChange"
-            >
-              <option value="" disabled>
-                {{ !filterCenter ? 'Select Center first' : (availableLevels.length === 0 ? 'No levels available' : 'Select ALS Level') }}
-              </option>
-              <option
-                v-for="lvl in availableLevels"
-                :key="lvl"
-                :value="lvl"
-              >
-                {{ lvl }}
-              </option>
-            </select>
-            <span class="select-chevron">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-            </span>
-          </div>
-        </div>
-
-        <!-- 3. Learner Name Dropdown (Dependent on Center & Level) -->
-        <div class="filter-field">
+        <!-- 1. Learner Name Dropdown (All eligible learners assigned to teacher) -->
+        <div class="filter-field filter-col-learner">
           <label class="filter-label">Learner Name <span class="req-star">*</span></label>
           <div class="select-wrapper">
             <select
               v-model="selectedLearnerId"
               class="filter-select"
-              :disabled="!filterCenter || !filterLevel"
               @change="handleLearnerChange"
             >
               <option value="" disabled>
-                {{ !filterCenter || !filterLevel ? 'Select Center & Level first' : (availableLearners.length === 0 ? 'No learners available' : 'Select Learner') }}
+                {{ availableLearners.length === 0 ? 'No learners available' : 'Select Learner' }}
               </option>
               <option
                 v-for="l in availableLearners"
@@ -103,60 +59,54 @@
             </span>
           </div>
         </div>
-      </div>
 
-      <!-- Row 2: Date Filters & Action Buttons -->
-      <div class="filter-row-secondary">
-        <div class="filter-row-secondary-left">
-          <!-- 4. From Date -->
-          <div class="filter-field filter-col-date">
-            <label class="filter-label">From Date</label>
-            <input
-              v-model="filterDateStarted"
-              type="date"
-              class="filter-date-input"
-              placeholder="MM/DD/YYYY"
-              @change="dateError = ''; validationError = ''"
-            />
-          </div>
-
-          <!-- 5. To Date -->
-          <div class="filter-field filter-col-date">
-            <label class="filter-label">To Date</label>
-            <input
-              v-model="filterDateFinished"
-              type="date"
-              class="filter-date-input"
-              placeholder="MM/DD/YYYY"
-              @change="dateError = ''; validationError = ''"
-            />
-          </div>
-
-          <!-- Clear Filters Button (Beside To Date) -->
-          <div class="filter-btn-col filter-col-reset">
-            <ClearFiltersButton @click="resetFilters" />
-          </div>
+        <!-- 2. From Date -->
+        <div class="filter-field filter-col-date">
+          <label class="filter-label">From Date</label>
+          <CustomDatePicker
+            v-model="filterDateStarted"
+            aria-label="From Date"
+            placeholder="MM/DD/YYYY"
+            @change="dateError = ''; validationError = ''"
+            @validation-error="(msg) => { if (msg) dateError = msg; else if (filterDateStarted && filterDateFinished && filterDateStarted > filterDateFinished) dateError = 'From Date cannot be later than To Date.'; else dateError = ''; }"
+          />
         </div>
 
-        <div class="filter-row-secondary-right">
-          <!-- Generate Report Button (Aligned to far right) -->
-          <div class="filter-btn-col filter-col-generate">
-            <button
-              type="button"
-              class="btn-generate-report"
-              :disabled="loadingReport"
-              @click="generateReport"
-            >
-              <span v-if="loadingReport" class="btn-spinner-white"></span>
-              <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
-                <line x1="16" y1="13" x2="8" y2="13"/>
-                <line x1="16" y1="17" x2="8" y2="17"/>
-              </svg>
-              <span>{{ loadingReport ? 'Generating...' : 'Generate Report' }}</span>
-            </button>
-          </div>
+        <!-- 3. To Date -->
+        <div class="filter-field filter-col-date">
+          <label class="filter-label">To Date</label>
+          <CustomDatePicker
+            v-model="filterDateFinished"
+            aria-label="To Date"
+            placeholder="MM/DD/YYYY"
+            :min-date="filterDateStarted"
+            @change="dateError = ''; validationError = ''"
+            @validation-error="(msg) => { if (msg) dateError = msg; else if (filterDateStarted && filterDateFinished && filterDateStarted > filterDateFinished) dateError = 'From Date cannot be later than To Date.'; else dateError = ''; }"
+          />
+        </div>
+
+        <!-- 4. Clear Filters Button -->
+        <div class="filter-btn-col filter-col-reset">
+          <ClearFiltersButton @click="resetFilters" />
+        </div>
+
+        <!-- 5. Generate Report Button -->
+        <div class="filter-btn-col filter-col-generate">
+          <button
+            type="button"
+            class="btn-generate-report"
+            :disabled="loadingReport"
+            @click="generateReport"
+          >
+            <span v-if="loadingReport" class="btn-spinner-white"></span>
+            <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+            </svg>
+            <span>{{ loadingReport ? 'Generating...' : 'Generate Report' }}</span>
+          </button>
         </div>
       </div>
 
@@ -526,21 +476,20 @@
           <div class="form-grid-2">
             <div class="form-group">
               <label class="form-label">Date Started <span class="req">*</span></label>
-              <input
+              <CustomDatePicker
                 v-model="newRecordForm.dateStarted"
-                type="date"
-                class="form-input date-input"
-                required
+                aria-label="Date Started"
+                placeholder="MM/DD/YYYY"
               />
             </div>
 
             <div class="form-group">
               <label class="form-label">Date Finished <span class="req">*</span></label>
-              <input
+              <CustomDatePicker
                 v-model="newRecordForm.dateFinished"
-                type="date"
-                class="form-input date-input"
-                required
+                aria-label="Date Finished"
+                placeholder="MM/DD/YYYY"
+                :min-date="newRecordForm.dateStarted"
               />
             </div>
           </div>
@@ -681,6 +630,8 @@ import { ref, reactive, computed, onMounted, watch } from 'vue';
 import ReportsPageHeader from '../components/ReportsPageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
+import CustomDatePicker from '../components/CustomDatePicker.vue';
+import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { exportReportToPdf } from '../utils/pdfExport.js';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { useAf2Records } from '../composables/useAf2Records.js';
@@ -699,9 +650,7 @@ const generatingPdf = ref(false);
 const assignedLearnersList = ref([]);
 const loadingLearners = ref(false);
 
-// Filter Form State (Strictly Dependent)
-const filterCenter = ref('');
-const filterLevel = ref('');
+// Filter Form State
 const selectedLearnerId = ref('');
 const filterDateStarted = ref('');
 const filterDateFinished = ref('');
@@ -722,60 +671,20 @@ const reportData = reactive({
   records: [],
 });
 
-// Distinct learning centers assigned to current logged-in teacher
-const centerOptions = computed(() => {
-  const set = new Set();
-  if (Array.isArray(assignedCenters.value)) {
-    for (const c of assignedCenters.value) {
-      if (c && c.name && c.name !== '—') set.add(c.name.trim());
-    }
-  }
-  if (currentTeacher.value?.learningCenter && currentTeacher.value.learningCenter !== '—') {
-    set.add(currentTeacher.value.learningCenter.trim());
-  }
-  for (const l of assignedLearnersList.value) {
-    if (l.learningCenter && l.learningCenter !== '—') {
-      set.add(l.learningCenter.trim());
-    }
-  }
-  return Array.from(set).sort((a, b) => a.localeCompare(b));
-});
-
-// Available ALS Levels for the selected Learning Center and Teacher (Strictly constrained by teacher's assigned levels)
-const availableLevels = computed(() => {
-  if (!filterCenter.value) return [];
-  const teacherLevels = assignedLevelOptions.value;
-  if (teacherLevels.length === 0) return [];
-
-  const set = new Set();
-  const learnersInCenter = assignedLearnersList.value.filter(
-    (l) => l.learningCenter === filterCenter.value
-  );
-  learnersInCenter.forEach((l) => {
-    if (l.level) set.add(normalizeLevel(l.level));
-  });
-
-  // If no learners exist yet in that center, use teacher's assigned levels
-  if (set.size === 0) {
-    return teacherLevels;
-  }
-
-  // Intersect with teacher's assigned levels
-  const filtered = teacherLevels.filter((lvl) => set.has(lvl));
-  return filtered.length > 0 ? filtered : teacherLevels;
-});
-
-// Available Learners assigned to teacher who match BOTH selected Center and Level
+// All eligible learners assigned to the currently logged-in teacher
 const availableLearners = computed(() => {
-  if (!filterCenter.value || !filterLevel.value) return [];
-  return assignedLearnersList.value
-    .filter((l) => {
-      const centerMatch = l.learningCenter === filterCenter.value;
-      const levelMatch = normalizeLevel(l.level) === normalizeLevel(filterLevel.value);
-      return centerMatch && levelMatch;
-    })
+  return (assignedLearnersList.value || [])
+    .slice()
     .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 });
+
+const selectedSchoolYearId = ref('');
+const activeSchoolYearId = ref('');
+
+function onSchoolYearChange() {
+  selectedLearnerId.value = '';
+  loadLearners();
+}
 
 // Load assigned learners and learning centers for current logged-in teacher from backend
 async function loadLearners() {
@@ -808,7 +717,9 @@ async function loadLearners() {
       assignedLearnersList.value = [];
       return;
     }
-    const { data } = await getAssignedLearners({ teacherId: tid });
+    const params = { teacherId: tid };
+    if (selectedSchoolYearId.value) params.schoolYearId = selectedSchoolYearId.value;
+    const { data } = await getAssignedLearners(params);
     if (Array.isArray(data) && data.length > 0) {
       assignedLearnersList.value = data.map((l) => ({
         id: l.id,
@@ -839,30 +750,18 @@ function normalizeLevel(lvl) {
   return 'A&E Elementary';
 }
 
-// Dependent Dropdown Change Handlers
-function handleCenterChange() {
-  filterLevel.value = '';
-  selectedLearnerId.value = '';
-  validationError.value = '';
-  dateError.value = '';
-}
-
-function handleLevelChange() {
-  selectedLearnerId.value = '';
-  validationError.value = '';
-  dateError.value = '';
-}
-
 function handleLearnerChange() {
   validationError.value = '';
 }
 
 function resetFilters() {
-  filterCenter.value = '';
-  filterLevel.value = '';
   selectedLearnerId.value = '';
   filterDateStarted.value = '';
   filterDateFinished.value = '';
+  if (activeSchoolYearId.value && selectedSchoolYearId.value !== activeSchoolYearId.value) {
+    selectedSchoolYearId.value = activeSchoolYearId.value;
+    loadLearners();
+  }
   validationError.value = '';
   dateError.value = '';
   reportError.value = '';
@@ -884,14 +783,6 @@ async function generateReport() {
   dateError.value = '';
   reportError.value = '';
 
-  if (!filterCenter.value) {
-    validationError.value = 'Please select a Learning Center.';
-    return;
-  }
-  if (!filterLevel.value) {
-    validationError.value = 'Please select an ALS Level.';
-    return;
-  }
   if (!selectedLearnerId.value) {
     validationError.value = 'Please select a Learner Name.';
     return;
@@ -912,8 +803,8 @@ async function generateReport() {
     reportData.learnerId = found.id;
     reportData.learnerName = found.name;
     reportData.lrn = found.lrn || '';
-    reportData.level = filterLevel.value || found.level || 'A&E Elementary';
-    reportData.learningCenter = filterCenter.value || found.learningCenter || '';
+    reportData.level = found.level || 'A&E Elementary';
+    reportData.learningCenter = found.learningCenter || '';
     reportData.teacherName = teacherName.value && teacherName.value !== 'ALS Teacher' ? teacherName.value : (currentTeacher.value?.fullName || found.assignedTeacher || '');
 
     // 1. Fetch live learner performance records from backend /api/records
@@ -921,6 +812,7 @@ async function generateReport() {
     const params = {
       teacherId: tid || undefined,
       learnerId: found.id,
+      schoolYearId: selectedSchoolYearId.value || undefined,
       level: reportData.level,
       learningCenter: reportData.learningCenter,
       fromDate: filterDateStarted.value || undefined,
@@ -1440,6 +1332,10 @@ async function saveNewAf2Record() {
     alert('Please enter both date started and finished.');
     return;
   }
+  if (newRecordForm.dateFinished < newRecordForm.dateStarted) {
+    alert('Date Finished cannot be earlier than Date Started.');
+    return;
+  }
 
   const payload = {
     learnerId: reportData.learnerId,
@@ -1564,7 +1460,7 @@ watch(
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   padding: 0.625rem 1.125rem;
@@ -1577,8 +1473,8 @@ watch(
 }
 
 .btn-encode-record:hover {
-  background: #1d4ed8;
-  box-shadow: 0 4px 8px rgba(37, 99, 235, 0.3);
+  background: var(--btn-primary-hover, #1e40af);
+  /* standardized without glow */
   transform: translateY(-1px);
 }
 
@@ -1598,46 +1494,35 @@ watch(
   box-sizing: border-box;
 }
 
-/* Row 1: Balanced 3-column grid for Center, Level, Learner starting from the left */
-.filter-dropdowns-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-/* Row 2: Date Filters & Action Buttons, no divider or separator, 10-12px from Row 1 */
-.filter-row-secondary {
+/* Single horizontal row when sufficient screen space is available */
+.filter-single-row {
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
-  width: 100%;
   gap: 14px;
-  box-sizing: border-box;
-  padding-top: 0;
-  border-top: none;
-}
-
-.filter-row-secondary-left {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
+  width: 100%;
   flex-wrap: wrap;
+  box-sizing: border-box;
 }
 
-.filter-row-secondary-right {
-  display: flex;
-  align-items: flex-end;
-  margin-left: auto;
-  flex-shrink: 0;
+.filter-col-learner {
+  flex: 1 1 240px;
+  min-width: 200px;
 }
 
 .filter-col-date {
-  flex: 0 0 160px;
-  width: 160px;
+  flex: 0 0 155px;
+  width: 155px;
   min-width: 140px;
   box-sizing: border-box;
+}
+
+.filter-col-reset {
+  flex: 0 0 auto;
+}
+
+.filter-col-generate {
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .filter-btn-col {
@@ -1728,9 +1613,9 @@ watch(
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background-color: #1d4ed8;
+  background-color: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
-  border: 1px solid #1d4ed8;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   font-size: 0.875rem;
   font-weight: 600;
   padding: 0 1.35rem;
@@ -1743,9 +1628,9 @@ watch(
 }
 
 .btn-generate-report:hover:not(:disabled) {
-  background-color: #1e40af;
-  border-color: #1e40af;
-  box-shadow: 0 4px 6px rgba(29, 78, 216, 0.3);
+  background-color: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
+  /* standardized without glow */
 }
 
 .btn-generate-report:disabled {
@@ -2790,7 +2675,7 @@ watch(
 }
 
 .btn-submit-record {
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   border: none;
   color: #ffffff;
   padding: 0.5rem 1.25rem;

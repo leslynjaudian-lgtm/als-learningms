@@ -77,7 +77,7 @@ const routes = [
         path: '/help',
         name: 'Help',
         component: HelpView,
-        meta: { title: 'Tabang / Giya', requiresAuth: true },
+        meta: { title: 'Help / Guide', requiresAuth: true },
       },
     ],
   },

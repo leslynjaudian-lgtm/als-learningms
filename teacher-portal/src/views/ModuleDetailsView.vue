@@ -708,7 +708,7 @@
               <line x1="19" y1="12" x2="5" y2="12"/>
               <polyline points="12 19 5 12 12 5"/>
             </svg>
-            <span>Back to Submissions</span>
+            <span>{{ isFromDashboard ? 'Back to Dashboard' : 'Back to Submissions' }}</span>
           </button>
         </div>
 
@@ -1467,18 +1467,26 @@
                 <div
                   v-for="(q, qIdx) in editForm.preTest"
                   :key="q.uid || q.id || qIdx"
+                  :id="`edit-preTest-q-card-${qIdx}`"
+                  :data-edit-question-uid="q.uid || `edit-preTest-${qIdx}`"
                   class="gf-question-card"
+                  :class="{ 'gf-card-has-error': hasEditQuestionErrors(q) }"
                 >
                   <div class="gf-question-row">
                     <span class="gf-question-number">{{ qIdx + 1 }}.</span>
                     <input
+                      :id="`edit-preTest-q-prompt-${qIdx}`"
                       v-model="q.prompt"
                       type="text"
                       class="gf-question-input"
+                      :class="{ 'field-has-error': Boolean(q.validationErrors?.prompt) }"
                       placeholder="Type question here."
-                      @input="editErrorMessage = ''"
+                      @input="clearEditQuestionPromptError(q)"
                     />
                   </div>
+                  <span v-if="q.validationErrors?.prompt" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.prompt }}
+                  </span>
 
                   <div class="gf-options-list">
                     <div
@@ -1504,8 +1512,9 @@
                         v-model="q.choices[cIdx]"
                         type="text"
                         class="gf-option-input"
+                        :class="{ 'field-has-error': Boolean(q.validationErrors?.choices?.[cIdx]) }"
                         placeholder="Type option here."
-                        @input="editErrorMessage = ''"
+                        @input="clearEditQuestionChoiceError(q, cIdx)"
                       />
                       <span v-if="q.correctAnswer === cIdx" class="gf-correct-tag">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -1527,6 +1536,18 @@
                       </button>
                     </div>
                   </div>
+                  <span v-if="q.validationErrors?.choicesCount" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.choicesCount }}
+                  </span>
+                  <span v-if="q.validationErrors?.emptyChoices" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.emptyChoices }}
+                  </span>
+                  <span v-if="q.validationErrors?.duplicateChoice" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.duplicateChoice }}
+                  </span>
+                  <span v-if="q.validationErrors?.correctAnswer" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.correctAnswer }}
+                  </span>
 
                   <div class="gf-add-option-row">
                     <span class="gf-radio-deco" aria-hidden="true"></span>
@@ -1538,18 +1559,33 @@
                   <!-- Inline Feedback Section (Correct Answer & Incorrect Answer Feedback) -->
                   <div
                     v-if="isFeedbackVisible(q)"
+                    :id="`edit-feedback-panel-${q.uid || qIdx}`"
                     class="gf-inline-feedback-container"
                   >
                     <div class="gf-inline-feedback-header">
                       <span class="gf-inline-feedback-title">Question Feedback</span>
-                      <button
-                        type="button"
-                        class="gf-feedback-save-btn"
-                        title="Save question feedback"
-                        @click="saveQuestionFeedback(q)"
-                      >
-                        Save
-                      </button>
+                      <div class="gf-inline-feedback-actions">
+                        <button
+                          type="button"
+                          class="gf-feedback-save-btn"
+                          title="Save question feedback"
+                          @click="saveQuestionFeedback(q)"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          class="gf-feedback-close-btn"
+                          title="Close Feedback"
+                          aria-label="Close Feedback"
+                          @click="closeQuestionFeedback(q)"
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18"/>
+                            <line x1="6" y1="6" x2="18" y2="18"/>
+                          </svg>
+                        </button>
+                      </div>
                     </div>
 
                     <div v-if="q.feedbackError" class="gf-feedback-error-msg" role="alert">
@@ -1572,6 +1608,7 @@
                         <span class="gf-feedback-helper-text">Feedback displayed when the learner selects the correct answer.</span>
                       </div>
                       <textarea
+                        :id="`edit-feedback-correct-${q.uid || qIdx}`"
                         v-model="q.correctFeedback"
                         rows="2"
                         class="gf-feedback-input"
@@ -1608,9 +1645,10 @@
                         class="gf-add-feedback-btn"
                         :class="{
                           'has-feedback': q.correctFeedback?.trim() || q.incorrectFeedback?.trim(),
-                          'is-open': isFeedbackVisible(q)
+                          'is-open': isFeedbackVisible(q),
+                          'gf-feedback-btn-error': Boolean(q.validationErrors?.correctFeedback || q.validationErrors?.incorrectFeedback)
                         }"
-                        @click="toggleQuestionFeedback(q)"
+                        @click="toggleQuestionFeedback(q, qIdx)"
                       >
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
@@ -1643,6 +1681,17 @@
                         <span>Delete</span>
                       </button>
                     </div>
+                  </div>
+                  <div
+                    v-if="q.validationErrors?.correctFeedback || q.validationErrors?.incorrectFeedback"
+                    class="gf-feedback-validation-list"
+                  >
+                    <span v-if="q.validationErrors?.correctFeedback" class="field-error-text">
+                      {{ q.validationErrors.correctFeedback }}
+                    </span>
+                    <span v-if="q.validationErrors?.incorrectFeedback" class="field-error-text">
+                      {{ q.validationErrors.incorrectFeedback }}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1696,18 +1745,26 @@
                 <div
                   v-for="(q, qIdx) in editForm.postTest"
                   :key="q.uid || q.id || qIdx"
+                  :id="`edit-postTest-q-card-${qIdx}`"
+                  :data-edit-question-uid="q.uid || `edit-postTest-${qIdx}`"
                   class="gf-question-card"
+                  :class="{ 'gf-card-has-error': hasEditQuestionErrors(q) }"
                 >
                   <div class="gf-question-row">
                     <span class="gf-question-number">{{ qIdx + 1 }}.</span>
                     <input
+                      :id="`edit-postTest-q-prompt-${qIdx}`"
                       v-model="q.prompt"
                       type="text"
                       class="gf-question-input"
+                      :class="{ 'field-has-error': Boolean(q.validationErrors?.prompt) }"
                       placeholder="Type question here."
-                      @input="editErrorMessage = ''"
+                      @input="clearEditQuestionPromptError(q)"
                     />
                   </div>
+                  <span v-if="q.validationErrors?.prompt" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.prompt }}
+                  </span>
 
                   <div class="gf-options-list">
                     <div
@@ -1733,8 +1790,9 @@
                         v-model="q.choices[cIdx]"
                         type="text"
                         class="gf-option-input"
+                        :class="{ 'field-has-error': Boolean(q.validationErrors?.choices?.[cIdx]) }"
                         placeholder="Type option here."
-                        @input="editErrorMessage = ''"
+                        @input="clearEditQuestionChoiceError(q, cIdx)"
                       />
                       <span v-if="q.correctAnswer === cIdx" class="gf-correct-tag">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -1756,6 +1814,18 @@
                       </button>
                     </div>
                   </div>
+                  <span v-if="q.validationErrors?.choicesCount" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.choicesCount }}
+                  </span>
+                  <span v-if="q.validationErrors?.emptyChoices" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.emptyChoices }}
+                  </span>
+                  <span v-if="q.validationErrors?.duplicateChoice" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.duplicateChoice }}
+                  </span>
+                  <span v-if="q.validationErrors?.correctAnswer" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.correctAnswer }}
+                  </span>
 
                   <div class="gf-add-option-row">
                     <span class="gf-radio-deco" aria-hidden="true"></span>
@@ -1767,18 +1837,33 @@
                   <!-- Inline Feedback Section (Correct Answer & Incorrect Answer Feedback) -->
                   <div
                     v-if="isFeedbackVisible(q)"
+                    :id="`edit-feedback-panel-${q.uid || qIdx}`"
                     class="gf-inline-feedback-container"
                   >
                     <div class="gf-inline-feedback-header">
                       <span class="gf-inline-feedback-title">Question Feedback</span>
-                      <button
-                        type="button"
-                        class="gf-feedback-save-btn"
-                        title="Save question feedback"
-                        @click="saveQuestionFeedback(q)"
-                      >
-                        Save
-                      </button>
+                      <div class="gf-inline-feedback-actions">
+                        <button
+                          type="button"
+                          class="gf-feedback-save-btn"
+                          title="Save question feedback"
+                          @click="saveQuestionFeedback(q)"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          class="gf-feedback-close-btn"
+                          title="Close Feedback"
+                          aria-label="Close Feedback"
+                          @click="closeQuestionFeedback(q)"
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18"/>
+                            <line x1="6" y1="6" x2="18" y2="18"/>
+                          </svg>
+                        </button>
+                      </div>
                     </div>
 
                     <div v-if="q.feedbackError" class="gf-feedback-error-msg" role="alert">
@@ -1801,6 +1886,7 @@
                         <span class="gf-feedback-helper-text">Feedback displayed when the learner selects the correct answer.</span>
                       </div>
                       <textarea
+                        :id="`edit-feedback-correct-${q.uid || qIdx}`"
                         v-model="q.correctFeedback"
                         rows="2"
                         class="gf-feedback-input"
@@ -1837,9 +1923,10 @@
                         class="gf-add-feedback-btn"
                         :class="{
                           'has-feedback': q.correctFeedback?.trim() || q.incorrectFeedback?.trim(),
-                          'is-open': isFeedbackVisible(q)
+                          'is-open': isFeedbackVisible(q),
+                          'gf-feedback-btn-error': Boolean(q.validationErrors?.correctFeedback || q.validationErrors?.incorrectFeedback)
                         }"
-                        @click="toggleQuestionFeedback(q)"
+                        @click="toggleQuestionFeedback(q, qIdx)"
                       >
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
@@ -1872,6 +1959,17 @@
                         <span>Delete</span>
                       </button>
                     </div>
+                  </div>
+                  <div
+                    v-if="q.validationErrors?.correctFeedback || q.validationErrors?.incorrectFeedback"
+                    class="gf-feedback-validation-list"
+                  >
+                    <span v-if="q.validationErrors?.correctFeedback" class="field-error-text">
+                      {{ q.validationErrors.correctFeedback }}
+                    </span>
+                    <span v-if="q.validationErrors?.incorrectFeedback" class="field-error-text">
+                      {{ q.validationErrors.incorrectFeedback }}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -2083,6 +2181,8 @@ const reportReturnPath = computed(() => {
   return raw.startsWith('/dashboard/reports') ? raw : '';
 });
 
+const isFromDashboard = computed(() => route.query.from === 'dashboard');
+
 const isProgressViewMode = computed(() => route.query.view === 'progress');
 
 const effectiveSubmissionDeadline = computed(() => {
@@ -2226,7 +2326,63 @@ function isFeedbackVisible(q) {
   return Boolean(q && q.showFeedback);
 }
 
-function toggleQuestionFeedback(q) {
+function getEditScrollableParent(el) {
+  let curr = el?.parentElement;
+  while (curr && curr !== document.body && curr !== document.documentElement) {
+    const style = window.getComputedStyle(curr);
+    if ((style.overflowY === 'auto' || style.overflowY === 'scroll') && curr.scrollHeight > curr.clientHeight) {
+      return curr;
+    }
+    curr = curr.parentElement;
+  }
+  return null;
+}
+
+function scrollEditElement(el, { onlyIfNeeded = false } = {}) {
+  if (!el) return;
+  const scrollContainer = getEditScrollableParent(el);
+  const pad = 16;
+
+  if (scrollContainer) {
+    const cRect = scrollContainer.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    if (onlyIfNeeded) {
+      const aboveTop = elRect.top < cRect.top + pad;
+      const belowBottom = elRect.bottom > cRect.bottom - pad;
+      if (!aboveTop && !belowBottom) return;
+    }
+    const targetTop = scrollContainer.scrollTop + (elRect.top - cRect.top) - pad;
+    scrollContainer.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: 'smooth',
+    });
+    return;
+  }
+
+  const rect = el.getBoundingClientRect();
+  if (onlyIfNeeded) {
+    if (rect.top >= 80 && rect.bottom <= window.innerHeight - 24) return;
+  }
+  window.scrollTo({
+    top: Math.max(0, window.scrollY + rect.top - 90),
+    behavior: 'smooth',
+  });
+}
+
+function focusEditElementSafely(el) {
+  if (!el || typeof el.focus !== 'function') return;
+  try {
+    el.focus({ preventScroll: true });
+  } catch {
+    el.focus();
+  }
+  if (typeof el.setSelectionRange === 'function') {
+    const len = (el.value || '').length;
+    el.setSelectionRange(len, len);
+  }
+}
+
+function toggleQuestionFeedback(q, qIdx = 0) {
   if (!q) return;
   q.feedbackError = '';
   q.feedbackSavedMessage = '';
@@ -2241,6 +2397,73 @@ function toggleQuestionFeedback(q) {
   } else {
     q.showFeedback = true;
   }
+
+  const key = q.uid || qIdx;
+  nextTick(() => {
+    const panelEl = document.getElementById(`edit-feedback-panel-${key}`);
+    const inputEl = document.getElementById(`edit-feedback-correct-${key}`);
+    if (panelEl) {
+      scrollEditElement(panelEl);
+    }
+    focusEditElementSafely(inputEl);
+  });
+}
+
+function scrollEditQuestionCardIntoView(cardEl, activeInputEl = null) {
+  if (!cardEl) return;
+  const scrollContainer = getEditScrollableParent(cardEl);
+  const pad = 12;
+
+  if (scrollContainer) {
+    const cRect = scrollContainer.getBoundingClientRect();
+    const cardRect = cardEl.getBoundingClientRect();
+    let targetTop = scrollContainer.scrollTop + (cardRect.top - cRect.top) - pad;
+
+    if (activeInputEl) {
+      const inputRect = activeInputEl.getBoundingClientRect();
+      const availableH = scrollContainer.clientHeight - pad * 2;
+      if (cardRect.height > availableH) {
+        const delta = targetTop - scrollContainer.scrollTop;
+        const projectedInputBottom = inputRect.bottom - delta;
+        const maxBottom = cRect.bottom - 20;
+        if (projectedInputBottom > maxBottom) {
+          targetTop += projectedInputBottom - maxBottom;
+        }
+      }
+    }
+
+    scrollContainer.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: 'smooth',
+    });
+    return;
+  }
+
+  const cardRect = cardEl.getBoundingClientRect();
+  window.scrollTo({
+    top: Math.max(0, window.scrollY + cardRect.top - 90),
+    behavior: 'smooth',
+  });
+}
+
+function findEditQuestionCard(q) {
+  if (!q?.uid) return null;
+  return document.querySelector(`.gf-question-card[data-edit-question-uid="${q.uid}"]`);
+}
+
+function closeQuestionFeedback(q) {
+  if (!q || typeof q !== 'object') return;
+  q.feedbackError = '';
+  q.correctFeedback = q.savedCorrectFeedback ?? '';
+  q.incorrectFeedback = q.savedIncorrectFeedback ?? '';
+  q.showFeedback = false;
+
+  nextTick(() => {
+    const cardEl = findEditQuestionCard(q);
+    if (cardEl) {
+      scrollEditQuestionCardIntoView(cardEl);
+    }
+  });
 }
 
 function saveQuestionFeedback(q) {
@@ -2253,7 +2476,17 @@ function saveQuestionFeedback(q) {
     const incorrectTxt = String(q.incorrectFeedback ?? '').trim();
 
     if (!correctTxt && !incorrectTxt) {
-      q.feedbackError = 'Please enter Correct Answer Feedback or Incorrect Answer Feedback before saving.';
+      q.feedbackError = 'Please provide Correct Answer Feedback and Incorrect Answer Feedback.';
+      q.showFeedback = true;
+      return false;
+    }
+    if (!correctTxt) {
+      q.feedbackError = 'Please provide Correct Answer Feedback.';
+      q.showFeedback = true;
+      return false;
+    }
+    if (!incorrectTxt) {
+      q.feedbackError = 'Please provide Incorrect Answer Feedback.';
       q.showFeedback = true;
       return false;
     }
@@ -2264,6 +2497,17 @@ function saveQuestionFeedback(q) {
     q.savedIncorrectFeedback = incorrectTxt;
     q.showFeedback = false;
     q.feedbackSavedMessage = 'Feedback saved.';
+    if (q.validationErrors) {
+      q.validationErrors.correctFeedback = '';
+      q.validationErrors.incorrectFeedback = '';
+    }
+
+    nextTick(() => {
+      const cardEl = findEditQuestionCard(q);
+      if (cardEl) {
+        scrollEditQuestionCardIntoView(cardEl);
+      }
+    });
 
     setTimeout(() => {
       if (q && q.feedbackSavedMessage === 'Feedback saved.') {
@@ -2336,9 +2580,77 @@ const sanitizedModuleInstructions = computed(() => {
   return sanitizeRichText(moduleData.value?.instructions || moduleData.value?.description || '');
 });
 
+function hasEditQuestionErrors(q) {
+  const err = q?.validationErrors;
+  if (!err) return false;
+  if (
+    err.prompt ||
+    err.choicesCount ||
+    err.emptyChoices ||
+    err.duplicateChoice ||
+    err.correctAnswer ||
+    err.correctFeedback ||
+    err.incorrectFeedback
+  ) {
+    return true;
+  }
+  return Boolean(err.choices && Object.values(err.choices).some(Boolean));
+}
+
+function clearEditQuestionPromptError(q) {
+  editErrorMessage.value = '';
+  if (q?.validationErrors) {
+    q.validationErrors.prompt = '';
+  }
+}
+
+function clearEditQuestionChoiceError(q, cIdx) {
+  editErrorMessage.value = '';
+  if (!q?.validationErrors) return;
+  if (q.validationErrors.choices) {
+    delete q.validationErrors.choices[cIdx];
+  }
+  const choices = Array.isArray(q.choices) ? q.choices : [];
+  if (choices.length >= 2) {
+    q.validationErrors.choicesCount = '';
+  }
+  if (choices.every((c) => String(c ?? '').trim() !== '')) {
+    q.validationErrors.emptyChoices = '';
+  }
+  const nonEmpty = choices.map((c) => String(c ?? '').trim().toLowerCase()).filter(Boolean);
+  if (new Set(nonEmpty).size === nonEmpty.length) {
+    q.validationErrors.duplicateChoice = '';
+  }
+}
+
 function addEditQuestion(targetKey) {
   editErrorMessage.value = '';
+  const label = targetKey === 'preTest' ? 'Pre-Test' : 'Post-Test';
+  if (Array.isArray(editForm[targetKey]) && editForm[targetKey].length > 0) {
+    const check = validateEditAssessmentQuestions(editForm[targetKey], label, targetKey);
+    if (!check.valid) {
+      nextTick(() => {
+        const firstCard = check.firstErrorCardId
+          ? document.getElementById(check.firstErrorCardId)
+          : null;
+        if (firstCard) {
+          scrollEditQuestionCardIntoView(firstCard);
+        }
+      });
+      return;
+    }
+  }
+
   editForm[targetKey].push(createBlankEditQuestion());
+  const newIdx = editForm[targetKey].length - 1;
+  nextTick(() => {
+    const cardEl = document.getElementById(`edit-${targetKey}-q-card-${newIdx}`);
+    const promptEl = document.getElementById(`edit-${targetKey}-q-prompt-${newIdx}`);
+    if (cardEl) {
+      scrollEditQuestionCardIntoView(cardEl, promptEl);
+    }
+    focusEditElementSafely(promptEl);
+  });
 }
 
 function removeEditQuestion(targetKey, idx) {
@@ -2375,12 +2687,14 @@ function addEditOption(q, targetKey = 'edit') {
 
   nextTick(() => {
     const el = editOptionInputRefs.get(refKey) || document.getElementById(targetId);
-    if (el && typeof el.focus === 'function') {
-      el.focus();
-      if (typeof el.setSelectionRange === 'function') {
-        const len = (el.value || '').length;
-        el.setSelectionRange(len, len);
+    if (el) {
+      const cardEl = el.closest('.gf-question-card') || findEditQuestionCard(q);
+      if (cardEl) {
+        scrollEditQuestionCardIntoView(cardEl, el);
+      } else {
+        scrollEditElement(el, { onlyIfNeeded: true });
       }
+      focusEditElementSafely(el);
     }
   });
 }
@@ -2394,14 +2708,24 @@ function removeEditOption(q, cIdx) {
     q.correctAnswer -= 1;
   }
   q.choices.splice(cIdx, 1);
-  if (Array.isArray(q.optionIds)) {
-    q.optionIds.splice(cIdx, 1);
+  if (q?.validationErrors) {
+    q.validationErrors.choices = {};
+    if (q.choices.every((c) => String(c ?? '').trim() !== '')) {
+      q.validationErrors.emptyChoices = '';
+    }
+    const nonEmpty = q.choices.map((c) => String(c ?? '').trim().toLowerCase()).filter(Boolean);
+    if (new Set(nonEmpty).size === nonEmpty.length) {
+      q.validationErrors.duplicateChoice = '';
+    }
   }
 }
 
 function selectEditCorrectAnswer(q, cIdx) {
   editErrorMessage.value = '';
   q.correctAnswer = cIdx;
+  if (q?.validationErrors) {
+    q.validationErrors.correctAnswer = '';
+  }
 }
 
 // --- DUPLICATE PRE-TEST TO POST-TEST (EDIT MODULE) ---
@@ -2475,44 +2799,56 @@ function confirmEditDuplicate() {
   showEditDuplicateConfirmModal.value = false;
 }
 
-function validateEditAssessmentQuestions(questionsArray, label) {
-  if (!Array.isArray(questionsArray)) return { valid: true };
+function validateEditAssessmentQuestions(questionsArray, label, prefix = 'preTest') {
+  if (!Array.isArray(questionsArray)) return { valid: true, firstErrorCardId: null };
+  let firstErrorCardId = null;
+  const setFirstCard = (cardId) => {
+    if (!firstErrorCardId) firstErrorCardId = cardId;
+  };
+
   for (let i = 0; i < questionsArray.length; i++) {
-    const q = questionsArray[i] || {};
-    const qNum = i + 1;
+    const q = questionsArray[i];
+    if (!q) continue;
+    const cardId = `edit-${prefix}-q-card-${i}`;
+    const errs = {
+      prompt: '',
+      choices: {},
+      choicesCount: '',
+      emptyChoices: '',
+      duplicateChoice: '',
+      correctAnswer: '',
+      correctFeedback: '',
+      incorrectFeedback: '',
+    };
+
     const prompt = String(q.prompt || '').trim();
     if (!prompt) {
-      return {
-        valid: false,
-        error: `${label} Question ${qNum}: Please enter the question text.`,
-      };
+      errs.prompt = 'Please enter the question.';
+      setFirstCard(cardId);
     }
 
     const choices = Array.isArray(q.choices) ? q.choices : [];
     if (choices.length < 2) {
-      return {
-        valid: false,
-        error: `${label} Question ${qNum}: Please provide at least 2 options.`,
-      };
+      errs.choicesCount = 'Please provide at least two answer options.';
+      setFirstCard(cardId);
     }
 
     const seen = new Set();
     for (let j = 0; j < choices.length; j++) {
       const optText = String(choices[j] ?? '').trim();
       if (!optText) {
-        return {
-          valid: false,
-          error: `${label} Question ${qNum}: Option ${j + 1} cannot be empty. Fill it in or remove it with the X button.`,
-        };
+        errs.choices[j] = true;
+        errs.emptyChoices = 'Please complete all answer options.';
+        setFirstCard(cardId);
+      } else {
+        const lower = optText.toLowerCase();
+        if (seen.has(lower)) {
+          errs.choices[j] = true;
+          errs.duplicateChoice = 'Duplicate answer options are not allowed.';
+          setFirstCard(cardId);
+        }
+        seen.add(lower);
       }
-      const lower = optText.toLowerCase();
-      if (seen.has(lower)) {
-        return {
-          valid: false,
-          error: `${label} Question ${qNum}: Duplicate option "${optText}" is not allowed.`,
-        };
-      }
-      seen.add(lower);
     }
 
     if (
@@ -2521,13 +2857,28 @@ function validateEditAssessmentQuestions(questionsArray, label) {
       q.correctAnswer < 0 ||
       q.correctAnswer >= choices.length
     ) {
-      return {
-        valid: false,
-        error: `${label} Question ${qNum}: Please select 1 correct answer by clicking the circle beside the option.`,
-      };
+      errs.correctAnswer = 'Please select the correct answer.';
+      setFirstCard(cardId);
     }
+
+    if (!String(q.savedCorrectFeedback || '').trim()) {
+      errs.correctFeedback = 'Please provide Correct Answer Feedback.';
+      setFirstCard(cardId);
+    }
+
+    if (!String(q.savedIncorrectFeedback || '').trim()) {
+      errs.incorrectFeedback = 'Please provide Incorrect Answer Feedback.';
+      setFirstCard(cardId);
+    }
+
+    q.validationErrors = errs;
   }
-  return { valid: true };
+
+  return {
+    valid: !firstErrorCardId,
+    error: firstErrorCardId ? `Please complete all required fields in ${label}.` : '',
+    firstErrorCardId,
+  };
 }
 
 const availableLearningCenters = computed(() => {
@@ -2825,15 +3176,21 @@ async function saveEditModule() {
     return;
   }
 
-  const preCheck = validateEditAssessmentQuestions(editForm.preTest, 'Pre-Test');
+  const preCheck = validateEditAssessmentQuestions(editForm.preTest, 'Pre-Test', 'preTest');
   if (!preCheck.valid) {
-    editErrorMessage.value = preCheck.error;
+    nextTick(() => {
+      const cardEl = preCheck.firstErrorCardId ? document.getElementById(preCheck.firstErrorCardId) : null;
+      if (cardEl) scrollEditQuestionCardIntoView(cardEl);
+    });
     return;
   }
 
-  const postCheck = validateEditAssessmentQuestions(editForm.postTest, 'Post-Test');
+  const postCheck = validateEditAssessmentQuestions(editForm.postTest, 'Post-Test', 'postTest');
   if (!postCheck.valid) {
-    editErrorMessage.value = postCheck.error;
+    nextTick(() => {
+      const cardEl = postCheck.firstErrorCardId ? document.getElementById(postCheck.firstErrorCardId) : null;
+      if (cardEl) scrollEditQuestionCardIntoView(cardEl);
+    });
     return;
   }
 
@@ -3969,6 +4326,11 @@ function closeReviewModal() {
     loading: false,
   };
 
+  if (isFromDashboard.value) {
+    router.push('/dashboard').catch(() => {});
+    return;
+  }
+
   const modId = moduleData.value?.id || route.params.id;
   if (modId) {
     fetchSubmissions(modId);
@@ -4755,7 +5117,7 @@ watch(
 }
 
 .btn-primary-back {
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   font-size: 0.875rem;
   font-weight: 600;
@@ -5665,7 +6027,7 @@ watch(
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   font-size: 0.85rem;
   font-weight: 600;
@@ -5677,7 +6039,7 @@ watch(
 }
 
 .btn-open-material-cta:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .component-empty-placeholder {
@@ -6834,7 +7196,7 @@ watch(
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   border: 1px solid transparent;
   color: #ffffff;
   font-size: 0.875rem;
@@ -6846,7 +7208,7 @@ watch(
 }
 
 .btn-modal-save:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-modal-save:disabled {
@@ -7537,7 +7899,7 @@ watch(
   font-weight: 600;
   color: #2563eb;
   background-color: #ffffff;
-  border: 1.5px solid #2563eb;
+  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
@@ -7546,7 +7908,7 @@ watch(
 
 .btn-duplicate-pretest:hover:not(:disabled) {
   background-color: #eff6ff;
-  border-color: #1d4ed8;
+  border-color: var(--btn-primary-hover, #1e40af);
   color: #1d4ed8;
 }
 
@@ -7644,16 +8006,16 @@ watch(
   font-size: 0.875rem;
   font-weight: 600;
   color: #ffffff;
-  background-color: #2563eb;
-  border: 1px solid #2563eb;
+  background-color: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
 }
 
 .btn-dup-confirm:hover {
-  background-color: #1d4ed8;
-  border-color: #1d4ed8;
+  background-color: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .gf-questions-container {
@@ -7740,7 +8102,7 @@ watch(
 
 .gf-ak-done-btn {
   padding: 0.3rem 0.8rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   border-radius: 6px;
@@ -7751,7 +8113,7 @@ watch(
 }
 
 .gf-ak-done-btn:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .gf-options-list {
@@ -7893,7 +8255,69 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
   margin-bottom: 0.1rem;
+}
+
+.gf-inline-feedback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.gf-feedback-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.gf-feedback-close-btn:hover {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.field-error-text {
+  display: block;
+  font-size: 0.78rem;
+  color: #dc2626;
+  font-weight: 600;
+  margin-top: 0.3rem;
+}
+
+.field-has-error {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2;
+}
+
+.gf-card-has-error {
+  border-color: #fca5a5 !important;
+}
+
+.gf-inline-err {
+  margin-top: 0.25rem;
+  margin-bottom: 0.35rem;
+}
+
+.gf-feedback-btn-error {
+  border-color: #dc2626 !important;
+  color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+}
+
+.gf-feedback-validation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: 0.35rem;
 }
 
 .gf-inline-feedback-title {
@@ -7909,8 +8333,8 @@ watch(
   font-size: 0.75rem;
   font-weight: 600;
   color: #ffffff;
-  background: #2563eb;
-  border: 1px solid #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   cursor: pointer;
   border-radius: 6px;
   font-family: inherit;
@@ -7919,8 +8343,8 @@ watch(
 }
 
 .gf-feedback-save-btn:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .gf-feedback-error-msg {
@@ -8093,7 +8517,7 @@ watch(
   align-items: center;
   justify-content: center;
   padding: 0.5rem 1rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -8104,7 +8528,7 @@ watch(
 }
 
 .gf-btn-add-question:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .gf-total-questions {
@@ -8219,8 +8643,8 @@ watch(
 .btn-already-recorded-ok {
   min-width: 120px;
   padding: 0.65rem 2rem;
-  background: #2563eb;
-  border: 1px solid #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 600;
@@ -8231,8 +8655,8 @@ watch(
 }
 
 .btn-already-recorded-ok:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .review-nav-left-btns {

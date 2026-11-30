@@ -46,6 +46,18 @@ export async function authenticate(req, res, next) {
       return res.status(401).json({ error: 'Account not found or inactive.' });
     }
 
+    // Invalidate tokens issued prior to a password reset or password change
+    if (decoded.iat) {
+      const invalidatedSetting = await prisma.systemSetting.findUnique({
+        where: { key: `session_invalidated_at_${user.id}` },
+      });
+      if (invalidatedSetting && decoded.iat * 1000 < Number(invalidatedSetting.value)) {
+        return res.status(401).json({
+          error: 'Your session has been invalidated after a password reset. Please sign in again.',
+        });
+      }
+    }
+
     // Attach user details to request
     req.user = {
       id: user.id,

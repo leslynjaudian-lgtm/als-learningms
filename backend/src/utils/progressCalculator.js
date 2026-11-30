@@ -247,6 +247,11 @@ export async function syncLearnerModuleProgress(learnerId, moduleId, options = {
       (Array.isArray(mod.pages) ? mod.pages.length : 0) ||
       29;
 
+    const activeSy = await prisma.schoolYear.findFirst({
+      where: { status: 'ACTIVE' },
+      orderBy: { startDate: 'desc' },
+    });
+
     const updateData = {
       status: result.progressStatus,
     };
@@ -255,6 +260,7 @@ export async function syncLearnerModuleProgress(learnerId, moduleId, options = {
       updateData.completedAt = prog?.completedAt || new Date();
       updateData.completedPages = Math.max(prog?.completedPages || 0, totalPages);
       updateData.totalPages = totalPages;
+      updateData.completedSchoolYearId = prog?.completedSchoolYearId || activeSy?.id || null;
     } else {
       updateData.completedAt = null;
       updateData.completedPages = safeCompletedPages;
@@ -274,6 +280,8 @@ export async function syncLearnerModuleProgress(learnerId, moduleId, options = {
       create: {
         learnerId: Number(learnerId),
         moduleId: Number(moduleId),
+        schoolYearId: mod.schoolYearId || activeSy?.id || null,
+        completedSchoolYearId: result.completed ? (activeSy?.id || null) : null,
         status: result.progressStatus,
         completedPages: result.completed ? totalPages : safeCompletedPages,
         totalPages,

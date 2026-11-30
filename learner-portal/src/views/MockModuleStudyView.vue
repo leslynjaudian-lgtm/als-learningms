@@ -30,14 +30,14 @@
             <line x1="19" y1="12" x2="5" y2="12"></line>
             <polyline points="12 19 5 12 12 5"></polyline>
           </svg>
-          <span>Akong mga Module</span>
+          <span>My Modules</span>
         </RouterLink>
         <button v-else type="button" class="module-back-btn" @click="goToOverview">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="19" y1="12" x2="5" y2="12"></line>
             <polyline points="12 19 5 12 12 5"></polyline>
           </svg>
-          <span>Balik</span>
+          <span>Back</span>
         </button>
       </div>
 
@@ -48,9 +48,9 @@
             <h1 class="subpage-title-text">
               {{
                 isPreTestResultsView
-                  ? 'Resulta sa Unang Pangutana'
+                  ? 'Pre-Test Results'
                   : isPostTestResultsView
-                    ? 'Resulta sa Kataposang Pangutana'
+                    ? 'Post-Test Results'
                     : getSubpageTitle(currentStep)
               }}
             </h1>
@@ -77,138 +77,453 @@
       </div>
 
       <!-- ============================================================ -->
-      <!-- STEP 0: SIMPLIFIED GUIDED MODULE DETAILS (UCD Iteration 1)   -->
+      <!-- STEP 0: MODULE DETAILS (Step-by-Step Checklist)              -->
       <!-- ============================================================ -->
-      <div v-if="currentStep === 0" class="guided-module-view">
-        <div class="guided-main-card">
-          <!-- Module Title -->
-          <h1 class="guided-module-title">{{ moduleTitle }}</h1>
+      <div v-if="currentStep === 0" class="module-details-container">
+        <!-- Section 1: Module Information Card -->
+        <div class="module-header-card">
+          <div class="header-titles">
+            <div v-if="moduleStrandCode || moduleSubheading" class="module-strand-meta-row">
+              <span v-if="moduleStrandCode" class="module-code-pill">{{ moduleStrandCode }}</span>
+              <span v-if="moduleSubheading" class="module-strand-label">{{ moduleSubheading }}</span>
+            </div>
+            <h1 class="module-main-title">{{ moduleTitle }}</h1>
 
-          <!-- Recognizable Activity Icon -->
-          <div
-            class="guided-icon-circle"
-            :class="currentGuidedActivity.isSubmitted ? 'is-submitted' : 'is-primary'"
-            aria-hidden="true"
-          >
-            <!-- Pre-Test / Post-Test Quiz Icon -->
-            <svg v-if="currentGuidedActivity.icon === 'quiz'" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
-              <rect x="8" y="2" width="8" height="4" rx="1"/>
-              <path d="M9 14l2 2 4-4"/>
-            </svg>
-            <!-- Module Reading Book Icon -->
-            <svg v-else-if="currentGuidedActivity.icon === 'book'" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-            </svg>
-            <!-- Camera / Upload Icon -->
-            <svg v-else-if="currentGuidedActivity.icon === 'upload'" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-              <circle cx="12" cy="13" r="4"/>
-            </svg>
-            <!-- Submitted Check Icon -->
-            <svg v-else width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-              <polyline points="22 4 12 14.01 9 11.01"/>
-            </svg>
+            <!-- Start Date & Deadline Info Box -->
+            <div class="module-dates-box">
+              <div class="module-dates-grid">
+                <div class="module-date-item">
+                  <div class="module-date-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                      <line x1="16" y1="2" x2="16" y2="6"/>
+                      <line x1="8" y1="2" x2="8" y2="6"/>
+                      <line x1="3" y1="10" x2="21" y2="10"/>
+                    </svg>
+                  </div>
+                  <div class="module-date-text">
+                    <span class="module-date-label">Start Date</span>
+                    <span class="module-date-value">{{ formattedModuleStartDate }}</span>
+                  </div>
+                </div>
+
+                <div class="module-date-item">
+                  <div class="module-date-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/>
+                      <path d="M16 2v4"/>
+                      <path d="M8 2v4"/>
+                      <path d="M3 10h5"/>
+                      <circle cx="16" cy="16" r="6"/>
+                      <path d="M16 14v2l1 1"/>
+                    </svg>
+                  </div>
+                  <div class="module-date-text">
+                    <span class="module-date-label">Deadline</span>
+                    <span class="module-date-value">{{ formattedModuleDeadline }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="module-deadline-status" :class="`tone-${deadlineCountdownInfo.tone}`">
+                <p class="module-deadline-main">{{ deadlineCountdownInfo.text }}</p>
+                <p v-if="deadlineCountdownInfo.extraMessage" class="module-deadline-extra">
+                  {{ deadlineCountdownInfo.extraMessage }}
+                </p>
+              </div>
+            </div>
+
+            <template v-if="sanitizedModuleInstructions">
+              <div
+                class="module-instructions-inline rich-instructions-content"
+                v-html="displayModuleInstructions"
+              ></div>
+              <div class="translate-action-row">
+                <TranslateBisayaButton
+                  :loading="getTranslation('module-instructions').loading"
+                  :active="getTranslation('module-instructions').visible"
+                  :error="getTranslation('module-instructions').error"
+                  @toggle="toggleTextTranslation('module-instructions', sanitizedModuleInstructions, { format: 'html', approvedText: moduleData?.instructionsBisaya })"
+                />
+              </div>
+              <div
+                v-if="getTranslation('module-instructions').visible"
+                class="bisaya-translation-box rich-instructions-content"
+                v-html="getTranslation('module-instructions').text"
+              ></div>
+            </template>
           </div>
 
-          <!-- Current Activity Heading & Short Bisaya Instruction -->
-          <h2 class="guided-activity-heading">{{ currentGuidedActivity.heading }}</h2>
-          <p class="guided-activity-desc">{{ currentGuidedActivity.description }}</p>
+          <div class="overview-divider"></div>
 
-          <!-- Submission Status Confirmation (when activity is already submitted) -->
-          <div v-if="currentGuidedActivity.isSubmitted" class="guided-submission-status">
-            <span class="guided-status-badge" :class="{ 'is-reviewed': isReviewFinalized }">
-              {{ isReviewFinalized ? 'Gitan-aw na sa Teacher' : 'Naipasa na' }}
-            </span>
-            <span v-if="progress.submittedFilesMeta?.length" class="guided-files-count">
-              {{ progress.submittedFilesMeta.length }} file ang gipasa
-            </span>
+          <div class="header-progress-wrap">
+            <div class="header-progress-row">
+              <span class="header-progress-label">Your Progress</span>
+              <span class="header-progress-percent">{{ computedProgressPercentage }}% Complete</span>
+            </div>
+            <div class="header-progress-track" role="progressbar" :aria-valuenow="computedProgressPercentage" aria-valuemin="0" aria-valuemax="100">
+              <div class="header-progress-fill" :style="{ width: `${computedProgressPercentage}%` }"></div>
+            </div>
           </div>
-
-          <!-- One Large Primary Action Button -->
-          <button
-            type="button"
-            class="guided-primary-btn"
-            @click="goToStep(currentGuidedActivity.step)"
-          >
-            {{ currentGuidedActivity.buttonLabel }}
-          </button>
         </div>
 
-        <!-- Secondary Options (Completed Activities & Original Teacher Instructions) -->
-        <div v-if="completedActivitiesList.length > 0 || sanitizedModuleInstructions" class="guided-secondary-wrap">
-          <div class="guided-secondary-actions">
-            <button
-              v-if="completedActivitiesList.length > 0"
-              type="button"
-              class="guided-secondary-btn"
-              :aria-expanded="showCompletedList"
-              @click="showCompletedList = !showCompletedList"
-            >
-              <span>Tan-awa ang Nahuman</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline :points="showCompletedList ? '18 15 12 9 6 15' : '6 9 12 15 18 9'"/>
+        <!-- Section 2: Your Learning Activities -->
+        <div class="learning-activities-section">
+          <div class="activities-info-card">
+            <div class="activities-info-icon-wrap">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
               </svg>
-            </button>
-
-            <button
-              v-if="sanitizedModuleInstructions"
-              type="button"
-              class="guided-secondary-btn"
-              :aria-expanded="showTeacherInstructions"
-              @click="showTeacherInstructions = !showTeacherInstructions"
-            >
-              <span>Basaha ang Instruksyon</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline :points="showTeacherInstructions ? '18 15 12 9 6 15' : '6 9 12 15 18 9'"/>
-              </svg>
-            </button>
+            </div>
+            <div class="activities-info-content">
+              <h2 class="activities-info-title">Your Learning Activities</h2>
+              <p class="activities-info-desc">
+                Answer first ang Pre-Test para ma-open ang module. After reading, answer ang Post-Test ug i-submit imong activity.
+              </p>
+            </div>
           </div>
 
-          <!-- Expandable Completed Activities List -->
-          <div v-if="showCompletedList && completedActivitiesList.length > 0" class="guided-drawer-card">
-            <div class="guided-completed-list">
-              <button
-                v-for="item in completedActivitiesList"
-                :key="item.step"
-                type="button"
-                class="guided-completed-item"
-                @click="goToStep(item.step)"
-              >
-                <span class="guided-completed-check" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12"/>
+          <div class="activities-checklist">
+            <!-- Step 1 Card: Pre-Test -->
+            <div
+              class="activity-card"
+              :class="{
+                'is-active-step': currentActiveStep === 1,
+                'is-completed': isStepCompleted(1),
+                'is-locked': !isStepUnlocked(1)
+              }"
+            >
+              <div class="card-top-row">
+                <div
+                  class="card-icon-badge"
+                  :class="{
+                    'badge-completed': isStepCompleted(1),
+                    'badge-active': currentActiveStep === 1,
+                    'badge-locked': !isStepUnlocked(1)
+                  }"
+                >
+                  <svg v-if="isStepCompleted(1)" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
                   </svg>
-                </span>
-                <span class="guided-completed-label">{{ item.label }}</span>
-                <svg class="guided-completed-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="9 18 15 12 9 6"/>
-                </svg>
-              </button>
-            </div>
-          </div>
+                  <svg v-else-if="!isStepUnlocked(1)" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                  <span v-else>1</span>
+                </div>
 
-          <!-- Expandable Original Teacher Instructions (and approved Bisaya translation if provided) -->
-          <div v-if="showTeacherInstructions && sanitizedModuleInstructions" class="guided-drawer-card">
-            <div
-              class="guided-instructions-body rich-instructions-content"
-              v-html="displayModuleInstructions"
-            ></div>
-            <div class="translate-action-row">
-              <TranslateBisayaButton
-                :loading="getTranslation('module-instructions').loading"
-                :active="getTranslation('module-instructions').visible"
-                :error="getTranslation('module-instructions').error"
-                @toggle="toggleTextTranslation('module-instructions', sanitizedModuleInstructions, { format: 'html', approvedText: moduleData?.instructionsBisaya })"
-              />
+                <div class="card-title-group">
+                  <span class="card-step-label">Step 1</span>
+                  <h3 class="card-activity-title">Pre-Test (Let's See What You Already Know)</h3>
+                </div>
+
+                <div class="card-status-col">
+                  <span v-if="isStepCompleted(1)" class="card-status-pill status-completed">Completed</span>
+                  <span v-else-if="!isStepUnlocked(1)" class="card-status-pill status-locked">Locked</span>
+                  <span v-else class="card-status-pill status-ready">Ready</span>
+                </div>
+              </div>
+
+              <p class="card-description">Answer ang questions before mag-read sa module.</p>
+
+              <div class="card-bottom-row">
+                <div class="card-bottom-left">
+                  <div v-if="isStepCompleted(1)" class="card-score-pill">
+                    <span class="score-label">Score:</span>
+                    <strong class="score-val">{{ progress.preTestScore ?? 0 }}/{{ preTestTotal }}</strong>
+                  </div>
+                </div>
+
+                <div class="card-bottom-right">
+                  <button
+                    v-if="isStepCompleted(1)"
+                    type="button"
+                    class="activity-btn btn-primary"
+                    @click="goToStep(1)"
+                  >
+                    <span>View Results</span>
+                  </button>
+                  <button
+                    v-else-if="isStepUnlocked(1)"
+                    type="button"
+                    class="activity-btn btn-primary"
+                    @click="goToStep(1)"
+                  >
+                    <span>Start Pre-Test</span>
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="activity-btn btn-locked"
+                    disabled
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                    <span>Locked</span>
+                  </button>
+                </div>
+              </div>
             </div>
+
+            <!-- Step 2 Card: Read the Module -->
             <div
-              v-if="getTranslation('module-instructions').visible"
-              class="bisaya-translation-box rich-instructions-content"
-              v-html="getTranslation('module-instructions').text"
-            ></div>
+              class="activity-card"
+              :class="{
+                'is-active-step': currentActiveStep === 2,
+                'is-completed': isStepCompleted(2),
+                'is-locked': !isStepUnlocked(2)
+              }"
+            >
+              <div class="card-top-row">
+                <div
+                  class="card-icon-badge"
+                  :class="{
+                    'badge-completed': isStepCompleted(2),
+                    'badge-active': currentActiveStep === 2,
+                    'badge-locked': !isStepUnlocked(2)
+                  }"
+                >
+                  <svg v-if="isStepCompleted(2)" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  <svg v-else-if="!isStepUnlocked(2)" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                  <span v-else>2</span>
+                </div>
+
+                <div class="card-title-group">
+                  <span class="card-step-label">Step 2</span>
+                  <h3 class="card-activity-title">Read the Module</h3>
+                </div>
+
+                <div class="card-status-col">
+                  <span v-if="!isStepUnlocked(2)" class="card-status-pill status-locked">Locked</span>
+                  <span v-else-if="isStepCompleted(2)" class="card-status-pill status-completed">Completed</span>
+                  <span v-else-if="progress.readingStarted || (progress.pagesRead && progress.pagesRead.length > 0)" class="card-status-pill status-in-progress">In Progress</span>
+                  <span v-else class="card-status-pill status-ready">Ready</span>
+                </div>
+              </div>
+
+              <p class="card-description">Basaha ang module ug sabta ang lesson.</p>
+
+              <div class="card-bottom-row">
+                <div class="card-bottom-left">
+                  <div v-if="isStepCompleted(2) || progress.readingStarted || (progress.pagesRead && progress.pagesRead.length > 0) || progress.pdfCurrentPage" class="card-reading-progress">
+                    <span>Page {{ progress.pdfCurrentPage || 1 }} of {{ progress.pdfTotalPages || 29 }}</span>
+                  </div>
+                </div>
+
+                <div class="card-bottom-right">
+                  <button
+                    v-if="isStepCompleted(2)"
+                    type="button"
+                    class="activity-btn btn-primary"
+                    @click="goToStep(2)"
+                  >
+                    <span>Read Again</span>
+                  </button>
+                  <button
+                    v-else-if="isStepUnlocked(2)"
+                    type="button"
+                    class="activity-btn btn-primary"
+                    @click="goToStep(2)"
+                  >
+                    <span>{{ (progress.readingStarted || (progress.pagesRead && progress.pagesRead.length > 0)) ? 'Continue Reading' : 'Read Module' }}</span>
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="activity-btn btn-locked"
+                    disabled
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                    <span>Locked</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 3 Card: Post-Test -->
+            <div
+              class="activity-card"
+              :class="{
+                'is-active-step': currentActiveStep === 3,
+                'is-completed': isStepCompleted(3),
+                'is-locked': !isStepUnlocked(3)
+              }"
+            >
+              <div class="card-top-row">
+                <div
+                  class="card-icon-badge"
+                  :class="{
+                    'badge-completed': isStepCompleted(3),
+                    'badge-active': currentActiveStep === 3,
+                    'badge-locked': !isStepUnlocked(3)
+                  }"
+                >
+                  <svg v-if="isStepCompleted(3)" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  <svg v-else-if="!isStepUnlocked(3)" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                  <span v-else>3</span>
+                </div>
+
+                <div class="card-title-group">
+                  <span class="card-step-label">Step 3</span>
+                  <h3 class="card-activity-title">Post-Test (What Have You Learned?)</h3>
+                </div>
+
+                <div class="card-status-col">
+                  <span v-if="!isStepUnlocked(3)" class="card-status-pill status-locked">Locked</span>
+                  <span v-else-if="isStepCompleted(3)" class="card-status-pill status-completed">Completed</span>
+                  <span v-else class="card-status-pill status-ready">Ready</span>
+                </div>
+              </div>
+
+              <p class="card-description">Answer ang questions after mag-read sa module.</p>
+
+              <div class="card-bottom-row">
+                <div class="card-bottom-left">
+                  <div v-if="isStepCompleted(3)" class="card-score-pill">
+                    <span class="score-label">Score:</span>
+                    <strong class="score-val">{{ progress.postTestScore ?? 0 }}/{{ postTestTotal }}</strong>
+                  </div>
+                </div>
+
+                <div class="card-bottom-right">
+                  <button
+                    v-if="isStepCompleted(3)"
+                    type="button"
+                    class="activity-btn btn-primary"
+                    @click="goToStep(3)"
+                  >
+                    <span>View Results</span>
+                  </button>
+                  <button
+                    v-else-if="isStepUnlocked(3)"
+                    type="button"
+                    class="activity-btn btn-primary"
+                    @click="goToStep(3)"
+                  >
+                    <span>Start Post-Test</span>
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="activity-btn btn-locked"
+                    disabled
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                    <span>Locked</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Step 4 Card: Submit Your Activity -->
+            <div
+              class="activity-card"
+              :class="{
+                'is-active-step': currentActiveStep === 4,
+                'is-completed': isStepCompleted(4),
+                'is-locked': !isStepUnlocked(4)
+              }"
+            >
+              <div class="card-top-row">
+                <div
+                  class="card-icon-badge"
+                  :class="{
+                    'badge-completed': isStepCompleted(4),
+                    'badge-active': currentActiveStep === 4,
+                    'badge-locked': !isStepUnlocked(4)
+                  }"
+                >
+                  <svg v-if="isStepCompleted(4)" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  <svg v-else-if="!isStepUnlocked(4)" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                  <span v-else>4</span>
+                </div>
+
+                <div class="card-title-group">
+                  <span class="card-step-label">Step 4</span>
+                  <h3 class="card-activity-title">Submit Your Activity</h3>
+                </div>
+
+                <div class="card-status-col">
+                  <span v-if="!isStepUnlocked(4)" class="card-status-pill status-locked">Locked</span>
+                  <span v-else-if="isStepCompleted(4)" class="card-status-pill status-completed">Completed</span>
+                  <span v-else class="card-status-pill status-ready">Ready</span>
+                </div>
+              </div>
+
+              <p class="card-description">I-upload ang picture sa imong answers or PDF file.</p>
+
+              <div class="card-bottom-row">
+                <div class="card-bottom-left card-submission-meta-col">
+                  <span v-if="isStepCompleted(4) && progress.submittedFilesMeta?.length" class="card-submission-meta">
+                    {{ progress.submittedFilesMeta.length }} file{{ progress.submittedFilesMeta.length > 1 ? 's' : '' }} submitted
+                  </span>
+                  <span v-if="isStepCompleted(4)" class="card-review-pill" :class="{ 'is-reviewed': isReviewFinalized }">
+                    {{ isReviewFinalized ? 'Reviewed by Teacher' : 'Submitted' }}
+                  </span>
+                  <span v-if="isSubmissionClosed && !isReviewFinalized" class="card-deadline-closed">
+                    Deadline Passed
+                  </span>
+                  <span v-else-if="moduleData?.submissionDeadline" class="card-deadline-date">
+                    Deadline: {{ formatSubmissionDeadline(moduleData.submissionDeadline) }}
+                  </span>
+                </div>
+
+                <div class="card-bottom-right">
+                  <button
+                    v-if="isStepCompleted(4)"
+                    type="button"
+                    class="activity-btn btn-primary"
+                    @click="goToStep(4)"
+                  >
+                    <span>View Submission</span>
+                  </button>
+                  <button
+                    v-else-if="isStepUnlocked(4)"
+                    type="button"
+                    class="activity-btn btn-primary"
+                    @click="goToStep(4)"
+                  >
+                    <span>Submit Activity</span>
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="activity-btn btn-locked"
+                    disabled
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                    <span>Locked</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -632,14 +947,14 @@
     </div>
 
     <!-- ============================================================ -->
-    <!-- STEP 4: SUBMIT YOUR ACTIVITY                                 -->
+    <!-- STEP 4: SUBMIT ACTIVITY                                      -->
     <!-- ============================================================ -->
     <div v-else-if="currentStep === 4" class="step-content-card">
       <div class="activity-upload-section">
-        <!-- Upload Instruction (Single STEP 4 heading is in subpage-nav-bar above) -->
+        <!-- Upload Instruction -->
         <div class="activity-header">
           <p class="activity-desc">
-            Pag-upload og litrato sa imong Activity o PDF file.
+            Answeri ang activities sa module. Picturi imong answers ug i-upload diri.
           </p>
         </div>
 
@@ -669,7 +984,7 @@
           </div>
         </div>
 
-        <!-- Submission Closed Notice if Deadline Passed (Scenario C & Scenario D) -->
+        <!-- Submission Closed Notice if Deadline Passed -->
         <div v-else-if="isSubmissionClosed" class="submission-closed-banner">
           <div class="banner-icon-col">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -679,18 +994,14 @@
             </svg>
           </div>
           <div class="banner-text-col">
-            <h3 class="banner-title">Sirado na ang Pagpasa</h3>
+            <h3 class="banner-title">Submission Closed</h3>
             <p class="banner-subtext">
-              {{
-                progress.activitySubmitted
-                  ? 'Milapas na ang deadline. Pwede pa nimo tan-awon ang imong gipasa nga mga file, pero dili na kini mausab.'
-                  : 'Milapas na ang deadline. Dili na makapasa og bag-ong activity.'
-              }}
+              Lapas na sa deadline. Dili na ka pwede mag-upload, mag-edit, o mag-delete og file.
             </p>
           </div>
         </div>
 
-        <!-- Success Message if Submitted & Not Finalized & Not Closed (Scenario B) -->
+        <!-- Success Message if Submitted & Not Finalized & Not Closed -->
         <div v-else-if="progress.activitySubmitted" class="sent-success-banner">
           <div class="banner-icon-col">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -699,12 +1010,12 @@
             </svg>
           </div>
           <div class="banner-text-col">
-            <h3 class="sent-title">Naipasa na ang imong Activity!</h3>
-            <p class="sent-subtext">Makita na sa imong teacher ang imong gipasa nga buluhaton.</p>
+            <h3 class="sent-title">Submitted!</h3>
+            <p class="sent-subtext">Na-submit na imong activity sa teacher.</p>
           </div>
         </div>
 
-        <!-- File Upload Area (Dropzone) if Not Submitted Yet and Not Closed (Scenario A) -->
+        <!-- File Upload Area (Dropzone) if Not Submitted and Not Closed -->
         <div
           v-if="!progress.activitySubmitted && !isSubmissionClosed"
           class="dropzone-box"
@@ -718,24 +1029,23 @@
             type="file"
             ref="fileInputRef"
             style="display: none;"
-            accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
             multiple
             @change="onFilesSelected"
           />
 
           <div class="dropzone-icon">
-            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="17 8 12 3 7 8"/>
               <line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
           </div>
 
-          <div class="dropzone-main-text">
-            <strong>Pindota aron mopili og file o mokuha og litrato.</strong>
-          </div>
+          <div class="dropzone-title-text">Upload File</div>
+          <div class="dropzone-main-text">Pili og picture.</div>
           <div class="dropzone-sub-text">
-            JPG, JPEG, PNG, ug PDF (hangtod 15MB matag file)
+            JPG, JPEG, PNG (15MB per file)
           </div>
         </div>
 
@@ -744,9 +1054,12 @@
           {{ uploadError }}
         </div>
 
-        <!-- Section: Imong Gi-upload nga mga File -->
+        <!-- Files List -->
         <div v-if="displayFilesList.length > 0" class="selected-files-container">
-          <h3 class="files-heading">Imong Gi-upload nga mga File ({{ displayFilesList.length }})</h3>
+          <h3 class="files-heading">
+            {{ progress.activitySubmitted ? `Submitted Files (${displayFilesList.length})` : `Uploaded Files (${displayFilesList.length})` }}
+          </h3>
+          <p class="files-subhint">Pindota ang file para makita imong gi-submit.</p>
 
           <div class="files-grid">
             <div
@@ -754,7 +1067,7 @@
               :key="`file-${f.index}-${f.name}`"
               class="file-item-card"
             >
-              <!-- Directly Clickable File Area (Thumbnail + Metadata) -->
+              <!-- Directly Clickable File Area -->
               <button
                 type="button"
                 class="file-card-main-btn"
@@ -779,18 +1092,18 @@
 
                 <div class="file-details">
                   <span class="file-name" :title="f.name">{{ f.name }}</span>
-                  <span class="file-size">{{ formatFileSize(f.size) }} · Pindota aron tan-awon</span>
+                  <span class="file-size">{{ formatFileSize(f.size) }}</span>
                 </div>
               </button>
 
-              <!-- Simple Red X Delete Button (only when deletion is allowed) -->
+              <!-- Simple Red X Delete Button (only when editable / not submitted and not closed) -->
               <button
-                v-if="canModifyFiles"
+                v-if="!progress.activitySubmitted && canModifyFiles"
                 type="button"
                 class="file-delete-x-btn"
                 :disabled="isUpdatingFiles"
-                :aria-label="`Tangtangon ang ${f.name}`"
-                title="Tangtangon ang File"
+                :aria-label="`Delete ${f.name}`"
+                title="Delete File"
                 @click.stop="promptRemoveFile(f.index)"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -804,18 +1117,8 @@
 
         <!-- Empty State before deadline when no files selected yet -->
         <p v-else-if="!progress.activitySubmitted && !isSubmissionClosed" class="files-empty-hint">
-          Wala pa kay napili nga file.
+          Wala pa kay na-upload nga file.
         </p>
-
-        <!-- Hidden Input for Adding More Files -->
-        <input
-          type="file"
-          ref="addMoreFileInputRef"
-          style="display: none;"
-          accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-          multiple
-          @change="onAddMoreFilesSelected"
-        />
 
         <!-- Action Buttons Area -->
         <div class="activity-actions">
@@ -829,52 +1132,38 @@
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
                 <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
               </svg>
-              <span>Sirado na ang Pagpasa</span>
+              <span>Submission Closed</span>
             </div>
-            <button
-              v-else
-              type="button"
-              class="btn-primary submit-activities-btn"
-              :disabled="selectedFiles.length === 0 || isSubmittingActivity"
-              @click="handleSubmitActivities"
-            >
-              <span v-if="isSubmittingActivity">Gipasa ang Activity...</span>
-              <span v-else>Ipasa ang Activity</span>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-            </button>
-
-            <!-- Bottom Back Button directly below Submit Activity -->
-            <button
-              type="button"
-              class="btn-bottom-go-back"
-              @click="goToOverview"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="19" y1="12" x2="5" y2="12"></line>
-                <polyline points="12 19 5 12 12 5"></polyline>
-              </svg>
-              <span>Balik</span>
-            </button>
+            <template v-else>
+              <button
+                type="button"
+                class="btn-primary submit-activities-btn"
+                :disabled="isSubmittingActivity"
+                @click="handleSubmitActivities"
+              >
+                <span>{{ isSubmittingActivity ? 'Submitting...' : 'I-submit' }}</span>
+              </button>
+              <p class="action-helper-text">
+                Pindota ang I-submit para ma-send imong activity sa teacher.
+              </p>
+            </template>
           </div>
 
           <!-- When Already Submitted -->
           <div v-else class="submitted-actions-wrap">
-            <!-- Add More Files Button (if review not finalized and not closed) -->
-            <button
-              v-if="canModifyFiles"
-              type="button"
-              class="btn-primary add-more-btn"
-              :disabled="isUpdatingFiles"
-              @click="triggerAddFiles"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"/>
-                <line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
-              <span>{{ isUpdatingFiles ? 'Nagdugang og File...' : 'Dugang og File' }}</span>
-            </button>
+            <template v-if="canModifyFiles">
+              <button
+                type="button"
+                class="btn-unsubmit-outline"
+                :disabled="isUnsubmitting"
+                @click="handleUnsubmitClick"
+              >
+                <span>{{ isUnsubmitting ? 'Updating...' : 'I-Unsubmit' }}</span>
+              </button>
+              <p class="action-helper-text">
+                Pindota ang I-Unsubmit kung gusto nimo mag-add, mag-ilis, o mag-delete og file.
+              </p>
+            </template>
 
             <!-- Clear Submission Closed indicator if deadline passed and not finalized -->
             <div
@@ -885,32 +1174,97 @@
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
                 <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
               </svg>
-              <span>Sirado na ang Pagpasa</span>
+              <span>Submission Closed</span>
             </div>
-
-            <!-- Bottom Back Button directly below Add More Files / Submission Closed -->
-            <button
-              type="button"
-              class="btn-bottom-go-back"
-              @click="goToOverview"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="19" y1="12" x2="5" y2="12"></line>
-                <polyline points="12 19 5 12 12 5"></polyline>
-              </svg>
-              <span>Balik</span>
-            </button>
           </div>
         </div>
       </div>
     </div>
     </template>
 
+    <!-- Warning Modal: No File Attached -->
+    <div v-if="showNoFileWarningModal" class="custom-modal-overlay" @click.self="showNoFileWarningModal = false">
+      <div class="custom-modal-box no-file-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="no-file-modal-title">
+        <div class="warning-icon-circle" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </div>
+        <h3 id="no-file-modal-title" class="custom-modal-title">No File Attached</h3>
+        <p class="custom-modal-text">
+          Wala pa kay na-upload nga file. I-upload una ang picture o file sa imong activity before mag-submit.
+        </p>
+        <div class="custom-modal-actions no-file-modal-actions">
+          <button
+            type="button"
+            class="modal-btn modal-primary-btn"
+            @click="showNoFileWarningModal = false"
+          >
+            OK
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirmation Modal: Submit Activity -->
+    <div v-if="showSubmitConfirmModal" class="custom-modal-overlay" @click.self="!isSubmittingActivity && (showSubmitConfirmModal = false)">
+      <div class="custom-modal-box" role="dialog" aria-modal="true" aria-labelledby="submit-modal-title">
+        <h3 id="submit-modal-title" class="custom-modal-title">Submit Activity?</h3>
+        <p class="custom-modal-text">Ready na ba imong activity? Ma-send na kini sa imong teacher.</p>
+        <div class="custom-modal-actions centered-modal-actions">
+          <button
+            type="button"
+            class="modal-btn modal-cancel-btn"
+            :disabled="isSubmittingActivity"
+            @click="showSubmitConfirmModal = false"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="modal-btn modal-primary-btn"
+            :disabled="isSubmittingActivity"
+            @click="confirmSubmitActivities"
+          >
+            <span>{{ isSubmittingActivity ? 'Submitting...' : 'I-submit' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirmation Modal: Unsubmit Activity -->
+    <div v-if="showUnsubmitConfirmModal" class="custom-modal-overlay" @click.self="!isUnsubmitting && (showUnsubmitConfirmModal = false)">
+      <div class="custom-modal-box" role="dialog" aria-modal="true" aria-labelledby="unsubmit-modal-title">
+        <h3 id="unsubmit-modal-title" class="custom-modal-title">Unsubmit Activity?</h3>
+        <p class="custom-modal-text">Pwede na nimo i-edit imong files. Ayaw kalimot og submit balik.</p>
+        <div class="custom-modal-actions centered-modal-actions">
+          <button
+            type="button"
+            class="modal-btn modal-cancel-btn"
+            :disabled="isUnsubmitting"
+            @click="showUnsubmitConfirmModal = false"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="modal-btn modal-primary-btn"
+            :disabled="isUnsubmitting"
+            @click="confirmUnsubmitActivity"
+          >
+            <span>{{ isUnsubmitting ? 'Updating...' : 'I-Unsubmit' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Confirmation Modal: Delete File -->
     <div v-if="fileToRemove !== null" class="custom-modal-overlay" @click.self="cancelRemoveFile">
       <div class="custom-modal-box delete-confirm-modal-box" role="dialog" aria-modal="true" aria-labelledby="remove-modal-title">
-        <h3 id="remove-modal-title" class="custom-modal-title">Tangtangon ang File?</h3>
-        <p class="custom-modal-text">Sigurado ka nga gusto nimong tangtangon kini nga file?</p>
+        <h3 id="remove-modal-title" class="custom-modal-title">Delete File?</h3>
+        <p class="custom-modal-text">Sure ka nga gusto nimo i-delete kini nga file?</p>
         <div class="custom-modal-actions">
           <button
             type="button"
@@ -918,7 +1272,7 @@
             :disabled="isUpdatingFiles"
             @click="cancelRemoveFile"
           >
-            Dili
+            Cancel
           </button>
           <button
             type="button"
@@ -926,8 +1280,7 @@
             :disabled="isUpdatingFiles"
             @click="confirmRemoveFile"
           >
-            <span v-if="isUpdatingFiles">Gintangtang...</span>
-            <span v-else>Oo, Tangtanga</span>
+            <span>{{ isUpdatingFiles ? 'Deleting...' : 'Delete' }}</span>
           </button>
         </div>
       </div>
@@ -1314,89 +1667,147 @@ const currentActiveStep = computed(() => {
   return null;
 });
 
-const showCompletedList = ref(false);
-const showTeacherInstructions = ref(false);
+function formatModuleDateManila(raw) {
+  if (!raw) return '';
+  const rawStr = String(raw).trim();
+  const ymd = rawStr.split('T')[0];
+  let d = null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
+    d = new Date(`${ymd}T00:00:00+08:00`);
+  } else {
+    d = new Date(rawStr);
+  }
+  if (!d || isNaN(d.getTime())) return rawStr;
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(d);
+}
 
-const currentGuidedActivity = computed(() => {
-  if (!isStepCompleted(1)) {
-    return {
-      step: 1,
-      icon: 'quiz',
-      heading: 'Tubaga ang mga Pangutana',
-      description: 'Tubaga una ang mga pangutana aron makasugod ka sa module.',
-      buttonLabel: 'Sugdi ang Pre-Test',
-      isSubmitted: false,
-    };
-  }
-  if (!isStepCompleted(2)) {
-    return {
-      step: 2,
-      icon: 'book',
-      heading: 'Basaha ang Module',
-      description: 'Basaha ang leksyon ug tun-i ang mga sulod niini.',
-      buttonLabel: 'Basaha ang Module',
-      isSubmitted: false,
-    };
-  }
-  if (!isStepCompleted(3)) {
-    return {
-      step: 3,
-      icon: 'quiz',
-      heading: 'Tubaga ang mga Pangutana',
-      description: 'Tubaga ang mga pangutana bahin sa imong nabasa.',
-      buttonLabel: 'Sugdi ang Post-Test',
-      isSubmitted: false,
-    };
-  }
-  if (!isStepCompleted(4)) {
-    return {
-      step: 4,
-      icon: 'upload',
-      heading: 'Ipasa ang Imong Activity',
-      description: 'Picturi ang imong Activity ug ipasa dinhi.',
-      buttonLabel: 'Picturi ug Ipasa',
-      isSubmitted: false,
-    };
-  }
-  return {
-    step: 4,
-    icon: 'submitted',
-    heading: 'Naipasa na ang Imong Activity!',
-    description: 'Hulata nga matan-aw sa imong teacher ang imong gipasa.',
-    buttonLabel: 'Tan-awa ang Gipasa',
-    isSubmitted: true,
-  };
+function getManilaYmd(dateObj) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(dateObj);
+}
+
+function formatSubmissionDeadline(raw) {
+  return formatModuleDateManila(raw);
+}
+
+const formattedModuleStartDate = computed(() => {
+  const raw = moduleData.value?.dateStarted;
+  return raw ? formatModuleDateManila(raw) : 'Not set';
 });
 
-const completedActivitiesList = computed(() => {
-  const list = [];
-  if (isStepCompleted(1) && preTestQuestions.value.length > 0) {
-    list.push({ step: 1, label: 'Pre-Test — Tan-awa ang Resulta' });
+const effectiveModuleDeadlineRaw = computed(() => {
+  return (
+    moduleData.value?.submissionDeadline ||
+    moduleData.value?.dueDate ||
+    moduleData.value?.dateEnded ||
+    null
+  );
+});
+
+const formattedModuleDeadline = computed(() => {
+  return effectiveModuleDeadlineRaw.value
+    ? formatModuleDateManila(effectiveModuleDeadlineRaw.value)
+    : 'No deadline';
+});
+
+const deadlineCountdownInfo = computed(() => {
+  const raw = effectiveModuleDeadlineRaw.value;
+  if (!raw) {
+    return {
+      text: 'No deadline set.',
+      extraMessage: '',
+      tone: 'neutral',
+    };
   }
-  if (isStepCompleted(2)) {
-    list.push({ step: 2, label: 'Module — Basaha Pag-usab' });
+
+  const rawStr = String(raw).trim();
+  const ymd = rawStr.split('T')[0];
+  let deadlineYmd = ymd;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(deadlineYmd)) {
+    const parsed = new Date(rawStr);
+    if (!isNaN(parsed.getTime())) {
+      deadlineYmd = getManilaYmd(parsed);
+    }
   }
-  if (isStepCompleted(3) && postTestQuestions.value.length > 0) {
-    list.push({ step: 3, label: 'Post-Test — Tan-awa ang Resulta' });
+
+  const todayYmd = getManilaYmd(new Date());
+  const deadlineMs = /^\d{4}-\d{2}-\d{2}$/.test(deadlineYmd)
+    ? Date.parse(`${deadlineYmd}T00:00:00+08:00`)
+    : NaN;
+  const todayMs = Date.parse(`${todayYmd}T00:00:00+08:00`);
+  const diffDays =
+    !isNaN(deadlineMs) && !isNaN(todayMs)
+      ? Math.round((deadlineMs - todayMs) / 86400000)
+      : null;
+
+  if (isSubmissionClosed.value || (diffDays !== null && diffDays < 0)) {
+    return {
+      text: 'Deadline has passed.',
+      extraMessage: 'Lapas na sa deadline. Dili na ka pwede mag-submit o mag-change sa imong activity.',
+      tone: 'expired',
+    };
   }
-  if (isStepCompleted(4)) {
-    list.push({ step: 4, label: 'Activity — Tan-awa ang Gipasa' });
+
+  if (diffDays === 0) {
+    return {
+      text: 'Deadline is today.',
+      extraMessage: '',
+      tone: 'warning',
+    };
   }
-  return list;
+
+  if (diffDays === 1) {
+    return {
+      text: '1 day left before deadline.',
+      extraMessage: '',
+      tone: 'warning',
+    };
+  }
+
+  if (diffDays !== null && diffDays <= 3) {
+    return {
+      text: `${diffDays} days left before deadline.`,
+      extraMessage: '',
+      tone: 'warning',
+    };
+  }
+
+  if (diffDays !== null) {
+    return {
+      text: `${diffDays} days left before deadline.`,
+      extraMessage: '',
+      tone: 'neutral',
+    };
+  }
+
+  return {
+    text: 'No deadline set.',
+    extraMessage: '',
+    tone: 'neutral',
+  };
 });
 
 function prependInlineInstruksyonLabel(html) {
   const raw = String(html || '').trim();
   if (!raw) return '';
   const plain = raw.replace(/<[^>]*>/g, '').trim();
-  if (/^instruksyon\s*:/i.test(plain)) {
+  if (/^(instruksyon|instructions)\s*:/i.test(plain)) {
     return raw;
   }
   const blockMatch = raw.match(/^(\s*<(?:p|div|span|li)(?:\s[^>]*)?>)/i);
   if (blockMatch) {
-    return `${blockMatch[1]}<strong class="instruksyon-inline-label">Instruksyon:</strong> ${raw.slice(blockMatch[1].length).trimStart()}`;
+    return `${blockMatch[1]}<strong class="instruksyon-inline-label">Instructions:</strong> ${raw.slice(blockMatch[1].length).trimStart()}`;
   }
-  return `<strong class="instruksyon-inline-label">Instruksyon:</strong> ${raw}`;
+  return `<strong class="instruksyon-inline-label">Instructions:</strong> ${raw}`;
 }
 
 const displayModuleInstructions = computed(() =>
@@ -1415,7 +1826,7 @@ function getSubpageTitle(step) {
   if (step === 1) return 'Unang Pangutana';
   if (step === 2) return 'Basaha ang Module';
   if (step === 3) return 'Kataposang Pangutana';
-  if (step === 4) return 'Ipasa ang Imong Activity';
+  if (step === 4) return 'Submit Activity';
   return '';
 }
 
@@ -1547,13 +1958,19 @@ function evaluateDeadlinePassed(rawDeadline) {
   return false;
 }
 
-function showToast(msg) {
+let toastTimer = null;
+
+function showToast(msg, duration = 3000) {
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+  }
   toastMessage.value = msg;
-  setTimeout(() => {
+  toastTimer = setTimeout(() => {
     if (toastMessage.value === msg) {
       toastMessage.value = '';
     }
-  }, 3500);
+    toastTimer = null;
+  }, duration);
 }
 
 const showUnsavedLeaveModal = ref(false);
@@ -2334,13 +2751,15 @@ function onDropFiles(e) {
 
 function addFiles(files) {
   uploadError.value = '';
-  const validExtensions = ['.jpg', '.jpeg', '.png', '.pdf'];
+  const validExtensions = ['.jpg', '.jpeg', '.png'];
+  const validMimes = ['image/jpeg', 'image/jpg', 'image/png'];
   const maxBytes = 15 * 1024 * 1024; // 15MB
 
   files.forEach((file) => {
-    const ext = '.' + file.name.split('.').pop().toLowerCase();
-    if (!validExtensions.includes(ext)) {
-      uploadError.value = `Dili suportado ang file nga "${file.name}". Palihug pag-upload og JPG, PNG, o PDF.`;
+    const ext = '.' + (file.name.split('.').pop() || '').toLowerCase();
+    const mime = String(file.type || '').toLowerCase();
+    if (!validExtensions.includes(ext) || (mime && !validMimes.includes(mime))) {
+      uploadError.value = 'Picture ra ang pwede i-upload (JPG, JPEG, PNG).';
       return;
     }
     if (file.size > maxBytes) {
@@ -2348,12 +2767,7 @@ function addFiles(files) {
       return;
     }
 
-    let previewUrl = null;
-    if (file.type.startsWith('image/')) {
-      previewUrl = URL.createObjectURL(file);
-    } else if (file.type === 'application/pdf' || ext === '.pdf') {
-      previewUrl = URL.createObjectURL(file);
-    }
+    const previewUrl = URL.createObjectURL(file);
 
     selectedFiles.value.push({
       file,
@@ -2381,12 +2795,83 @@ function formatFileSize(bytes) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
+const showNoFileWarningModal = ref(false);
+const showSubmitConfirmModal = ref(false);
+const showUnsubmitConfirmModal = ref(false);
+const isUnsubmitting = ref(false);
+
 function handleSubmitActivities() {
   if (isSubmissionClosed.value) return;
+  if (selectedFiles.value.length === 0) {
+    showNoFileWarningModal.value = true;
+    return;
+  }
+  showSubmitConfirmModal.value = true;
+}
+
+function confirmSubmitActivities() {
+  if (isSubmissionClosed.value || isSubmittingActivity.value) return;
+  showSubmitConfirmModal.value = false;
   if (isMock.value) {
     submitMockActivities();
   } else {
     submitRealActivities();
+  }
+}
+
+function handleUnsubmitClick() {
+  if (!canModifyFiles.value || isUnsubmitting.value) return;
+  showUnsubmitConfirmModal.value = true;
+}
+
+async function confirmUnsubmitActivity() {
+  if (!canModifyFiles.value || isUnsubmitting.value) return;
+  isUnsubmitting.value = true;
+  uploadError.value = '';
+
+  try {
+    let retainedFiles = [];
+    if (!isMock.value) {
+      const res = await api.post('/submissions/unsubmit', {
+        moduleId: Number(effectiveModuleId.value),
+      });
+      submissionRecord.value = res.data;
+      const serverFiles = Array.isArray(res.data?.files) ? res.data.files : [];
+      retainedFiles = serverFiles.map((sf) => ({
+        name: sf.fileName || sf.name || 'Submitted Activity',
+        size: sf.fileSize || 0,
+        type: sf.fileType || sf.mimeType || '',
+        fileUrl: sf.fileUrl || '',
+        previewUrl: sf.fileUrl ? resolveFileUrl(sf.fileUrl) : null,
+        uploadedAt: sf.submittedAt || new Date().toISOString(),
+        isUploaded: true,
+      }));
+    } else {
+      retainedFiles = (progress.value.submittedFilesMeta || []).map((f) => ({
+        ...f,
+        previewUrl: f.previewUrl || (f.fileUrl ? resolveFileUrl(f.fileUrl) : null),
+        isUploaded: true,
+      }));
+    }
+
+    selectedFiles.value = retainedFiles;
+    progress.value.activitySubmitted = false;
+    progress.value.submittedFilesMeta = [];
+    progress.value.completedAt = null;
+    saveProgress();
+    showUnsubmitConfirmModal.value = false;
+    showToast('Pwede na nimo i-edit imong files.');
+  } catch (err) {
+    console.error('Failed to unsubmit activity:', err);
+    showUnsubmitConfirmModal.value = false;
+    if (err.response?.status === 403 && (err.response?.data?.isDeadlinePassed || /deadline/i.test(err.response?.data?.error || ''))) {
+      deadlinePassedOverride.value = true;
+      uploadError.value = 'Lapas na sa deadline. Dili na ka pwede mag-upload, mag-edit, o mag-delete og file.';
+    } else {
+      uploadError.value = err.response?.data?.error || 'Wala na-unsubmit ang activity. Please try again.';
+    }
+  } finally {
+    isUnsubmitting.value = false;
   }
 }
 
@@ -2425,13 +2910,13 @@ async function submitRealActivities() {
     const uploadedFilesPayload = [];
 
     for (const f of selectedFiles.value) {
-      let uploadedFileUrl = null;
+      let uploadedFileUrl = f.isUploaded ? (f.fileUrl || null) : null;
       let uploadedFileSize = f.size || null;
       let uploadedFileType = f.type || '';
-      if (!isMock.value) {
+      if (!isMock.value && !f.isUploaded && f.file) {
         const formData = new FormData();
         formData.append('file', f.file);
-        const upRes = await api.post('/modules/upload', formData, {
+        const upRes = await api.post('/submissions/upload', formData, {
           headers: { 'Content-Type': 'multipart/form-data' }
         });
         uploadedFileUrl = upRes.data?.fileUrl;
@@ -2571,10 +3056,10 @@ async function confirmRemoveFile() {
         progress.value.completedAt = null;
       }
       saveProgress();
-      showToast('Natangtang na ang file.');
+      showToast('File removed successfully.', 3000);
     } else {
       removeFile(idx);
-      showToast('Natangtang na ang file.');
+      showToast('File removed successfully.', 3000);
     }
   } catch (err) {
     console.error('Failed to remove file:', err);
@@ -2610,13 +3095,15 @@ async function onAddMoreFilesSelected(e) {
 
   try {
     const newItems = [];
-    const validExtensions = ['.jpg', '.jpeg', '.png', '.pdf'];
+    const validExtensions = ['.jpg', '.jpeg', '.png'];
+    const validMimes = ['image/jpeg', 'image/jpg', 'image/png'];
     const maxBytes = 15 * 1024 * 1024;
 
     for (const file of files) {
-      const ext = '.' + file.name.split('.').pop().toLowerCase();
-      if (!validExtensions.includes(ext)) {
-        uploadError.value = `Dili suportado ang file nga "${file.name}". Palihug pag-upload og JPG, PNG, o PDF.`;
+      const ext = '.' + (file.name.split('.').pop() || '').toLowerCase();
+      const mime = String(file.type || '').toLowerCase();
+      if (!validExtensions.includes(ext) || (mime && !validMimes.includes(mime))) {
+        uploadError.value = 'Picture ra ang pwede i-upload (JPG, JPEG, PNG).';
         continue;
       }
       if (file.size > maxBytes) {
@@ -2624,12 +3111,7 @@ async function onAddMoreFilesSelected(e) {
         continue;
       }
 
-      let previewUrl = null;
-      if (file.type.startsWith('image/')) {
-        previewUrl = URL.createObjectURL(file);
-      } else if (file.type === 'application/pdf' || ext === '.pdf') {
-        previewUrl = URL.createObjectURL(file);
-      }
+      const previewUrl = URL.createObjectURL(file);
 
       let uploadedFileUrl = null;
       let uploadedFileSize = file.size;
@@ -2638,7 +3120,7 @@ async function onAddMoreFilesSelected(e) {
       if (!isMock.value) {
         const formData = new FormData();
         formData.append('file', file);
-        const upRes = await api.post('/modules/upload', formData, {
+        const upRes = await api.post('/submissions/upload', formData, {
           headers: { 'Content-Type': 'multipart/form-data' }
         });
         uploadedFileUrl = upRes.data?.fileUrl;
@@ -2957,39 +3439,56 @@ async function fetchModuleData() {
         return;
       }
       const subs = Array.isArray(subRes.data) ? subRes.data : [];
-      const activeSubs = subs.filter((s) => s && s.hasSubmitted !== false);
-      const allServerFiles = [];
-      activeSubs.forEach((s) => {
-        if (Array.isArray(s.files) && s.files.length > 0) {
-          s.files.forEach((f) => {
-            if (!f.fileUrl && !f.fileName && !f.name) return;
-            allServerFiles.push({
-              name: f.fileName || f.name || 'Submitted Activity',
-              size: f.fileSize || f.size || 0,
-              type: f.mimeType || f.fileType || '',
-              fileUrl: f.fileUrl || '',
-              uploadedAt: f.submittedAt || s.submittedAt || new Date().toISOString()
+      const activeSubs = subs.filter(
+        (s) => s && s.hasSubmitted !== false && String(s.status || '').toUpperCase() !== 'DRAFT'
+      );
+      const draftSubs = subs.filter(
+        (s) => s && String(s.status || '').toUpperCase() === 'DRAFT'
+      );
+      const mapServerFiles = (rows) => {
+        const list = [];
+        rows.forEach((s) => {
+          if (Array.isArray(s.files) && s.files.length > 0) {
+            s.files.forEach((f) => {
+              if (!f.fileUrl && !f.fileName && !f.name) return;
+              list.push({
+                name: f.fileName || f.name || 'Submitted Activity',
+                size: f.fileSize || f.size || 0,
+                type: f.mimeType || f.fileType || '',
+                fileUrl: f.fileUrl || '',
+                uploadedAt: f.submittedAt || s.submittedAt || new Date().toISOString()
+              });
             });
-          });
-        } else if (s.fileUrl) {
-          allServerFiles.push({
-            name: s.fileName || s.title || 'Submitted Activity',
-            size: s.fileSize || 0,
-            type: s.fileType || '',
-            fileUrl: s.fileUrl || '',
-            uploadedAt: s.submittedAt || s.createdAt || new Date().toISOString()
-          });
-        }
-      });
+          } else if (s.fileUrl) {
+            list.push({
+              name: s.fileName || s.title || 'Submitted Activity',
+              size: s.fileSize || 0,
+              type: s.fileType || '',
+              fileUrl: s.fileUrl || '',
+              uploadedAt: s.submittedAt || s.createdAt || new Date().toISOString()
+            });
+          }
+        });
+        return list;
+      };
 
+      const allServerFiles = mapServerFiles(activeSubs);
       if (activeSubs.length > 0 && allServerFiles.length > 0) {
         submissionRecord.value = activeSubs[0];
         progress.value.activitySubmitted = true;
         progress.value.submittedFilesMeta = allServerFiles;
       } else {
-        submissionRecord.value = null;
+        submissionRecord.value = draftSubs[0] || null;
         progress.value.activitySubmitted = false;
         progress.value.submittedFilesMeta = [];
+        const draftFiles = mapServerFiles(draftSubs);
+        if (draftFiles.length > 0) {
+          selectedFiles.value = draftFiles.map((df) => ({
+            ...df,
+            previewUrl: df.fileUrl ? resolveFileUrl(df.fileUrl) : null,
+            isUploaded: true,
+          }));
+        }
       }
     } catch (subErr) {
       if (subErr?.name === 'CanceledError' || subErr?.code === 'ERR_CANCELED' || subErr?.__CANCEL__) {
@@ -4121,7 +4620,7 @@ onUnmounted(() => {
   font-size: 0.875rem;
   font-weight: 600;
   border-radius: 8px;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   cursor: pointer;
@@ -4130,7 +4629,7 @@ onUnmounted(() => {
 }
 
 .add-more-btn:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .add-more-btn:disabled {
@@ -4541,6 +5040,96 @@ onUnmounted(() => {
   word-break: break-word;
 }
 
+.module-dates-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  margin-top: 0.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.module-dates-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.module-date-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.module-date-icon {
+  color: #475569;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.module-date-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.module-date-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.module-date-value {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+
+.module-deadline-status {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.module-deadline-main {
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.module-deadline-extra {
+  font-size: 0.78rem;
+  font-weight: 500;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.module-deadline-status.tone-neutral .module-deadline-main {
+  color: #475569;
+}
+
+.module-deadline-status.tone-warning .module-deadline-main {
+  color: #d97706;
+}
+
+.module-deadline-status.tone-expired .module-deadline-main,
+.module-deadline-status.tone-expired .module-deadline-extra {
+  color: #dc2626;
+}
+
 .module-instructions-inline {
   font-size: 0.875rem;
   font-weight: 400;
@@ -4549,6 +5138,11 @@ onUnmounted(() => {
   margin: 0.25rem 0 0;
   white-space: pre-line;
   word-break: break-word;
+}
+
+.module-instructions-inline :deep(.instruksyon-inline-label) {
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .rich-instructions-content {
@@ -5025,14 +5619,14 @@ onUnmounted(() => {
 }
 
 .activity-btn.btn-primary {
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
-  border: 1.5px solid #2563eb;
+  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
 }
 
 .activity-btn.btn-primary:hover:not(:disabled) {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .activity-btn.btn-secondary {
@@ -5055,19 +5649,19 @@ onUnmounted(() => {
 }
 
 .btn-primary {
-  background: #165dfc;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #124ecc;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-outline {
   background: #ffffff;
   color: #165dfc;
-  border: 1.5px solid #165dfc;
+  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
 }
 
 .btn-outline:hover:not(:disabled) {
@@ -5905,231 +6499,655 @@ onUnmounted(() => {
 }
 
 /* ============================================================ */
-/* Guided Module Details View (UCD Iteration 1)                 */
+/* MODULE DETAILS OVERVIEW (Step-by-Step Checklist Style)       */
 /* ============================================================ */
-.guided-module-view {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
+.module-details-container {
   width: 100%;
-  padding-bottom: 1.5rem;
-}
-
-.guided-main-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 1.35rem 1.15rem;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 0 1.25rem;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
   gap: 0.75rem;
 }
 
-.guided-module-title {
+.module-header-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1.15rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+
+.header-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.module-strand-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.1rem;
+}
+
+.module-code-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.module-strand-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #475569;
+  line-height: 1.3;
+}
+
+.module-main-title {
   font-size: 1.25rem;
   font-weight: 800;
-  color: #0b1e36;
-  line-height: 1.3;
+  color: #0f172a;
+  line-height: 1.35;
   margin: 0;
   word-break: break-word;
 }
 
-.guided-icon-circle {
-  width: 72px;
-  height: 72px;
-  border-radius: 18px;
+.module-dates-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  margin-top: 0.25rem;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0.25rem 0;
-}
-
-.guided-icon-circle.is-primary {
-  background: #eff6ff;
-  color: #165dfc;
-  border: 1px solid #dbeafe;
-}
-
-.guided-icon-circle.is-submitted {
-  background: #f0fdf4;
-  color: #16a34a;
-  border: 1px solid #bbf7d0;
-}
-
-.guided-activity-heading {
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: #0b1e36;
-  margin: 0;
-  line-height: 1.25;
-}
-
-.guided-activity-desc {
-  font-size: 0.95rem;
-  color: #475569;
-  line-height: 1.45;
-  margin: 0;
-  max-width: 320px;
-}
-
-.guided-submission-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
   gap: 0.5rem;
-  margin-top: 0.15rem;
 }
 
-.guided-status-badge {
-  display: inline-flex;
+.module-dates-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.module-date-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.module-date-icon {
+  color: #475569;
+  display: flex;
   align-items: center;
-  padding: 0.25rem 0.7rem;
-  border-radius: 9999px;
-  font-size: 0.82rem;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.module-date-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.module-date-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.module-date-value {
+  font-size: 0.84rem;
   font-weight: 700;
-  background: #f0fdf4;
-  color: #16a34a;
-  border: 1px solid #bbf7d0;
+  color: #0f172a;
+  line-height: 1.25;
+  overflow-wrap: break-word;
 }
 
-.guided-status-badge.is-reviewed {
-  background: #eff6ff;
-  color: #165dfc;
-  border-color: #bfdbfe;
+.module-deadline-status {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
 }
 
-.guided-files-count {
-  font-size: 0.85rem;
+.module-deadline-main {
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.module-deadline-extra {
+  font-size: 0.78rem;
+  font-weight: 500;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.module-deadline-status.tone-neutral .module-deadline-main {
+  color: #475569;
+}
+
+.module-deadline-status.tone-warning .module-deadline-main {
+  color: #d97706;
+}
+
+.module-deadline-status.tone-expired .module-deadline-main,
+.module-deadline-status.tone-expired .module-deadline-extra {
+  color: #dc2626;
+}
+
+.module-instructions-inline {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: #475569;
+  line-height: 1.55;
+  margin: 0.25rem 0 0;
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.module-instructions-inline :deep(.instruksyon-inline-label) {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.rich-instructions-content {
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+.rich-instructions-content :deep(p) {
+  margin: 0 0 0.45rem;
+}
+
+.rich-instructions-content :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.rich-instructions-content :deep(ul) {
+  margin: 0.35rem 0 0.45rem;
+  padding-left: 1.3rem;
+  list-style-type: disc;
+}
+
+.rich-instructions-content :deep(ol) {
+  margin: 0.35rem 0 0.45rem;
+  padding-left: 1.3rem;
+  list-style-type: decimal;
+}
+
+.rich-instructions-content :deep(li) {
+  margin-bottom: 0.15rem;
+}
+
+.rich-instructions-content :deep(li p) {
+  margin: 0;
+}
+
+.overview-divider {
+  width: 100%;
+  height: 1px;
+  background-color: #f1f5f9;
+  margin: 0.15rem 0;
+  border: none;
+}
+
+.header-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.header-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.header-progress-label {
+  font-size: 0.825rem;
   font-weight: 600;
   color: #475569;
 }
 
-.guided-primary-btn {
+.header-progress-percent {
+  font-size: 0.825rem;
+  font-weight: 700;
+  color: #2563eb;
+}
+
+.header-progress-track {
   width: 100%;
-  min-height: 52px;
-  padding: 0.85rem 1.25rem;
-  margin-top: 0.4rem;
-  background: #165dfc;
-  color: #ffffff;
-  font-size: 1.05rem;
-  font-weight: 800;
-  border: none;
-  border-radius: 14px;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-  -webkit-tap-highlight-color: transparent;
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 9999px;
+  overflow: hidden;
 }
 
-.guided-primary-btn:hover {
-  background: #0d4ed8;
+.header-progress-fill {
+  height: 100%;
+  background: #2563eb;
+  border-radius: 9999px;
+  transition: width 0.3s ease;
 }
 
-.guided-secondary-wrap {
+.learning-activities-section {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.85rem;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
 }
 
-.guided-secondary-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.guided-secondary-btn {
-  flex: 1 1 0%;
-  min-width: 145px;
-  min-height: 44px;
-  padding: 0.55rem 0.85rem;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+.activities-info-card {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
   border-radius: 12px;
-  color: #334155;
+  padding: 1rem 1.15rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.activities-info-icon-wrap {
+  color: #2563eb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.activities-info-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+
+.activities-info-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+  padding: 0;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.activities-info-desc {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #475569;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  word-break: break-word;
+}
+
+.activities-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.activity-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  transition: border-color 0.2s ease;
+  overflow: hidden;
+}
+
+.activity-card.is-active-step {
+  border: 2px solid #2563eb;
+}
+
+.activity-card.is-completed {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.activity-card.is-locked {
+  border: 1px solid #e2e8f0;
+  background: #fbfcfd;
+}
+
+.card-top-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.card-icon-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 0.85rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  background: #f1f5f9;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+.card-icon-badge.badge-active {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.card-icon-badge.badge-completed {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+.card-icon-badge.badge-locked {
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+
+.card-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 auto;
+  margin-right: 0.5rem;
+}
+
+.card-step-label {
+  font-size: 0.6875rem;
   font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+.card-activity-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+  line-height: 1.3;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.card-status-col {
+  margin-left: auto;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.card-status-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  cursor: pointer;
-}
-
-.guided-secondary-btn:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
-}
-
-.guided-drawer-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 0.85rem;
-}
-
-.guided-completed-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.guided-completed-item {
-  width: 100%;
-  min-height: 46px;
-  padding: 0.65rem 0.8rem;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  text-align: left;
-  cursor: pointer;
-  color: #0b1e36;
-  font-size: 0.9rem;
+  font-size: 0.7rem;
   font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
-.guided-completed-item:hover {
-  border-color: #165dfc;
-  background: #eff6ff;
-}
-
-.guided-completed-check {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: #dcfce7;
+.card-status-pill.status-completed {
+  background: #f0fdf4;
   color: #16a34a;
+  border: 1px solid #bbf7d0;
+}
+
+.card-status-pill.status-locked {
+  background: #f1f5f9;
+  color: #94a3b8;
+  border: 1px solid #e2e8f0;
+}
+
+.card-status-pill.status-in-progress {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+
+.card-status-pill.status-ready {
+  background: #f8fafc;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.card-description {
+  font-size: 0.825rem;
+  color: #64748b;
+  line-height: 1.4;
+  margin: 0.45rem 0 0.65rem 0;
+}
+
+.card-bottom-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-top: 1px solid #f1f5f9;
+  padding-top: 0.65rem;
 }
 
-.guided-completed-label {
-  flex: 1;
+.card-bottom-left {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
   min-width: 0;
 }
 
-.guided-completed-arrow {
-  color: #64748b;
-  flex-shrink: 0;
+.card-submission-meta-col {
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 
-.guided-instructions-body {
-  font-size: 0.9rem;
-  color: #334155;
-  line-height: 1.5;
-  text-align: left;
-  font-weight: 400;
+.card-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.785rem;
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  white-space: nowrap;
 }
 
-.guided-instructions-body :deep(.instruksyon-inline-label) {
+.card-score-pill .score-label {
+  font-weight: 600;
+  color: #166534;
+}
+
+.card-score-pill .score-val {
+  font-weight: 800;
+  color: #15803d;
+}
+
+.card-reading-progress {
+  font-size: 0.775rem;
+  font-weight: 600;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.card-submission-meta {
+  font-size: 0.775rem;
+  font-weight: 600;
+  color: #15803d;
+}
+
+.card-review-pill {
+  font-size: 0.72rem;
   font-weight: 700;
-  color: #0b1e36;
+  padding: 0.18rem 0.5rem;
+  border-radius: 6px;
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.card-review-pill.is-reviewed {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.card-deadline-closed {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #dc2626;
+}
+
+.card-deadline-date {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.card-bottom-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+}
+
+.activity-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 1.15rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  font-family: inherit;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+
+.activity-btn.btn-primary {
+  background: var(--btn-primary-bg, #1d4ed8);
+  color: #ffffff;
+  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
+}
+
+.activity-btn.btn-primary:hover:not(:disabled) {
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
+}
+
+.activity-btn.btn-locked {
+  background: #f1f5f9;
+  color: #94a3b8;
+  border: 1.5px solid #e2e8f0;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .module-header-card {
+    padding: 1rem 1.15rem;
+  }
+  .module-main-title {
+    font-size: 1.15rem;
+  }
+  .activities-info-card {
+    padding: 0.9rem 1rem;
+    gap: 0.65rem;
+  }
+  .activities-info-title {
+    font-size: 1rem;
+  }
+  .activities-info-desc {
+    font-size: 0.85rem;
+  }
+  .activity-card {
+    padding: 1rem 1.15rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .module-header-card,
+  .activity-card {
+    padding: 0.9rem 1rem;
+  }
+  .card-icon-badge {
+    width: 28px;
+    height: 28px;
+    font-size: 0.75rem;
+  }
+  .card-activity-title {
+    font-size: 0.875rem;
+  }
+  .card-status-pill {
+    font-size: 0.65rem;
+    padding: 0.18rem 0.45rem;
+  }
+  .card-description {
+    font-size: 0.785rem;
+  }
+  .activity-btn {
+    padding: 0 0.9rem;
+    font-size: 0.84rem;
+  }
 }
 
 .subpage-title-counter-row {
@@ -6151,6 +7169,89 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
+.dropzone-title-text {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #0b1e36;
+  margin-bottom: 0.15rem;
+}
+
+.files-subhint {
+  font-size: 0.8rem;
+  color: #64748b;
+  margin: -0.25rem 0 0.65rem;
+}
+
+.action-helper-text {
+  font-size: 0.8rem;
+  color: #64748b;
+  text-align: center;
+  margin: 0.45rem 0 0;
+  line-height: 1.4;
+}
+
+.btn-unsubmit-outline {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.75rem 1.25rem;
+  background: #ffffff;
+  color: #165dfc;
+  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
+  border-radius: 12px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn-unsubmit-outline:hover:not(:disabled) {
+  background: #eff6ff;
+}
+
+.btn-unsubmit-outline:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.no-file-modal-box {
+  text-align: center;
+}
+
+.no-file-modal-actions,
+.centered-modal-actions {
+  justify-content: center;
+}
+
+.centered-modal-actions .modal-btn {
+  min-width: 112px;
+}
+
+.warning-icon-circle {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 0.75rem;
+  border-radius: 50%;
+  background: #fffbeb;
+  border: 1.5px solid #fde68a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-primary-btn {
+  background: var(--btn-primary-bg, #1d4ed8);
+  color: #ffffff;
+  border: none;
+}
+
+.modal-primary-btn:hover:not(:disabled) {
+  background: var(--btn-primary-hover, #1e40af);
+}
+
 .translate-action-row {
   margin-top: 0.55rem;
   margin-bottom: 0.5rem;
@@ -6165,6 +7266,8 @@ onUnmounted(() => {
   color: #0b1e36;
   line-height: 1.5;
   white-space: pre-line;
+  overflow-wrap: break-word;
+  word-break: break-word;
   margin-bottom: 0.75rem;
 }
 

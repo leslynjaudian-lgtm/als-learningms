@@ -241,7 +241,7 @@
       </div>
 
       <!-- Wizard Body -->
-      <div class="wizard-body-content">
+      <div ref="wizardBodyRef" class="wizard-body-content">
         <!-- STEP 1: MODULE INFORMATION -->
         <div v-if="currentStepIndex === 0" class="step-form-pane">
           <div class="pane-header-info">
@@ -249,27 +249,21 @@
             <p>Define the title, instructions, target ALS level, learning strand, learning center, learning strand code, and learner assignments.</p>
           </div>
 
-          <!-- Step 1 Validation Warning Message -->
-          <div v-if="step1ErrorMessage" class="form-error-banner">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="8" x2="12" y2="12"/>
-              <line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-            <span>{{ step1ErrorMessage }}</span>
-          </div>
-
           <div class="form-grid-2">
             <!-- ROW 1 — FULL WIDTH: Module Title * -->
             <div class="field-item full-width">
-              <label class="field-lbl">Module Title <span class="req">*</span></label>
+              <label class="field-lbl" for="step1-title">Module Title <span class="req">*</span></label>
               <input
+                id="step1-title"
                 v-model="newModule.title"
                 type="text"
                 class="field-input-box"
+                :class="{ 'field-has-error': Boolean(step1Errors.title) }"
                 placeholder="e.g., Communication Skills: Reading Comprehension"
                 required
+                @input="clearStep1Error('title')"
               />
+              <span v-if="step1Errors.title" class="field-error-text">{{ step1Errors.title }}</span>
             </div>
 
             <!-- ROW 2 — FULL WIDTH: Instructions -->
@@ -299,12 +293,14 @@
             </div>
 
             <div class="field-item">
-              <label class="field-lbl">Learning Strand <span class="req">*</span></label>
+              <label class="field-lbl" for="step1-learning-strand">Learning Strand <span class="req">*</span></label>
               <select
+                id="step1-learning-strand"
                 v-model="newModule.learningAreaId"
                 class="field-select-box"
+                :class="{ 'field-has-error': Boolean(step1Errors.learningAreaId) }"
                 required
-                @change="syncSelectedLearningStrand"
+                @change="onLearningStrandChange"
               >
                 <option value="" disabled>
                   {{ loadingLearningAreas ? 'Loading Learning Strands...' : 'Select Learning Strand' }}
@@ -313,17 +309,26 @@
                   {{ area.name }}
                 </option>
               </select>
+              <span v-if="step1Errors.learningAreaId" class="field-error-text">{{ step1Errors.learningAreaId }}</span>
             </div>
 
             <!-- ROW 2 — TWO COLUMNS: Learning Center * | Learning Strand Code * -->
             <div class="field-item">
-              <label class="field-lbl">Learning Center <span class="req">*</span></label>
-              <select v-model="newModule.learningCenterId" class="field-select-box" required>
+              <label class="field-lbl" for="step1-learning-center">Learning Center <span class="req">*</span></label>
+              <select
+                id="step1-learning-center"
+                v-model="newModule.learningCenterId"
+                class="field-select-box"
+                :class="{ 'field-has-error': Boolean(step1Errors.learningCenterId) }"
+                required
+                @change="clearStep1Error('learningCenterId')"
+              >
                 <option value="" disabled>Select Assigned Learning Center</option>
                 <option v-for="c in availableLearningCenters" :key="c.id" :value="c.id">
                   {{ c.name }}
                 </option>
               </select>
+              <span v-if="step1Errors.learningCenterId" class="field-error-text">{{ step1Errors.learningCenterId }}</span>
             </div>
 
             <div class="field-item">
@@ -340,37 +345,51 @@
             </div>
 
             <!-- ROW 3 — FULL WIDTH: Assign Module To * -->
-            <AssignModuleToDropdown
-              v-model:is-all-learners="newModule.isAllLearners"
-              v-model:selected-learner-ids="newModule.selectedLearnerIds"
-              :eligible-learners="eligibleLearners"
-              :active-level="activeLevel"
-              :center-name="currentSelectedCenterName"
-              label-id="assign-module-label"
-            />
+            <div
+              id="step1-assign-learners"
+              class="field-item full-width"
+              :class="{ 'assign-has-error': Boolean(step1Errors.learners) }"
+            >
+              <AssignModuleToDropdown
+                v-model:is-all-learners="newModule.isAllLearners"
+                v-model:selected-learner-ids="newModule.selectedLearnerIds"
+                :eligible-learners="eligibleLearners"
+                :active-level="activeLevel"
+                :center-name="currentSelectedCenterName"
+                label-id="assign-module-label"
+              />
+              <span v-if="step1Errors.learners" class="field-error-text">{{ step1Errors.learners }}</span>
+            </div>
 
             <!-- ROW 5 — TWO COLUMNS: Date Started * | Date Ended * -->
             <div class="field-item">
-              <label class="field-lbl">Date Started <span class="req">*</span></label>
+              <label class="field-lbl" for="step1-date-started">Date Started <span class="req">*</span></label>
               <input
+                id="step1-date-started"
                 v-model="newModule.dateStarted"
                 type="date"
                 class="field-input-box"
+                :class="{ 'field-has-error': Boolean(step1Errors.dateStarted) }"
                 required
+                @input="onDateStartedChange"
               />
+              <span v-if="step1Errors.dateStarted" class="field-error-text">{{ step1Errors.dateStarted }}</span>
             </div>
 
             <div class="field-item">
-              <label class="field-lbl">Date Ended <span class="req">*</span></label>
+              <label class="field-lbl" for="step1-date-ended">Date Ended <span class="req">*</span></label>
               <input
+                id="step1-date-ended"
                 v-model="newModule.dateEnded"
                 type="date"
                 class="field-input-box"
+                :class="{ 'field-has-error': Boolean(step1Errors.dateEnded || dateRangeError) }"
                 :min="newModule.dateStarted || undefined"
                 required
+                @input="clearStep1Error('dateEnded')"
               />
-              <span v-if="dateRangeError" class="field-error-text">
-                {{ dateRangeError }}
+              <span v-if="step1Errors.dateEnded || dateRangeError" class="field-error-text">
+                {{ step1Errors.dateEnded || dateRangeError }}
               </span>
             </div>
           </div>
@@ -391,87 +410,105 @@
             />
           </div>
 
-          <!-- Step 2 Validation Warning Message -->
-          <div v-if="step2ErrorMessage" class="form-error-banner">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="8" x2="12" y2="12"/>
-              <line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-            <span>{{ step2ErrorMessage }}</span>
-          </div>
-
           <!-- Pre-Test Questions List -->
-          <div class="gf-questions-container">
+          <div id="preTest-questions-list" class="gf-questions-container">
+            <span v-if="step2ListError" class="field-error-text">{{ step2ListError }}</span>
             <div
               v-for="(q, qIdx) in newModule.preTest"
               :key="q.uid || qIdx"
               :id="`preTest-q-card-${qIdx}`"
+              :data-question-uid="q.uid || `preTest-${qIdx}`"
               class="gf-question-card"
+              :class="{ 'gf-card-has-error': hasQuestionErrors(q) }"
             >
               <!-- Question Input Row -->
               <div class="gf-question-row">
                 <span class="gf-question-number">{{ qIdx + 1 }}.</span>
                 <input
+                  :id="`preTest-q-prompt-${qIdx}`"
                   v-model="q.prompt"
                   type="text"
                   class="gf-question-input"
+                  :class="{ 'field-has-error': Boolean(q.validationErrors?.prompt) }"
                   placeholder="Type question here."
-                  @input="step2ErrorMessage = ''"
+                  @input="clearQuestionPromptError(q)"
                 />
               </div>
+              <span v-if="q.validationErrors?.prompt" class="field-error-text gf-inline-err">
+                {{ q.validationErrors.prompt }}
+              </span>
 
               <!-- Vertical Multiple-Choice Options List -->
               <div class="gf-options-list">
                 <div
                   v-for="(choice, cIdx) in q.choices"
                   :key="cIdx"
-                  class="gf-option-row"
-                  :class="{
-                    'is-correct-choice': q.correctAnswer === cIdx
-                  }"
+                  class="gf-option-item-wrap"
                 >
-                  <input
-                    type="radio"
-                    class="gf-option-radio"
-                    :name="`pretest-correct-${q.uid || qIdx}`"
-                    :value="cIdx"
-                    :checked="q.correctAnswer === cIdx"
-                    title="Click circle to select as correct answer"
-                    @change="selectCorrectAnswer(q, cIdx, 'preTest')"
-                  />
-                  <input
-                    :id="`option-input-preTest-${q.uid || qIdx}-${cIdx}`"
-                    :ref="(el) => setOptionInputRef(`preTest-${q.uid || qIdx}-${cIdx}`, el)"
-                    v-model="q.choices[cIdx]"
-                    type="text"
-                    class="gf-option-input"
-                    placeholder="Type option here."
-                    @input="step2ErrorMessage = ''"
-                  />
-                  <span
-                    v-if="q.correctAnswer === cIdx"
-                    class="gf-correct-tag"
+                  <div
+                    class="gf-option-row"
+                    :class="{
+                      'is-correct-choice': q.correctAnswer === cIdx
+                    }"
                   >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="20 6 9 17 4 12"/>
-                    </svg>
-                    <span>Correct</span>
+                    <input
+                      type="radio"
+                      class="gf-option-radio"
+                      :name="`pretest-correct-${q.uid || qIdx}`"
+                      :value="cIdx"
+                      :checked="q.correctAnswer === cIdx"
+                      title="Click circle to select as correct answer"
+                      @change="selectCorrectAnswer(q, cIdx, 'preTest')"
+                    />
+                    <input
+                      :id="`option-input-preTest-${q.uid || qIdx}-${cIdx}`"
+                      :ref="(el) => setOptionInputRef(`preTest-${q.uid || qIdx}-${cIdx}`, el)"
+                      v-model="q.choices[cIdx]"
+                      type="text"
+                      class="gf-option-input"
+                      :class="{ 'field-has-error': Boolean(q.validationErrors?.choices?.[cIdx]) }"
+                      placeholder="Type option here."
+                      @input="clearQuestionChoiceError(q, cIdx)"
+                    />
+                    <span
+                      v-if="q.correctAnswer === cIdx"
+                      class="gf-correct-tag"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12"/>
+                      </svg>
+                      <span>Correct</span>
+                    </span>
+                    <button
+                      type="button"
+                      class="gf-remove-option-btn"
+                      title="Remove option"
+                      aria-label="Remove option"
+                      @click="removeOptionFromQuestion(q, cIdx, 'preTest')"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                      </svg>
+                    </button>
+                  </div>
+                  <span v-if="q.validationErrors?.choices?.[cIdx]" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.choices[cIdx] }}
                   </span>
-                  <button
-                    type="button"
-                    class="gf-remove-option-btn"
-                    title="Remove option"
-                    aria-label="Remove option"
-                    @click="removeOptionFromQuestion(q, cIdx, 'preTest')"
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <line x1="18" y1="6" x2="6" y2="18"/>
-                      <line x1="6" y1="6" x2="18" y2="18"/>
-                    </svg>
-                  </button>
                 </div>
               </div>
+              <span v-if="q.validationErrors?.choicesCount" class="field-error-text gf-inline-err">
+                {{ q.validationErrors.choicesCount }}
+              </span>
+              <span v-if="q.validationErrors?.emptyChoices" class="field-error-text gf-inline-err">
+                {{ q.validationErrors.emptyChoices }}
+              </span>
+              <span v-if="q.validationErrors?.duplicateChoice" class="field-error-text gf-inline-err">
+                {{ q.validationErrors.duplicateChoice }}
+              </span>
+              <span v-if="q.validationErrors?.correctAnswer" class="field-error-text gf-inline-err">
+                {{ q.validationErrors.correctAnswer }}
+              </span>
 
               <!-- Add Option Control -->
               <div class="gf-add-option-row">
@@ -488,18 +525,33 @@
               <!-- Inline Feedback Section (Correct Answer & Incorrect Answer Feedback) -->
               <div
                 v-if="isFeedbackVisible(q)"
+                :id="`feedback-panel-${q.uid || qIdx}`"
                 class="gf-inline-feedback-container"
               >
                 <div class="gf-inline-feedback-header">
                   <span class="gf-inline-feedback-title">Question Feedback</span>
-                  <button
-                    type="button"
-                    class="gf-feedback-save-btn"
-                    title="Save question feedback"
-                    @click="saveQuestionFeedback(q)"
-                  >
-                    Save
-                  </button>
+                  <div class="gf-inline-feedback-actions">
+                    <button
+                      type="button"
+                      class="gf-feedback-save-btn"
+                      title="Save question feedback"
+                      @click="saveQuestionFeedback(q)"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      class="gf-feedback-close-btn"
+                      title="Close Feedback"
+                      aria-label="Close Feedback"
+                      @click="closeQuestionFeedback(q)"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                      </svg>
+                    </button>
+                  </div>
                 </div>
 
                 <div v-if="q.feedbackError" class="gf-feedback-error-msg" role="alert">
@@ -522,6 +574,7 @@
                     <span class="gf-feedback-helper-text">Feedback displayed when the learner selects the correct answer.</span>
                   </div>
                   <textarea
+                    :id="`feedback-correct-${q.uid || qIdx}`"
                     v-model="q.correctFeedback"
                     rows="2"
                     class="gf-feedback-input"
@@ -559,9 +612,10 @@
                     class="gf-add-feedback-btn"
                     :class="{
                       'has-feedback': q.correctFeedback?.trim() || q.incorrectFeedback?.trim(),
-                      'is-open': isFeedbackVisible(q)
+                      'is-open': isFeedbackVisible(q),
+                      'gf-feedback-btn-error': Boolean(q.validationErrors?.correctFeedback || q.validationErrors?.incorrectFeedback)
                     }"
-                    @click="toggleQuestionFeedback(q)"
+                    @click="toggleQuestionFeedback(q, qIdx)"
                   >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
@@ -594,6 +648,17 @@
                     <span>Delete</span>
                   </button>
                 </div>
+              </div>
+              <div
+                v-if="q.validationErrors?.correctFeedback || q.validationErrors?.incorrectFeedback"
+                class="gf-feedback-validation-list"
+              >
+                <span v-if="q.validationErrors?.correctFeedback" class="field-error-text">
+                  {{ q.validationErrors.correctFeedback }}
+                </span>
+                <span v-if="q.validationErrors?.incorrectFeedback" class="field-error-text">
+                  {{ q.validationErrors.incorrectFeedback }}
+                </span>
               </div>
             </div>
           </div>
@@ -699,87 +764,105 @@
             />
           </div>
 
-          <!-- Step 4 Validation Warning Message -->
-          <div v-if="step4ErrorMessage" class="form-error-banner">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="8" x2="12" y2="12"/>
-              <line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-            <span>{{ step4ErrorMessage }}</span>
-          </div>
-
           <!-- Post-Test Questions List -->
-          <div class="gf-questions-container">
+          <div id="postTest-questions-list" class="gf-questions-container">
+            <span v-if="step4ListError" class="field-error-text">{{ step4ListError }}</span>
             <div
               v-for="(q, qIdx) in newModule.postTest"
               :key="q.uid || qIdx"
               :id="`postTest-q-card-${qIdx}`"
+              :data-question-uid="q.uid || `postTest-${qIdx}`"
               class="gf-question-card"
+              :class="{ 'gf-card-has-error': hasQuestionErrors(q) }"
             >
               <!-- Question Input Row -->
               <div class="gf-question-row">
                 <span class="gf-question-number">{{ qIdx + 1 }}.</span>
                 <input
+                  :id="`postTest-q-prompt-${qIdx}`"
                   v-model="q.prompt"
                   type="text"
                   class="gf-question-input"
+                  :class="{ 'field-has-error': Boolean(q.validationErrors?.prompt) }"
                   placeholder="Type question here."
-                  @input="step4ErrorMessage = ''"
+                  @input="clearQuestionPromptError(q)"
                 />
               </div>
+              <span v-if="q.validationErrors?.prompt" class="field-error-text gf-inline-err">
+                {{ q.validationErrors.prompt }}
+              </span>
 
               <!-- Vertical Multiple-Choice Options List -->
               <div class="gf-options-list">
                 <div
                   v-for="(choice, cIdx) in q.choices"
                   :key="cIdx"
-                  class="gf-option-row"
-                  :class="{
-                    'is-correct-choice': q.correctAnswer === cIdx
-                  }"
+                  class="gf-option-item-wrap"
                 >
-                  <input
-                    type="radio"
-                    class="gf-option-radio"
-                    :name="`posttest-correct-${q.uid || qIdx}`"
-                    :value="cIdx"
-                    :checked="q.correctAnswer === cIdx"
-                    title="Click circle to select as correct answer"
-                    @change="selectCorrectAnswer(q, cIdx, 'postTest')"
-                  />
-                  <input
-                    :id="`option-input-postTest-${q.uid || qIdx}-${cIdx}`"
-                    :ref="(el) => setOptionInputRef(`postTest-${q.uid || qIdx}-${cIdx}`, el)"
-                    v-model="q.choices[cIdx]"
-                    type="text"
-                    class="gf-option-input"
-                    placeholder="Type option here."
-                    @input="step4ErrorMessage = ''"
-                  />
-                  <span
-                    v-if="q.correctAnswer === cIdx"
-                    class="gf-correct-tag"
+                  <div
+                    class="gf-option-row"
+                    :class="{
+                      'is-correct-choice': q.correctAnswer === cIdx
+                    }"
                   >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="20 6 9 17 4 12"/>
-                    </svg>
-                    <span>Correct</span>
+                    <input
+                      type="radio"
+                      class="gf-option-radio"
+                      :name="`posttest-correct-${q.uid || qIdx}`"
+                      :value="cIdx"
+                      :checked="q.correctAnswer === cIdx"
+                      title="Click circle to select as correct answer"
+                      @change="selectCorrectAnswer(q, cIdx, 'postTest')"
+                    />
+                    <input
+                      :id="`option-input-postTest-${q.uid || qIdx}-${cIdx}`"
+                      :ref="(el) => setOptionInputRef(`postTest-${q.uid || qIdx}-${cIdx}`, el)"
+                      v-model="q.choices[cIdx]"
+                      type="text"
+                      class="gf-option-input"
+                      :class="{ 'field-has-error': Boolean(q.validationErrors?.choices?.[cIdx]) }"
+                      placeholder="Type option here."
+                      @input="clearQuestionChoiceError(q, cIdx)"
+                    />
+                    <span
+                      v-if="q.correctAnswer === cIdx"
+                      class="gf-correct-tag"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12"/>
+                      </svg>
+                      <span>Correct</span>
+                    </span>
+                    <button
+                      type="button"
+                      class="gf-remove-option-btn"
+                      title="Remove option"
+                      aria-label="Remove option"
+                      @click="removeOptionFromQuestion(q, cIdx, 'postTest')"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                      </svg>
+                    </button>
+                  </div>
+                  <span v-if="q.validationErrors?.choices?.[cIdx]" class="field-error-text gf-inline-err">
+                    {{ q.validationErrors.choices[cIdx] }}
                   </span>
-                  <button
-                    type="button"
-                    class="gf-remove-option-btn"
-                    title="Remove option"
-                    aria-label="Remove option"
-                    @click="removeOptionFromQuestion(q, cIdx, 'postTest')"
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <line x1="18" y1="6" x2="6" y2="18"/>
-                      <line x1="6" y1="6" x2="18" y2="18"/>
-                    </svg>
-                  </button>
                 </div>
               </div>
+              <span v-if="q.validationErrors?.choicesCount" class="field-error-text gf-inline-err">
+                {{ q.validationErrors.choicesCount }}
+              </span>
+              <span v-if="q.validationErrors?.emptyChoices" class="field-error-text gf-inline-err">
+                {{ q.validationErrors.emptyChoices }}
+              </span>
+              <span v-if="q.validationErrors?.duplicateChoice" class="field-error-text gf-inline-err">
+                {{ q.validationErrors.duplicateChoice }}
+              </span>
+              <span v-if="q.validationErrors?.correctAnswer" class="field-error-text gf-inline-err">
+                {{ q.validationErrors.correctAnswer }}
+              </span>
 
               <!-- Add Option Control -->
               <div class="gf-add-option-row">
@@ -796,18 +879,33 @@
               <!-- Inline Feedback Section (Correct Answer & Incorrect Answer Feedback) -->
               <div
                 v-if="isFeedbackVisible(q)"
+                :id="`feedback-panel-${q.uid || qIdx}`"
                 class="gf-inline-feedback-container"
               >
                 <div class="gf-inline-feedback-header">
                   <span class="gf-inline-feedback-title">Question Feedback</span>
-                  <button
-                    type="button"
-                    class="gf-feedback-save-btn"
-                    title="Save question feedback"
-                    @click="saveQuestionFeedback(q)"
-                  >
-                    Save
-                  </button>
+                  <div class="gf-inline-feedback-actions">
+                    <button
+                      type="button"
+                      class="gf-feedback-save-btn"
+                      title="Save question feedback"
+                      @click="saveQuestionFeedback(q)"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      class="gf-feedback-close-btn"
+                      title="Close Feedback"
+                      aria-label="Close Feedback"
+                      @click="closeQuestionFeedback(q)"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                      </svg>
+                    </button>
+                  </div>
                 </div>
 
                 <div v-if="q.feedbackError" class="gf-feedback-error-msg" role="alert">
@@ -830,6 +928,7 @@
                     <span class="gf-feedback-helper-text">Feedback displayed when the learner selects the correct answer.</span>
                   </div>
                   <textarea
+                    :id="`feedback-correct-${q.uid || qIdx}`"
                     v-model="q.correctFeedback"
                     rows="2"
                     class="gf-feedback-input"
@@ -867,9 +966,10 @@
                     class="gf-add-feedback-btn"
                     :class="{
                       'has-feedback': q.correctFeedback?.trim() || q.incorrectFeedback?.trim(),
-                      'is-open': isFeedbackVisible(q)
+                      'is-open': isFeedbackVisible(q),
+                      'gf-feedback-btn-error': Boolean(q.validationErrors?.correctFeedback || q.validationErrors?.incorrectFeedback)
                     }"
-                    @click="toggleQuestionFeedback(q)"
+                    @click="toggleQuestionFeedback(q, qIdx)"
                   >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
@@ -902,6 +1002,17 @@
                     <span>Delete</span>
                   </button>
                 </div>
+              </div>
+              <div
+                v-if="q.validationErrors?.correctFeedback || q.validationErrors?.incorrectFeedback"
+                class="gf-feedback-validation-list"
+              >
+                <span v-if="q.validationErrors?.correctFeedback" class="field-error-text">
+                  {{ q.validationErrors.correctFeedback }}
+                </span>
+                <span v-if="q.validationErrors?.incorrectFeedback" class="field-error-text">
+                  {{ q.validationErrors.incorrectFeedback }}
+                </span>
               </div>
             </div>
           </div>
@@ -1155,9 +1266,133 @@ const learnerDropdownOpen = ref(false);
 // Module creation wizard state
 const isCreatingModule = ref(false);
 const currentStepIndex = ref(0);
-const step1ErrorMessage = ref('');
-const step2ErrorMessage = ref('');
-const step4ErrorMessage = ref('');
+const step1Errors = reactive({
+  title: '',
+  learningAreaId: '',
+  learningCenterId: '',
+  learners: '',
+  dateStarted: '',
+  dateEnded: '',
+});
+const step2ListError = ref('');
+const step4ListError = ref('');
+
+function clearAllStepErrors() {
+  step1Errors.title = '';
+  step1Errors.learningAreaId = '';
+  step1Errors.learningCenterId = '';
+  step1Errors.learners = '';
+  step1Errors.dateStarted = '';
+  step1Errors.dateEnded = '';
+  step2ListError.value = '';
+  step4ListError.value = '';
+  for (const q of newModule.preTest || []) {
+    q.validationErrors = null;
+  }
+  for (const q of newModule.postTest || []) {
+    q.validationErrors = null;
+  }
+}
+
+function clearStep1Error(field) {
+  if (field && step1Errors[field] !== undefined) {
+    step1Errors[field] = '';
+  }
+}
+
+function onLearningStrandChange() {
+  clearStep1Error('learningAreaId');
+  syncSelectedLearningStrand();
+}
+
+function onDateStartedChange() {
+  clearStep1Error('dateStarted');
+  if (newModule.dateEnded && (!newModule.dateStarted || new Date(newModule.dateEnded) >= new Date(newModule.dateStarted))) {
+    clearStep1Error('dateEnded');
+  }
+}
+
+function scrollToInvalidField(selectorOrId) {
+  if (!selectorOrId) return;
+  nextTick(() => {
+    const target =
+      typeof selectorOrId === 'string'
+        ? document.getElementById(selectorOrId) || document.querySelector(selectorOrId)
+        : selectorOrId;
+    if (!target) return;
+
+    const topbar = document.querySelector('.topbar');
+    const stepper = document.querySelector('.wizard-stepper-header');
+    const topbarH = topbar ? topbar.getBoundingClientRect().height : 64;
+    const stepperH = stepper ? stepper.getBoundingClientRect().height : 76;
+    const offset = topbarH + stepperH + 20;
+
+    const fieldWrap =
+      target.closest('.field-item') ||
+      target.closest('.gf-question-card') ||
+      target.closest('.dropzone-box') ||
+      target;
+    const rect = fieldWrap.getBoundingClientRect();
+    const targetTop = window.scrollY + rect.top - offset;
+
+    window.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: 'smooth',
+    });
+
+    const focusable = target.matches('input, select, textarea, button, [tabindex]')
+      ? target
+      : target.querySelector('input, select, textarea, button, [tabindex]');
+    if (focusable && typeof focusable.focus === 'function') {
+      try {
+        focusable.focus({ preventScroll: true });
+      } catch {
+        focusable.focus();
+      }
+    }
+  });
+}
+
+function hasQuestionErrors(q) {
+  const err = q?.validationErrors;
+  if (!err) return false;
+  if (
+    err.prompt ||
+    err.choicesCount ||
+    err.emptyChoices ||
+    err.duplicateChoice ||
+    err.correctAnswer ||
+    err.correctFeedback ||
+    err.incorrectFeedback
+  ) {
+    return true;
+  }
+  return Boolean(err.choices && Object.values(err.choices).some(Boolean));
+}
+
+function clearQuestionPromptError(q) {
+  if (q?.validationErrors) {
+    q.validationErrors.prompt = '';
+  }
+}
+
+function clearQuestionChoiceError(q, cIdx) {
+  if (!q?.validationErrors) return;
+  if (q.validationErrors.choices) {
+    delete q.validationErrors.choices[cIdx];
+  }
+  const choices = Array.isArray(q.choices) ? q.choices : [];
+  if (choices.length >= 2) {
+    q.validationErrors.choicesCount = '';
+  }
+  if (choices.every((c) => String(c ?? '').trim() !== '')) {
+    q.validationErrors.emptyChoices = '';
+  }
+  const nonEmpty = choices.map((c) => String(c ?? '').trim().toLowerCase()).filter(Boolean);
+  if (new Set(nonEmpty).size === nonEmpty.length) {
+    q.validationErrors.duplicateChoice = '';
+  }
+}
 
 let questionUidCounter = 0;
 
@@ -1184,7 +1419,74 @@ function isFeedbackVisible(q) {
   return Boolean(q && q.showFeedback);
 }
 
-function toggleQuestionFeedback(q) {
+function getScrollableParent(el) {
+  let curr = el?.parentElement;
+  while (curr && curr !== document.body && curr !== document.documentElement) {
+    const style = window.getComputedStyle(curr);
+    const overflowY = style.overflowY;
+    if ((overflowY === 'auto' || overflowY === 'scroll') && curr.scrollHeight > curr.clientHeight) {
+      return curr;
+    }
+    curr = curr.parentElement;
+  }
+  return null;
+}
+
+function scrollToElementWithStickyOffset(el, { onlyIfNeeded = false } = {}) {
+  if (!el) return;
+  const scrollContainer = getScrollableParent(el);
+
+  if (scrollContainer) {
+    const containerRect = scrollContainer.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const pad = 16;
+    if (onlyIfNeeded) {
+      const aboveTop = elRect.top < containerRect.top + pad;
+      const belowBottom = elRect.bottom > containerRect.bottom - pad;
+      if (!aboveTop && !belowBottom) return;
+    }
+    const targetTop = scrollContainer.scrollTop + (elRect.top - containerRect.top) - pad;
+    scrollContainer.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: 'smooth',
+    });
+    return;
+  }
+
+  const topbar = document.querySelector('.topbar');
+  const stepper = document.querySelector('.wizard-stepper-header');
+  const topbarH = topbar ? topbar.getBoundingClientRect().height : 64;
+  const stepperH = stepper ? stepper.getBoundingClientRect().height : 76;
+  const offset = topbarH + stepperH + 16;
+  const rect = el.getBoundingClientRect();
+
+  if (onlyIfNeeded) {
+    const aboveHeader = rect.top < offset;
+    const belowViewport = rect.bottom > window.innerHeight - 24;
+    if (!aboveHeader && !belowViewport) return;
+  }
+
+  const targetTop = Math.max(0, window.scrollY + rect.top - offset);
+  window.scrollTo({
+    top: targetTop,
+    behavior: 'smooth',
+  });
+}
+
+function focusElementSafely(el) {
+  if (!el || typeof el.focus !== 'function') return;
+  try {
+    el.focus({ preventScroll: true });
+  } catch {
+    el.focus();
+  }
+  if (typeof el.setSelectionRange === 'function') {
+    const len = (el.value || '').length;
+    el.setSelectionRange(len, len);
+  }
+}
+
+function toggleQuestionFeedback(q, qIdx = 0) {
   if (!q) return;
   q.feedbackError = '';
   q.feedbackSavedMessage = '';
@@ -1199,6 +1501,93 @@ function toggleQuestionFeedback(q) {
   } else {
     q.showFeedback = true;
   }
+
+  const key = q.uid || qIdx;
+  nextTick(() => {
+    const panelEl = document.getElementById(`feedback-panel-${key}`);
+    const inputEl = document.getElementById(`feedback-correct-${key}`);
+    if (panelEl) {
+      scrollToElementWithStickyOffset(panelEl);
+    }
+    focusElementSafely(inputEl);
+  });
+}
+
+function scrollQuestionCardIntoView(cardEl, activeInputEl = null) {
+  if (!cardEl) return;
+  const scrollContainer = getScrollableParent(cardEl);
+
+  if (scrollContainer) {
+    const containerRect = scrollContainer.getBoundingClientRect();
+    const cardRect = cardEl.getBoundingClientRect();
+    const pad = 12;
+    let targetTop = scrollContainer.scrollTop + (cardRect.top - containerRect.top) - pad;
+
+    if (activeInputEl) {
+      const inputRect = activeInputEl.getBoundingClientRect();
+      const availableH = scrollContainer.clientHeight - pad * 2;
+      if (cardRect.height > availableH) {
+        const delta = targetTop - scrollContainer.scrollTop;
+        const projectedInputBottom = inputRect.bottom - delta;
+        const maxBottom = containerRect.bottom - 20;
+        if (projectedInputBottom > maxBottom) {
+          targetTop += projectedInputBottom - maxBottom;
+        }
+      }
+    }
+
+    scrollContainer.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: 'smooth',
+    });
+    return;
+  }
+
+  const topbar = document.querySelector('.topbar');
+  const stepper = document.querySelector('.wizard-stepper-header');
+  const topbarH = topbar ? topbar.getBoundingClientRect().height : 64;
+  const stepperH = stepper ? stepper.getBoundingClientRect().height : 76;
+  const offset = topbarH + stepperH + 12;
+  const cardRect = cardEl.getBoundingClientRect();
+  let targetTop = window.scrollY + cardRect.top - offset;
+
+  if (activeInputEl) {
+    const inputRect = activeInputEl.getBoundingClientRect();
+    const availableH = window.innerHeight - offset - 20;
+    if (cardRect.height > availableH) {
+      const delta = targetTop - window.scrollY;
+      const projectedInputBottom = inputRect.bottom - delta;
+      const maxBottom = window.innerHeight - 24;
+      if (projectedInputBottom > maxBottom) {
+        targetTop += projectedInputBottom - maxBottom;
+      }
+    }
+  }
+
+  window.scrollTo({
+    top: Math.max(0, targetTop),
+    behavior: 'smooth',
+  });
+}
+
+function findQuestionCardByQuestion(q) {
+  if (!q?.uid) return null;
+  return document.querySelector(`.gf-question-card[data-question-uid="${q.uid}"]`);
+}
+
+function closeQuestionFeedback(q) {
+  if (!q || typeof q !== 'object') return;
+  q.feedbackError = '';
+  q.correctFeedback = q.savedCorrectFeedback ?? '';
+  q.incorrectFeedback = q.savedIncorrectFeedback ?? '';
+  q.showFeedback = false;
+
+  nextTick(() => {
+    const cardEl = findQuestionCardByQuestion(q);
+    if (cardEl) {
+      scrollQuestionCardIntoView(cardEl);
+    }
+  });
 }
 
 function saveQuestionFeedback(q) {
@@ -1211,7 +1600,17 @@ function saveQuestionFeedback(q) {
     const incorrectTxt = String(q.incorrectFeedback ?? '').trim();
 
     if (!correctTxt && !incorrectTxt) {
-      q.feedbackError = 'Please enter Correct Answer Feedback or Incorrect Answer Feedback before saving.';
+      q.feedbackError = 'Please provide Correct Answer Feedback and Incorrect Answer Feedback.';
+      q.showFeedback = true;
+      return false;
+    }
+    if (!correctTxt) {
+      q.feedbackError = 'Please provide Correct Answer Feedback.';
+      q.showFeedback = true;
+      return false;
+    }
+    if (!incorrectTxt) {
+      q.feedbackError = 'Please provide Incorrect Answer Feedback.';
       q.showFeedback = true;
       return false;
     }
@@ -1222,6 +1621,17 @@ function saveQuestionFeedback(q) {
     q.savedIncorrectFeedback = incorrectTxt;
     q.showFeedback = false;
     q.feedbackSavedMessage = 'Feedback saved.';
+    if (q.validationErrors) {
+      q.validationErrors.correctFeedback = '';
+      q.validationErrors.incorrectFeedback = '';
+    }
+
+    nextTick(() => {
+      const cardEl = findQuestionCardByQuestion(q);
+      if (cardEl) {
+        scrollQuestionCardIntoView(cardEl);
+      }
+    });
 
     setTimeout(() => {
       if (q && q.feedbackSavedMessage === 'Feedback saved.') {
@@ -1421,108 +1831,132 @@ const dateRangeError = computed(() => {
 const fileInputRef = ref(null);
 
 function validateStep1() {
-  step1ErrorMessage.value = '';
+  clearStep1Error('title');
+  clearStep1Error('learningAreaId');
+  clearStep1Error('learningCenterId');
+  clearStep1Error('learners');
+  clearStep1Error('dateStarted');
+  clearStep1Error('dateEnded');
+
+  let firstErrorTarget = null;
+  const setFirst = (id) => {
+    if (!firstErrorTarget) firstErrorTarget = id;
+  };
+
   if (!newModule.title || !newModule.title.trim()) {
-    step1ErrorMessage.value = 'Module Title is required.';
-    return false;
-  }
-  if (!newModule.learningAreaId) {
-    step1ErrorMessage.value = 'Learning Strand is required.';
-    return false;
-  }
-  const selectedArea = activeLearningAreas.value.find(
-    (a) => Number(a.id) === Number(newModule.learningAreaId)
-  );
-  if (!selectedArea || String(selectedArea.status || 'Active').toLowerCase() !== 'active') {
-    step1ErrorMessage.value = 'Selected Learning Strand is inactive or unavailable.';
-    return false;
-  }
-  if (!newModule.level) {
-    step1ErrorMessage.value = 'ALS Level is required.';
-    return false;
-  }
-  if (!newModule.learningCenterId) {
-    step1ErrorMessage.value = 'Learning Center is required.';
-    return false;
-  }
-  if (!newModule.code || !String(selectedArea.code || '').trim()) {
-    step1ErrorMessage.value = 'No valid Learning Strand Code is configured for the selected Learning Strand.';
-    return false;
-  }
-  if (newModule.code !== String(selectedArea.code).trim()) {
-    step1ErrorMessage.value = `Learning Strand Code (${newModule.code}) does not match the registered Learning Area (${selectedArea.code}).`;
-    return false;
+    step1Errors.title = 'Please enter a module title.';
+    setFirst('step1-title');
   }
 
-  // Learner Selection Validation
-  if (eligibleLearners.value.length === 0) {
-    step1ErrorMessage.value = 'No eligible learners found for the selected Learning Center and ALS Level.';
-    return false;
+  if (!newModule.learningAreaId) {
+    step1Errors.learningAreaId = 'Please select a Learning Strand.';
+    setFirst('step1-learning-strand');
+  } else {
+    const selectedArea = activeLearningAreas.value.find(
+      (a) => Number(a.id) === Number(newModule.learningAreaId)
+    );
+    if (!selectedArea || String(selectedArea.status || 'Active').toLowerCase() !== 'active') {
+      step1Errors.learningAreaId = 'Selected Learning Strand is inactive or unavailable.';
+      setFirst('step1-learning-strand');
+    } else if (!newModule.code || !String(selectedArea.code || '').trim()) {
+      step1Errors.learningAreaId = 'No valid Learning Strand Code is configured for the selected Learning Strand.';
+      setFirst('step1-learning-strand');
+    } else if (newModule.code !== String(selectedArea.code).trim()) {
+      step1Errors.learningAreaId = `Learning Strand Code (${newModule.code}) does not match the registered Learning Area (${selectedArea.code}).`;
+      setFirst('step1-learning-strand');
+    }
   }
-  if (!newModule.isAllLearners && (!newModule.selectedLearnerIds || newModule.selectedLearnerIds.length === 0)) {
-    step1ErrorMessage.value = 'Please select at least one learner before continuing.';
-    return false;
+
+  if (!newModule.learningCenterId) {
+    step1Errors.learningCenterId = 'Please select a Learning Center.';
+    setFirst('step1-learning-center');
+  }
+
+  if (eligibleLearners.value.length === 0) {
+    step1Errors.learners = 'No eligible learners found for the selected Learning Center and ALS Level.';
+    setFirst('step1-assign-learners');
+  } else if (!newModule.isAllLearners && (!newModule.selectedLearnerIds || newModule.selectedLearnerIds.length === 0)) {
+    step1Errors.learners = 'Please select the learner(s).';
+    setFirst('step1-assign-learners');
   }
 
   if (!newModule.dateStarted) {
-    step1ErrorMessage.value = 'Date Started is required.';
-    return false;
+    step1Errors.dateStarted = 'Please select a start date.';
+    setFirst('step1-date-started');
   }
+
   if (!newModule.dateEnded) {
-    step1ErrorMessage.value = 'Date Ended is required.';
-    return false;
+    step1Errors.dateEnded = 'Please select an end date.';
+    setFirst('step1-date-ended');
+  } else if (newModule.dateStarted && new Date(newModule.dateEnded) < new Date(newModule.dateStarted)) {
+    step1Errors.dateEnded = 'End date must not be earlier than the start date.';
+    setFirst('step1-date-ended');
   }
-  if (new Date(newModule.dateEnded) < new Date(newModule.dateStarted)) {
-    step1ErrorMessage.value = 'Date Ended must not be earlier than Date Started.';
-    return false;
-  }
-  return true;
+
+  return {
+    valid: !firstErrorTarget,
+    firstErrorTarget,
+  };
 }
 
-function validateAssessmentQuestions(questionsArray, label) {
+function validateAssessmentQuestions(questionsArray, label, prefix) {
+  let firstErrorCardId = null;
+  const setFirstCard = (cardId) => {
+    if (!firstErrorCardId) firstErrorCardId = cardId;
+  };
+
   if (!Array.isArray(questionsArray) || questionsArray.length === 0) {
     return {
       valid: false,
-      error: `Please add at least 1 question in ${label} before proceeding.`,
+      listError: `Please add at least 1 question in ${label} before proceeding.`,
+      firstErrorTarget: `${prefix}-questions-list`,
+      firstErrorCardId: `${prefix}-questions-list`,
     };
   }
 
   for (let i = 0; i < questionsArray.length; i++) {
-    const q = questionsArray[i] || {};
-    const qNum = i + 1;
+    const q = questionsArray[i];
+    if (!q) continue;
+    const cardId = `${prefix}-q-card-${i}`;
+    const errs = {
+      prompt: '',
+      choices: {},
+      choicesCount: '',
+      emptyChoices: '',
+      duplicateChoice: '',
+      correctAnswer: '',
+      correctFeedback: '',
+      incorrectFeedback: '',
+    };
+
     const prompt = String(q.prompt || '').trim();
     if (!prompt) {
-      return {
-        valid: false,
-        error: `${label} Question ${qNum}: Please enter the question text.`,
-      };
+      errs.prompt = 'Please enter the question.';
+      setFirstCard(cardId);
     }
 
     const choices = Array.isArray(q.choices) ? q.choices : [];
     if (choices.length < 2) {
-      return {
-        valid: false,
-        error: `${label} Question ${qNum}: Please provide at least 2 options.`,
-      };
+      errs.choicesCount = 'Please provide at least two answer options.';
+      setFirstCard(cardId);
     }
 
     const seen = new Set();
     for (let j = 0; j < choices.length; j++) {
       const optText = String(choices[j] ?? '').trim();
       if (!optText) {
-        return {
-          valid: false,
-          error: `${label} Question ${qNum}: Option ${j + 1} cannot be empty. Fill it in or remove it with the X button.`,
-        };
+        errs.choices[j] = true;
+        errs.emptyChoices = 'Please complete all answer options.';
+        setFirstCard(cardId);
+      } else {
+        const lower = optText.toLowerCase();
+        if (seen.has(lower)) {
+          errs.choices[j] = true;
+          errs.duplicateChoice = 'Duplicate answer options are not allowed.';
+          setFirstCard(cardId);
+        }
+        seen.add(lower);
       }
-      const lower = optText.toLowerCase();
-      if (seen.has(lower)) {
-        return {
-          valid: false,
-          error: `${label} Question ${qNum}: Duplicate option "${optText}" is not allowed.`,
-        };
-      }
-      seen.add(lower);
     }
 
     if (
@@ -1531,14 +1965,29 @@ function validateAssessmentQuestions(questionsArray, label) {
       q.correctAnswer < 0 ||
       q.correctAnswer >= choices.length
     ) {
-      return {
-        valid: false,
-        error: `${label} Question ${qNum}: Please select 1 correct answer by clicking the circle beside the option.`,
-      };
+      errs.correctAnswer = 'Please select the correct answer.';
+      setFirstCard(cardId);
     }
+
+    if (!String(q.savedCorrectFeedback || '').trim()) {
+      errs.correctFeedback = 'Please provide Correct Answer Feedback.';
+      setFirstCard(cardId);
+    }
+
+    if (!String(q.savedIncorrectFeedback || '').trim()) {
+      errs.incorrectFeedback = 'Please provide Incorrect Answer Feedback.';
+      setFirstCard(cardId);
+    }
+
+    q.validationErrors = errs;
   }
 
-  return { valid: true, error: '' };
+  return {
+    valid: !firstErrorCardId,
+    listError: '',
+    firstErrorTarget: firstErrorCardId,
+    firstErrorCardId,
+  };
 }
 
 // Fetch modules from database for the currently logged-in teacher and selected ALS Level
@@ -1627,64 +2076,118 @@ async function startModuleCreation() {
   newModule.selectedLearnerIds = eligibleLearners.value.map((l) => Number(l.id));
   isCreatingModule.value = true;
   currentStepIndex.value = 0;
-  step1ErrorMessage.value = '';
-  step2ErrorMessage.value = '';
-  step4ErrorMessage.value = '';
+  clearAllStepErrors();
 }
 
 function cancelModuleCreation() {
   isCreatingModule.value = false;
-  step1ErrorMessage.value = '';
-  step2ErrorMessage.value = '';
-  step4ErrorMessage.value = '';
+  clearAllStepErrors();
+}
+
+watch(
+  [() => newModule.isAllLearners, () => newModule.selectedLearnerIds, () => eligibleLearners.value.length],
+  ([isAll, selectedIds, eligibleLen]) => {
+    if (eligibleLen > 0 && (isAll || (Array.isArray(selectedIds) && selectedIds.length > 0))) {
+      clearStep1Error('learners');
+    }
+  },
+  { deep: true }
+);
+
+const wizardBodyRef = ref(null);
+
+function scrollToStepStart() {
+  nextTick(() => {
+    const bodyEl = wizardBodyRef.value || document.querySelector('.wizard-body-content');
+    if (!bodyEl) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const topbar = document.querySelector('.topbar');
+    const stepper = document.querySelector('.wizard-stepper-header');
+    const topbarH = topbar ? topbar.getBoundingClientRect().height : 64;
+    const stepperH = stepper ? stepper.getBoundingClientRect().height : 76;
+    const offset = topbarH + stepperH + 8;
+
+    const rect = bodyEl.getBoundingClientRect();
+    const targetTop = Math.max(0, window.scrollY + rect.top - offset);
+
+    window.scrollTo({
+      top: targetTop,
+      behavior: 'smooth',
+    });
+  });
 }
 
 function nextStep() {
   if (currentStepIndex.value === 0) {
-    if (!validateStep1()) {
+    const check1 = validateStep1();
+    if (!check1.valid) {
+      scrollToInvalidField(check1.firstErrorTarget);
       return;
     }
   } else if (currentStepIndex.value === 1) {
-    step2ErrorMessage.value = '';
-    const check = validateAssessmentQuestions(newModule.preTest, 'Pre-Test');
-    if (!check.valid) {
-      step2ErrorMessage.value = check.error;
+    step2ListError.value = '';
+    const check2 = validateAssessmentQuestions(newModule.preTest, 'Pre-Test', 'preTest');
+    if (!check2.valid) {
+      step2ListError.value = check2.listError;
+      scrollToInvalidField(check2.firstErrorTarget);
       return;
     }
   }
   if (currentStepIndex.value < wizardSteps.length - 1) {
     currentStepIndex.value++;
+    scrollToStepStart();
   }
 }
 
 function prevStep() {
   if (currentStepIndex.value > 0) {
     currentStepIndex.value--;
+    scrollToStepStart();
   } else {
     isCreatingModule.value = false;
-    step1ErrorMessage.value = '';
-    step2ErrorMessage.value = '';
-    step4ErrorMessage.value = '';
+    clearAllStepErrors();
   }
 }
 
 function addBlankQuestion(targetKey) {
-  if (targetKey === 'preTest') step2ErrorMessage.value = '';
-  if (targetKey === 'postTest') step4ErrorMessage.value = '';
+  if (targetKey === 'preTest') step2ListError.value = '';
+  if (targetKey === 'postTest') step4ListError.value = '';
+
+  const label = targetKey === 'preTest' ? 'Pre-Test' : 'Post-Test';
+  if (Array.isArray(newModule[targetKey]) && newModule[targetKey].length > 0) {
+    const check = validateAssessmentQuestions(newModule[targetKey], label, targetKey);
+    if (!check.valid) {
+      nextTick(() => {
+        const firstCard = check.firstErrorCardId
+          ? document.getElementById(check.firstErrorCardId)
+          : null;
+        if (firstCard) {
+          scrollQuestionCardIntoView(firstCard);
+        }
+      });
+      return;
+    }
+  }
+
   const blankQ = createBlankQuestion();
   newModule[targetKey].push(blankQ);
   const newIdx = newModule[targetKey].length - 1;
   nextTick(() => {
-    const el = document.getElementById(`${targetKey}-q-card-${newIdx}`);
-    if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const cardEl = document.getElementById(`${targetKey}-q-card-${newIdx}`);
+    const promptEl = document.getElementById(`${targetKey}-q-prompt-${newIdx}`);
+    if (cardEl) {
+      scrollQuestionCardIntoView(cardEl, promptEl);
     }
+    focusElementSafely(promptEl);
   });
 }
 
 function removeQuestion(targetKey, index) {
-  if (targetKey === 'preTest') step2ErrorMessage.value = '';
-  if (targetKey === 'postTest') step4ErrorMessage.value = '';
+  if (targetKey === 'preTest') step2ListError.value = '';
+  if (targetKey === 'postTest') step4ListError.value = '';
   newModule[targetKey].splice(index, 1);
 }
 
@@ -1700,8 +2203,9 @@ function setOptionInputRef(key, el) {
 }
 
 function addOptionToQuestion(q, targetKey) {
-  if (targetKey === 'preTest') step2ErrorMessage.value = '';
-  if (targetKey === 'postTest') step4ErrorMessage.value = '';
+  if (targetKey === 'preTest') step2ListError.value = '';
+  if (targetKey === 'postTest') step4ListError.value = '';
+  if (q?.validationErrors) q.validationErrors.choicesCount = '';
   if (!Array.isArray(q.choices)) {
     q.choices = [];
   }
@@ -1721,19 +2225,21 @@ function addOptionToQuestion(q, targetKey) {
 
   nextTick(() => {
     const el = optionInputRefs.get(refKey) || document.getElementById(targetId);
-    if (el && typeof el.focus === 'function') {
-      el.focus();
-      if (typeof el.setSelectionRange === 'function') {
-        const len = (el.value || '').length;
-        el.setSelectionRange(len, len);
+    if (el) {
+      const cardEl = el.closest('.gf-question-card') || findQuestionCardByQuestion(q);
+      if (cardEl) {
+        scrollQuestionCardIntoView(cardEl, el);
+      } else {
+        scrollToElementWithStickyOffset(el, { onlyIfNeeded: true });
       }
+      focusElementSafely(el);
     }
   });
 }
 
 function removeOptionFromQuestion(q, cIdx, targetKey) {
-  if (targetKey === 'preTest') step2ErrorMessage.value = '';
-  if (targetKey === 'postTest') step4ErrorMessage.value = '';
+  if (targetKey === 'preTest') step2ListError.value = '';
+  if (targetKey === 'postTest') step4ListError.value = '';
   if (!Array.isArray(q.choices)) return;
 
   // If the deleted option was selected as the correct answer, clear the Answer Key
@@ -1747,12 +2253,25 @@ function removeOptionFromQuestion(q, cIdx, targetKey) {
   if (Array.isArray(q.optionIds)) {
     q.optionIds.splice(cIdx, 1);
   }
+  if (q?.validationErrors) {
+    q.validationErrors.choices = {};
+    if (q.choices.every((c) => String(c ?? '').trim() !== '')) {
+      q.validationErrors.emptyChoices = '';
+    }
+    const nonEmpty = q.choices.map((c) => String(c ?? '').trim().toLowerCase()).filter(Boolean);
+    if (new Set(nonEmpty).size === nonEmpty.length) {
+      q.validationErrors.duplicateChoice = '';
+    }
+  }
 }
 
 function selectCorrectAnswer(q, cIdx, targetKey) {
-  if (targetKey === 'preTest') step2ErrorMessage.value = '';
-  if (targetKey === 'postTest') step4ErrorMessage.value = '';
+  if (targetKey === 'preTest') step2ListError.value = '';
+  if (targetKey === 'postTest') step4ListError.value = '';
   q.correctAnswer = cIdx;
+  if (q?.validationErrors) {
+    q.validationErrors.correctAnswer = '';
+  }
 }
 
 // --- DUPLICATE PRE-TEST TO POST-TEST ---
@@ -1809,7 +2328,7 @@ function duplicatePreTestQuestions() {
   });
 
   newModule.postTest = copied;
-  step4ErrorMessage.value = '';
+  step4ListError.value = '';
 }
 
 function handleDuplicateClick() {
@@ -1893,28 +2412,32 @@ function resetWizard() {
   newModule.fileType = 'PDF';
   newModule.fileSize = '';
   currentStepIndex.value = 0;
-  step1ErrorMessage.value = '';
-  step2ErrorMessage.value = '';
-  step4ErrorMessage.value = '';
+  clearAllStepErrors();
 }
 
 async function publishCompleteModule() {
-  if (!validateStep1()) {
+  const check1 = validateStep1();
+  if (!check1.valid) {
     currentStepIndex.value = 0;
+    scrollToInvalidField(check1.firstErrorTarget);
     return;
   }
 
-  const preCheck = validateAssessmentQuestions(newModule.preTest, 'Pre-Test');
+  step2ListError.value = '';
+  const preCheck = validateAssessmentQuestions(newModule.preTest, 'Pre-Test', 'preTest');
   if (!preCheck.valid) {
-    step2ErrorMessage.value = preCheck.error;
+    step2ListError.value = preCheck.listError;
     currentStepIndex.value = 1;
+    scrollToInvalidField(preCheck.firstErrorTarget);
     return;
   }
 
-  const postCheck = validateAssessmentQuestions(newModule.postTest, 'Post-Test');
+  step4ListError.value = '';
+  const postCheck = validateAssessmentQuestions(newModule.postTest, 'Post-Test', 'postTest');
   if (!postCheck.valid) {
-    step4ErrorMessage.value = postCheck.error;
+    step4ListError.value = postCheck.listError;
     currentStepIndex.value = 3;
+    scrollToInvalidField(postCheck.firstErrorTarget);
     return;
   }
 
@@ -2050,8 +2573,29 @@ onMounted(async () => {
   if (route.query.action === 'create') {
     startModuleCreation();
     router.replace({ path: route.path, query: {} });
+  } else if (route.query.reuseModuleId) {
+    await handleReuseArchivedModule(route.query.reuseModuleId);
+    router.replace({ path: route.path, query: {} });
   }
 });
+
+async function handleReuseArchivedModule(modId) {
+  try {
+    await startModuleCreation();
+    const res = await api.get(`/modules/${modId}`);
+    const src = res.data;
+    if (src) {
+      newModule.title = `${src.title} (Copy)`;
+      newModule.learningAreaId = src.learningAreaId || '';
+      newModule.strand = src.strand || src.learningArea?.name || '';
+      newModule.instructions = src.instructions || src.description || '';
+      newModule.fileUrl = src.fileUrl || '';
+      newModule.sourceArchivedModuleId = src.id;
+    }
+  } catch (err) {
+    console.error('Failed to reuse archived module:', err);
+  }
+}
 
 watch(
   () => route.query.action,
@@ -2104,7 +2648,7 @@ watch(
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   padding: 0.65rem 1.25rem;
   border-radius: 8px;
@@ -2117,8 +2661,8 @@ watch(
 }
 
 .btn-upload-module:hover {
-  background: #1d4ed8;
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+  background: var(--btn-primary-hover, #1e40af);
+  /* standardized without glow */
 }
 
 /* Learning Feed Container */
@@ -2394,7 +2938,7 @@ watch(
 
 .btn-view-material:hover {
   background: #eff6ff;
-  border-color: #2563eb;
+  border-color: var(--btn-primary-hover, #1e40af);
   color: #1d4ed8;
 }
 
@@ -2431,16 +2975,21 @@ watch(
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
-  overflow: hidden;
+  overflow: visible;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
 }
 
 .wizard-stepper-header {
+  position: sticky;
+  top: var(--header-height, 64px);
+  z-index: 30;
   display: flex;
   align-items: center;
   background: #f8fafc;
   padding: 1.25rem 2rem;
   border-bottom: 1px solid #e2e8f0;
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
 }
 
 .wizard-step-node {
@@ -2555,7 +3104,7 @@ watch(
   font-weight: 600;
   color: #2563eb;
   background-color: #ffffff;
-  border: 1.5px solid #2563eb;
+  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
@@ -2564,7 +3113,7 @@ watch(
 
 .btn-duplicate-pretest:hover:not(:disabled) {
   background-color: #eff6ff;
-  border-color: #1d4ed8;
+  border-color: var(--btn-primary-hover, #1e40af);
   color: #1d4ed8;
 }
 
@@ -2662,16 +3211,16 @@ watch(
   font-size: 0.875rem;
   font-weight: 600;
   color: #ffffff;
-  background-color: #2563eb;
-  border: 1px solid #2563eb;
+  background-color: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
 }
 
 .btn-dup-confirm:hover {
-  background-color: #1d4ed8;
-  border-color: #1d4ed8;
+  background-color: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .form-grid-2 {
@@ -2797,10 +3346,52 @@ watch(
 }
 
 .field-error-text {
-  font-size: 0.75rem;
-  color: #ef4444;
+  display: block;
+  font-size: 0.78rem;
+  color: #dc2626;
   font-weight: 600;
+  margin-top: 0.3rem;
+}
+
+.field-has-error {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2;
+}
+
+.field-has-error:focus {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12) !important;
+}
+
+#step1-assign-learners.assign-has-error :deep(.custom-dropdown-trigger) {
+  border-color: #dc2626 !important;
+}
+
+.gf-card-has-error {
+  border-color: #fca5a5 !important;
+}
+
+.gf-option-item-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.gf-inline-err {
   margin-top: 0.25rem;
+  margin-bottom: 0.35rem;
+}
+
+.gf-feedback-btn-error {
+  border-color: #dc2626 !important;
+  color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+}
+
+.gf-feedback-validation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: 0.35rem;
 }
 
 .feed-code-tag {
@@ -2903,7 +3494,7 @@ watch(
 
 .gf-ak-done-btn {
   padding: 0.35rem 0.85rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   border-radius: 6px;
@@ -3056,7 +3647,14 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
   margin-bottom: 0.1rem;
+}
+
+.gf-inline-feedback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .gf-inline-feedback-title {
@@ -3072,8 +3670,8 @@ watch(
   font-size: 0.75rem;
   font-weight: 600;
   color: #ffffff;
-  background: #2563eb;
-  border: 1px solid #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   cursor: pointer;
   border-radius: 6px;
   font-family: inherit;
@@ -3082,8 +3680,28 @@ watch(
 }
 
 .gf-feedback-save-btn:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
+}
+
+.gf-feedback-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.gf-feedback-close-btn:hover {
+  background: #e2e8f0;
+  color: #334155;
 }
 
 .gf-feedback-error-msg {
@@ -3261,7 +3879,7 @@ watch(
   align-items: center;
   justify-content: center;
   padding: 0.55rem 1.15rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -3273,7 +3891,7 @@ watch(
 }
 
 .gf-btn-add-question:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .gf-total-questions {
@@ -3427,7 +4045,7 @@ watch(
 
 .btn-replace-file:hover {
   background: #eff6ff;
-  border-color: #2563eb;
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 .btn-remove-file {
@@ -3591,6 +4209,18 @@ watch(
 }
 
 @media (max-width: 768px) {
+  .wizard-stepper-header {
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    padding: 0.9rem 1.15rem;
+  }
+  .wizard-step-node {
+    flex: 1 1 45%;
+    min-width: 140px;
+  }
+  .step-divider {
+    display: none;
+  }
   .feed-card-item {
     padding: 1.15rem 1.25rem;
     gap: 1.15rem;

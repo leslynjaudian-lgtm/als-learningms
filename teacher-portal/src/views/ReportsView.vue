@@ -597,8 +597,8 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  background: #2563eb;
-  border: 1px solid #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   border-radius: 8px;
   padding: 0.55rem 1.15rem;
   font-size: 0.875rem;
@@ -610,8 +610,8 @@ onMounted(() => {
 }
 
 .export-btn-primary:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
 }
 
 /* Report Content Card */

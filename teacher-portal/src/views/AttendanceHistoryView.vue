@@ -35,67 +35,42 @@
             </svg>
             <span class="filter-card-title">Filter Attendance Records</span>
           </div>
-          <ClearFiltersButton @click="resetFilters" />
         </div>
 
         <div class="filters-grid">
-          <!-- 1. Learning Center Dropdown -->
+          <!-- 0. School Year -->
           <div class="filter-field">
-            <label class="filter-label" for="att-filter-center">Learning Center</label>
-            <div class="select-wrapper">
-              <select id="att-filter-center" v-model="selectedCenter" class="filter-select">
-                <option value="">All Learning Centers</option>
-                <option v-for="center in centerOptions" :key="center" :value="center">
-                  {{ center }}
-                </option>
-              </select>
-              <span class="select-chevron">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-              </span>
-            </div>
+            <SchoolYearFilter
+              v-model="selectedSchoolYearId"
+              @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+              @change="onSchoolYearChange"
+            />
           </div>
 
-          <!-- 2. ALS Level Dropdown -->
-          <div class="filter-field">
-            <label class="filter-label" for="att-filter-level">ALS Level</label>
-            <div class="select-wrapper">
-              <select id="att-filter-level" v-model="selectedProgramLevel" class="filter-select">
-                <option value="">All ALS Levels</option>
-                <option v-for="lvl in assignedLevelOptions" :key="lvl" :value="lvl">
-                  {{ lvl }}
-                </option>
-              </select>
-              <span class="select-chevron">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
-              </span>
-            </div>
-          </div>
-
-          <!-- 3. Date Range: Start Date -->
+          <!-- 1. Date Range: Start Date -->
           <div class="filter-field">
             <label class="filter-label" for="att-filter-start">Start Date</label>
-            <input
+            <CustomDatePicker
               id="att-filter-start"
               v-model="startDate"
-              type="date"
-              class="filter-date-input"
               aria-label="Start Date"
+              placeholder="MM/DD/YYYY"
             />
           </div>
 
-          <!-- 4. Date Range: End Date -->
+          <!-- 2. Date Range: End Date -->
           <div class="filter-field">
             <label class="filter-label" for="att-filter-end">End Date</label>
-            <input
+            <CustomDatePicker
               id="att-filter-end"
               v-model="endDate"
-              type="date"
-              class="filter-date-input"
               aria-label="End Date"
+              placeholder="MM/DD/YYYY"
+              :min-date="startDate"
             />
           </div>
 
-          <!-- 5. Search Bar -->
+          <!-- 3. Search Bar -->
           <div class="filter-field search-field">
             <label class="filter-label" for="att-filter-search">Search</label>
             <div class="search-input-wrapper">
@@ -121,7 +96,16 @@
               </button>
             </div>
           </div>
+
+          <!-- 4. Clear Filters -->
+          <div class="filter-action-field">
+            <ClearFiltersButton @click="resetFilters" />
+          </div>
         </div>
+
+        <p v-if="mainDateError" class="main-date-filter-error" role="alert">
+          {{ mainDateError }}
+        </p>
       </div>
 
       <!-- Error Banner -->
@@ -180,22 +164,7 @@
                 @click="openLearnerAttendance(row)"
               >
                 <td class="col-name">
-                  <div class="learner-cell-flex">
-                    <span class="learner-avatar-icon" aria-hidden="true">
-                      <img
-                        v-if="row.profilePhoto"
-                        :src="row.profilePhoto"
-                        :alt="row.name"
-                        class="learner-avatar-img"
-                        @error="row.profilePhoto = null"
-                      />
-                      <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                        <circle cx="12" cy="7" r="4"/>
-                      </svg>
-                    </span>
-                    <span class="learner-name-strong">{{ row.name }}</span>
-                  </div>
+                  <span class="learner-name-strong">{{ row.name }}</span>
                 </td>
                 <td class="col-lrn">
                   <span class="lrn-mono">{{ row.lrn || '—' }}</span>
@@ -288,26 +257,12 @@
 
       <!-- Compact Learner Information Section -->
       <div class="learner-info-compact-card">
-        <span class="learner-avatar-icon lg" aria-hidden="true">
-          <img
-            v-if="selectedLearner.profilePhoto"
-            :src="selectedLearner.profilePhoto"
-            :alt="selectedLearner.name"
-            class="learner-avatar-img"
-            @error="selectedLearner.profilePhoto = null"
-          />
-          <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-            <circle cx="12" cy="7" r="4"/>
-          </svg>
-        </span>
-
         <div class="learner-info-compact-content">
           <h2 class="learner-info-name">{{ selectedLearner.name }}</h2>
           <div class="learner-info-inline-meta">
             <span><strong>LRN:</strong> {{ selectedLearner.lrn || '—' }}</span>
             <span class="meta-dot">&bull;</span>
-            <span><strong>ALS Level:</strong> {{ selectedLearner.level }}</span>
+            <span><strong>ALS Level:</strong> {{ formatAlsLevel(selectedLearner.level) }}</span>
             <span class="meta-dot">&bull;</span>
             <span><strong>Learning Center:</strong> {{ selectedLearner.learningCenter || '—' }}</span>
           </div>
@@ -319,23 +274,22 @@
         <div class="learner-date-filter-row">
           <div class="filter-field">
             <label class="filter-label" for="learner-start-date">Start Date</label>
-            <input
+            <CustomDatePicker
               id="learner-start-date"
               v-model="learnerStartDateInput"
-              type="date"
-              class="filter-date-input"
               aria-label="Start Date"
+              placeholder="MM/DD/YYYY"
             />
           </div>
 
           <div class="filter-field">
             <label class="filter-label" for="learner-end-date">End Date</label>
-            <input
+            <CustomDatePicker
               id="learner-end-date"
               v-model="learnerEndDateInput"
-              type="date"
-              class="filter-date-input"
               aria-label="End Date"
+              placeholder="MM/DD/YYYY"
+              :min-date="learnerStartDateInput"
             />
           </div>
 
@@ -509,9 +463,11 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
+import CustomDatePicker from '../components/CustomDatePicker.vue';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { getAssignedLearners } from '../api/learners.js';
 import { getAttendanceRecords } from '../api/attendance.js';
+import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -617,6 +573,17 @@ const centerOptions = computed(() => {
 });
 
 // Load Assigned Learners and Attendance Records from Backend + Local Teacher Storage Fallback
+const selectedSchoolYearId = ref('');
+const activeSchoolYearId = ref('');
+
+function onSchoolYearChange() {
+  selectedLearnerId.value = null;
+  selectedProgramLevel.value = '';
+  startDate.value = '';
+  endDate.value = '';
+  loadAttendanceData();
+}
+
 async function loadAttendanceData() {
   loading.value = true;
   loadError.value = '';
@@ -630,9 +597,10 @@ async function loadAttendanceData() {
   }
 
   try {
+    const syParams = selectedSchoolYearId.value ? { teacherId: tid, schoolYearId: selectedSchoolYearId.value } : { teacherId: tid };
     const [learnersRes, attRes] = await Promise.allSettled([
-      getAssignedLearners({ teacherId: tid }),
-      getAttendanceRecords({ teacherId: tid }),
+      getAssignedLearners(syParams),
+      getAttendanceRecords(syParams),
     ]);
 
     // 1. Assigned Learners
@@ -788,11 +756,16 @@ function computeLearnerStats(learnerId, fromDateStr = '', toDateStr = '') {
 }
 
 // Main Page Filter Computation
+const mainDateError = computed(() => {
+  if (startDate.value && endDate.value && endDate.value < startDate.value) {
+    return 'End Date cannot be earlier than Start Date.';
+  }
+  return '';
+});
+
 const hasActiveFilters = computed(() => {
   return Boolean(
-    selectedCenter.value !== '' ||
-      selectedProgramLevel.value !== '' ||
-      startDate.value !== '' ||
+    startDate.value !== '' ||
       endDate.value !== '' ||
       searchQuery.value.trim() !== ''
   );
@@ -801,24 +774,11 @@ const hasActiveFilters = computed(() => {
 // Each assigned learner appears once with their computed attendance rate
 const filteredLearnersWithStats = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
+  const effectiveEndDate = mainDateError.value ? '' : endDate.value;
 
   return assignedLearners.value
     .filter((learner) => {
-      // 1. Learning Center Filter
-      if (selectedCenter.value) {
-        const lCenter = (learner.learningCenter || '').trim().toLowerCase();
-        const targetCenter = selectedCenter.value.trim().toLowerCase();
-        if (lCenter !== targetCenter) return false;
-      }
-
-      // 2. ALS Level Filter
-      if (selectedProgramLevel.value) {
-        if (formatAlsLevel(learner.level) !== selectedProgramLevel.value) {
-          return false;
-        }
-      }
-
-      // 3. Search Filter (Learner Name or LRN)
+      // Search Filter (Learner Name or LRN)
       if (q) {
         const matchName = (learner.name || '').toLowerCase().includes(q);
         const matchLrn = (learner.lrn || '').toLowerCase().includes(q);
@@ -828,7 +788,7 @@ const filteredLearnersWithStats = computed(() => {
       return true;
     })
     .map((learner) => {
-      const stats = computeLearnerStats(learner.id, startDate.value, endDate.value);
+      const stats = computeLearnerStats(learner.id, startDate.value, effectiveEndDate);
       return {
         ...learner,
         totalSessions: stats.totalSessions,
@@ -847,11 +807,13 @@ function getRateBadgeClass(rate, totalSessions) {
 }
 
 function resetFilters() {
-  selectedCenter.value = '';
-  selectedProgramLevel.value = '';
   startDate.value = '';
   endDate.value = '';
   searchQuery.value = '';
+  if (activeSchoolYearId.value && selectedSchoolYearId.value !== activeSchoolYearId.value) {
+    selectedSchoolYearId.value = activeSchoolYearId.value;
+    loadAttendanceData();
+  }
 }
 
 // Selected Learner Object for Individual Attendance View
@@ -1070,7 +1032,7 @@ watch(
   gap: 0.5rem;
   padding: 0.55rem 1.15rem;
   height: 40px;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border-radius: 8px;
   font-size: 0.875rem;
@@ -1083,7 +1045,7 @@ watch(
 }
 
 .btn-take-attendance:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 /* Filter Card (Main View) */
@@ -1099,9 +1061,9 @@ watch(
 
 .filter-card-header {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
-  padding: 0.875rem 1.25rem;
+  padding: 0.65rem 1.25rem;
   margin: 0;
   border-bottom: 1px solid #e2e8f0;
   background: #ffffff;
@@ -1122,23 +1084,41 @@ watch(
   color: #1e293b;
 }
 
-.filter-card-header .btn-clear-filters {
-  margin-left: auto;
-  width: auto;
-}
-
 .empty-state-box .btn-clear-filters {
   width: auto;
 }
 
 .filters-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr);
-  gap: 0.875rem;
-  align-items: flex-end;
-  padding: 1rem 1.25rem;
+  grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+  padding: 0.75rem 1.25rem;
   width: 100%;
   box-sizing: border-box;
+}
+
+.filter-action-field {
+  display: flex;
+  align-items: flex-end;
+}
+
+.filter-action-field :deep(.btn-clear-filters) {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 1rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.main-date-filter-error {
+  margin: 0;
+  padding: 0 1.25rem 0.85rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #dc2626;
 }
 
 .filter-field {
@@ -1311,24 +1291,32 @@ watch(
 }
 
 /* Learner List Table Columns */
-.th-learner-name {
-  width: 28%;
-  min-width: 200px;
+.th-learner-name,
+.col-name {
+  width: 26%;
+  min-width: 190px;
+  text-align: left;
 }
 
-.th-lrn {
+.th-lrn,
+.col-lrn {
   width: 16%;
   min-width: 130px;
+  text-align: left;
 }
 
-.th-level {
+.th-level,
+.col-program {
   width: 16%;
   min-width: 135px;
+  text-align: left;
 }
 
-.th-center {
+.th-center,
+.col-center {
   width: 18%;
   min-width: 145px;
+  text-align: left;
 }
 
 .th-rate,
@@ -1340,8 +1328,8 @@ watch(
 
 .th-action,
 .col-action {
-  width: 10%;
-  min-width: 150px;
+  width: 12%;
+  min-width: 155px;
   text-align: center;
 }
 
@@ -1352,40 +1340,6 @@ watch(
 
 .session-row:hover {
   background: #f8fafc;
-}
-
-.learner-cell-flex {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-}
-
-.learner-avatar-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  color: #475569;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  overflow: hidden;
-}
-
-.learner-avatar-icon.lg {
-  width: 44px;
-  height: 44px;
-  background: #eff6ff;
-  border-color: #dbeafe;
-  color: #2563eb;
-}
-
-.learner-avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .learner-name-strong {
@@ -1454,13 +1408,15 @@ watch(
 .btn-view-attendance {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
+  min-height: 34px;
   background: var(--action-view-bg, #eff6ff);
   border: 1px solid var(--action-view-border, #dce7f6);
   color: var(--action-view-color, #2563eb);
   font-size: 0.8rem;
   font-weight: 600;
-  padding: 0.42rem 0.8rem;
+  padding: 0.4rem 0.85rem;
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -1578,8 +1534,8 @@ watch(
   height: 42px;
   min-height: 42px;
   padding: 0 1.2rem;
-  background: #2563eb;
-  border: 1px solid #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   color: #ffffff;
   border-radius: 8px;
   font-size: 0.85rem;
@@ -1589,7 +1545,7 @@ watch(
 }
 
 .btn-date-apply:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 .date-filter-error {
@@ -1832,7 +1788,7 @@ watch(
   display: inline-flex;
   align-items: center;
   padding: 0.55rem 1.15rem;
-  background: #2563eb;
+  background: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -1844,21 +1800,28 @@ watch(
 }
 
 .btn-primary-empty:hover {
-  background: #1d4ed8;
+  background: var(--btn-primary-hover, #1e40af);
 }
 
 /* Responsive Breakpoints */
 @media (max-width: 1200px) {
+  .summary-cards-four-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
   .filters-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.875rem;
-    padding: 1rem 1.15rem;
+    gap: 0.75rem;
+    padding: 0.75rem 1.15rem;
   }
   .search-field {
     grid-column: 1 / -1;
   }
-  .summary-cards-four-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .filter-action-field {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
   }
 }
 
@@ -1884,8 +1847,13 @@ watch(
     gap: 0.75rem;
     padding: 0.875rem 1rem;
   }
-  .search-field {
+  .search-field,
+  .filter-action-field {
     grid-column: auto;
+  }
+  .filter-action-field :deep(.btn-clear-filters) {
+    width: 100%;
+    justify-content: center;
   }
   .learner-date-filter-row {
     grid-template-columns: 1fr;

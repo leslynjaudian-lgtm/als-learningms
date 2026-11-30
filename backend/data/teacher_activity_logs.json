@@ -1,5 +1,57 @@
 [
   {
+    "id": "tlog-1796049885635-9dx9m8",
+    "teacherId": "18",
+    "type": "MODULE_UPDATED",
+    "activityTypeLabel": "Updated a Module",
+    "relatedEntity": "Yeah",
+    "description": "Updated learning module \"Yeah\".",
+    "moduleId": "46",
+    "learnerId": null,
+    "submissionId": null,
+    "linkUrl": "/dashboard/modules/46",
+    "timestamp": "2026-11-30T14:44:45.632Z"
+  },
+  {
+    "id": "tlog-1796046629688-ybfkbq",
+    "teacherId": "18",
+    "type": "ATTENDANCE_RECORDED",
+    "activityTypeLabel": "Recorded Attendance",
+    "relatedEntity": "Session on 2099-12-31 (1 learner)",
+    "description": "Recorded attendance for 1 learner on 2099-12-31 (0 present).",
+    "moduleId": null,
+    "learnerId": null,
+    "submissionId": null,
+    "linkUrl": "/dashboard/attendance",
+    "timestamp": "2026-11-30T13:50:29.686Z"
+  },
+  {
+    "id": "tlog-1796046629660-etfgt6",
+    "teacherId": "18",
+    "type": "ATTENDANCE_RECORDED",
+    "activityTypeLabel": "Recorded Attendance",
+    "relatedEntity": "Session on 2099-12-31 (1 learner)",
+    "description": "Recorded attendance for 1 learner on 2099-12-31 (1 present).",
+    "moduleId": null,
+    "learnerId": null,
+    "submissionId": null,
+    "linkUrl": "/dashboard/attendance",
+    "timestamp": "2026-11-30T13:50:29.658Z"
+  },
+  {
+    "id": "tlog-1795391417719-4d3dot",
+    "teacherId": "18",
+    "type": "ANNOUNCEMENT_CREATED",
+    "activityTypeLabel": "Created an Announcement",
+    "relatedEntity": "Session",
+    "description": "Created announcement \"Session\" for A&E Elementary.",
+    "moduleId": null,
+    "learnerId": null,
+    "submissionId": null,
+    "linkUrl": "/dashboard/announcements",
+    "timestamp": "2026-11-22T23:50:17.712Z"
+  },
+  {
     "id": "tlog-1795203901326-26kqrv",
     "teacherId": "18",
     "type": "MODULE_UPLOADED",

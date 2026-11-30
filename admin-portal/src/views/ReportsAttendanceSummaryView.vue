@@ -78,6 +78,15 @@
     <!-- Filters Bar (Single Clean Horizontal Row Container) -->
     <div class="report-filter-bar no-print">
       <div class="filter-controls-row">
+        <!-- 0. School Year -->
+        <div class="filter-field-col col-school-year">
+          <SchoolYearFilter
+            v-model="selectedSchoolYearId"
+            @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+            @change="onSchoolYearChange"
+          />
+        </div>
+
         <!-- 1. Learning Center (Widest dropdown) -->
         <div class="filter-field-col col-center">
           <label class="filter-label">Learning Center</label>
@@ -102,22 +111,25 @@
         <!-- 3. From (Date input, equal width) -->
         <div class="filter-field-col col-date">
           <label class="filter-label">From</label>
-          <input
+          <CustomDatePicker
             v-model="fromDate"
-            type="date"
-            class="filter-input"
+            aria-label="From Date"
+            placeholder="MM/DD/YYYY"
             @change="dateError = ''"
+            @validation-error="(msg) => { if (msg) dateError = msg; else if (fromDate && toDate && fromDate > toDate) dateError = 'From date cannot be later than To date.'; else dateError = ''; }"
           />
         </div>
 
         <!-- 4. To (Date input, equal width) -->
         <div class="filter-field-col col-date">
           <label class="filter-label">To</label>
-          <input
+          <CustomDatePicker
             v-model="toDate"
-            type="date"
-            class="filter-input"
+            aria-label="To Date"
+            placeholder="MM/DD/YYYY"
+            :min-date="fromDate"
             @change="dateError = ''"
+            @validation-error="(msg) => { if (msg) dateError = msg; else if (fromDate && toDate && fromDate > toDate) dateError = 'From date cannot be later than To date.'; else dateError = ''; }"
           />
         </div>
 
@@ -562,10 +574,12 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import ReportsPageHeader from '../components/ReportsPageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
+import CustomDatePicker from '../components/CustomDatePicker.vue';
 import { useAdminSession } from '../composables/useAdminSession.js';
 import { getLearningCenters } from '../api/learningCenters.js';
 import { getTeachers } from '../api/teachers.js';
 import { getLearners, getLearner } from '../api/learners.js';
+import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { getAttendanceRecords } from '../api/reports.js';
 
 const route = useRoute();
@@ -603,13 +617,25 @@ const showLearnerModal = ref(false);
 const viewingLearner = ref(null);
 const loadingLearnerInfo = ref(false);
 
+const selectedSchoolYearId = ref('');
+const activeSchoolYearId = ref('');
+
+function onSchoolYearChange() {
+  selectedCenter.value = '';
+  selectedLevel.value = '';
+  selectedTeacher.value = '';
+  selectedLearnerName.value = '';
+  loadData();
+}
+
 async function loadData() {
   try {
+    const syParams = selectedSchoolYearId.value ? { schoolYearId: selectedSchoolYearId.value } : {};
     const [centersRes, teachersRes, learnersRes, attData] = await Promise.all([
-      getLearningCenters().catch(() => ({ data: [] })),
-      getTeachers().catch(() => ({ data: [] })),
-      getLearners().catch(() => ({ data: [] })),
-      getAttendanceRecords().catch(() => []),
+      getLearningCenters(syParams).catch(() => ({ data: [] })),
+      getTeachers(syParams).catch(() => ({ data: [] })),
+      getLearners(syParams).catch(() => ({ data: [] })),
+      getAttendanceRecords(syParams).catch(() => []),
     ]);
 
     learningCenters.value = Array.isArray(centersRes.data) ? centersRes.data : (Array.isArray(centersRes) ? centersRes : []);
@@ -828,6 +854,10 @@ function resetFilters() {
   toDate.value = '';
   dateError.value = '';
   reportGenerated.value = false;
+  if (activeSchoolYearId.value && selectedSchoolYearId.value !== activeSchoolYearId.value) {
+    selectedSchoolYearId.value = activeSchoolYearId.value;
+    loadData();
+  }
   rawAttendanceLogs.value = [];
 }
 
@@ -1151,8 +1181,14 @@ function printReportDirectly() {
 .filter-controls-row {
   display: flex;
   align-items: flex-end;
-  gap: 14px; /* 12-16px horizontal spacing */
+  gap: 14px;
+  flex-wrap: wrap;
   width: 100%;
+}
+
+.col-school-year {
+  flex: 0 0 220px;
+  min-width: 210px;
 }
 
 .filter-field-col {
@@ -1169,13 +1205,13 @@ function printReportDirectly() {
 }
 
 .col-center {
-  flex: 1.6 1 180px;
-  min-width: 140px;
+  flex: 1.2 1 170px;
+  min-width: 150px;
 }
 
 .col-level {
-  flex: 1.2 1 150px;
-  min-width: 130px;
+  flex: 1 1 150px;
+  min-width: 140px;
 }
 
 .col-date {
@@ -1189,6 +1225,7 @@ function printReportDirectly() {
 
 .col-generate {
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .filter-btn-col {
@@ -1244,9 +1281,9 @@ function printReportDirectly() {
   font-size: 0.875rem;
   font-weight: 600;
   border-radius: 8px;
-  background-color: #1d4ed8;
+  background-color: var(--btn-primary-bg, #1d4ed8);
   color: #ffffff;
-  border: 1px solid #1d4ed8;
+  border: 1px solid var(--btn-primary-border, #1d4ed8);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1259,9 +1296,9 @@ function printReportDirectly() {
 }
 
 .generate-report-btn:hover:not(:disabled) {
-  background-color: #1e40af;
-  border-color: #1e40af;
-  box-shadow: 0 2px 4px rgba(29, 78, 216, 0.3);
+  background-color: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #1e40af);
+  /* standardized without glow */
 }
 
 .generate-report-btn:disabled {
@@ -1534,7 +1571,7 @@ function printReportDirectly() {
 
 .btn-view-details:hover {
   background: #eff6ff;
-  border-color: #2563eb;
+  border-color: var(--btn-primary-hover, #1e40af);
   color: #1e40af;
 }
 
