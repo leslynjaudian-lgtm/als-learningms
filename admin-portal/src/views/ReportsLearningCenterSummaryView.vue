@@ -425,8 +425,8 @@ const filteredAvgAttendanceRate = computed(() => {
 }
 
 .stat-icon-blue {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
 }
 
 .stat-icon-green {
@@ -454,7 +454,7 @@ const filteredAvgAttendanceRate = computed(() => {
 .report-card-value {
   font-size: 1.625rem;
   font-weight: 800;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
   line-height: 1.2;
   margin-bottom: 0.25rem;
 }
@@ -522,7 +522,7 @@ const filteredAvgAttendanceRate = computed(() => {
   border-radius: 8px;
   padding: 0 0.85rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   outline: none;
   box-sizing: border-box;
   font-family: inherit;
@@ -543,8 +543,8 @@ const filteredAvgAttendanceRate = computed(() => {
 
 .filter-field-col input:focus,
 .filter-field-col select:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .filter-actions {
@@ -578,7 +578,7 @@ const filteredAvgAttendanceRate = computed(() => {
 .breakdown-title {
   font-size: 1.125rem;
   font-weight: 700;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
   margin: 0;
   letter-spacing: -0.01em;
 }
@@ -666,7 +666,7 @@ const filteredAvgAttendanceRate = computed(() => {
 
 .center-name {
   font-weight: 400;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
   font-size: 0.875rem;
   line-height: 1.35;
 }
@@ -719,7 +719,7 @@ const filteredAvgAttendanceRate = computed(() => {
 .teacher-pill {
   display: inline-block;
   background: none;
-  color: #0f172a;
+  color: #092440;
   font-size: 0.875rem;
   font-weight: 600;
   padding: 0;

@@ -381,6 +381,9 @@ import PageHeader from '../components/PageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
 import { getLearningCenters } from '../api/learningCenters.js';
+import { useToast } from '../composables/useToast.js';
+
+const { showToast } = useToast();
 
 // View modal state
 const showViewModal = ref(false);
@@ -409,11 +412,13 @@ function closeDeleteModal() {
 
 function confirmDeleteUser() {
   if (!deletingUser.value) return;
+  const deletedName = deletingUser.value.name;
   deleting.value = true;
   users.value = users.value.filter((u) => u.id !== deletingUser.value.id);
   showDeleteModal.value = false;
   deletingUser.value = null;
   deleting.value = false;
+  showToast(`User "${deletedName}" deleted successfully.`, 'success');
 }
 
 const roleTabs = ['All Users', 'Teachers / Implementors', 'Learners'];
@@ -519,7 +524,7 @@ function editUser(user) {
 function saveUser() {
   if (editingUser.value) {
     Object.assign(editingUser.value, { ...form });
-    alert(`User "${form.name}" updated.`);
+    showToast(`User "${form.name}" updated successfully.`, 'success');
   } else {
     const newUser = {
       id: Date.now(),
@@ -530,7 +535,7 @@ function saveUser() {
     stats.totalUsers = users.value.length;
     stats.teachers = users.value.filter((u) => u.userType === 'Teacher / Implementor').length;
     stats.learners = users.value.filter((u) => u.userType === 'Learner').length;
-    alert(`User "${form.name}" added.`);
+    showToast(`User "${form.name}" added successfully.`, 'success');
   }
   showModal.value = false;
 }

@@ -132,8 +132,6 @@ function onConfirm() {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.45);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -193,7 +191,7 @@ function onConfirm() {
 .delete-modal-title {
   font-size: 1.35rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.75rem;
   line-height: 1.25;
   letter-spacing: -0.01em;
@@ -227,7 +225,7 @@ function onConfirm() {
   border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 500;
-  color: #0f172a;
+  color: #092440;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   box-sizing: border-box;

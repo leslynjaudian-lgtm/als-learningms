@@ -80,69 +80,82 @@ input::-webkit-contacts-auto-fill-button {
   pointer-events: none !important;
 }
 
-/* --- Design Tokens --- */
+/* --- Design Tokens (ALS Naawan District Branding) --- */
 :root {
+  /* Core Brand Palette */
+  --color-navy: #092440;
+  --color-navy-dark: #071c33;
+  --color-royal: #103C78;
+  --color-royal-hover: #0D3163;
+  --color-royal-active: #092440;
+  --color-gold: #F4C430;
+  --color-gold-divider: rgba(244, 196, 48, 0.4);
+
   /* Brand & Accents */
-  --color-primary: #1d4ed8;
-  --color-primary-hover: #1e40af;
-  --color-primary-light: #3b82f6;
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
+  --color-primary: #103C78;
+  --color-primary-hover: #0D3163;
+  --color-primary-active: #092440;
+  --color-primary-light: #1A529E;
+  --color-primary-50: #eef3fa;
+  --color-primary-100: #dce6f5;
+  --color-primary-ring: rgba(16, 60, 120, 0.16);
 
-  /* Standardized Solid Blue Button Tokens (Generate Report reference) */
-  --btn-primary-bg: #1d4ed8;
-  --btn-primary-hover: #1e40af;
-  --btn-primary-active: #1e3a8a;
-  --btn-primary-border: #1d4ed8;
-  --btn-primary-text: #ffffff;
+  /* Standardized Solid Royal Blue Button Tokens */
+  --btn-primary-bg: #103C78;
+  --btn-primary-hover: #0D3163;
+  --btn-primary-active: #092440;
+  --btn-primary-border: #103C78;
+  --btn-primary-text: #FFFFFF;
 
-  /* Deep Navy Sidebar Theme */
-  --color-sidebar-bg: #0b1e36;
-  --color-sidebar-header: #081628;
-  --color-sidebar-text: #94a3b8;
-  --color-sidebar-text-active: #ffffff;
+  /* Dark Navy Sidebar Theme */
+  --color-sidebar-bg: #092440;
+  --color-sidebar-header: #071c33;
+  --color-sidebar-text: #CBD5E1;
+  --color-sidebar-text-active: #FFFFFF;
   --color-sidebar-hover: rgba(255, 255, 255, 0.08);
-  --color-sidebar-active: #2563eb;
-  --color-sidebar-border: rgba(255, 255, 255, 0.08);
+  --color-sidebar-active: #103C78;
+  --color-sidebar-active-sub: #0D3163;
+  --color-sidebar-border: rgba(255, 255, 255, 0.1);
+  --color-sidebar-divider-gold: rgba(244, 196, 48, 0.4);
 
   /* Neutrals */
-  --color-bg: #f8fafc;
-  --color-surface: #ffffff;
+  --color-bg: #F5F7FA;
+  --color-surface: #FFFFFF;
   --color-border: #e2e8f0;
   --color-border-light: #f1f5f9;
 
   /* Text */
-  --color-text: #0f172a;
+  --color-text: #092440;
   --color-text-secondary: #475569;
-  --color-text-muted: #94a3b8;
-  --color-text-inverse: #ffffff;
+  --color-text-muted: #64748b;
+  --color-text-inverse: #FFFFFF;
 
   /* Feature / Stat Palettes */
-  --color-blue-bg: #eff6ff;
-  --color-blue-text: #1d4ed8;
-  --color-blue-border: #bfdbfe;
+  --color-blue-bg: #eef3fa;
+  --color-blue-text: #103C78;
+  --color-blue-border: #bfd2ec;
 
   --color-green-bg: #f0fdf4;
-  --color-green-text: #15803d;
+  --color-green-text: #218B42;
   --color-green-border: #bbf7d0;
 
   --color-amber-bg: #fffbeb;
-  --color-amber-text: #b45309;
+  --color-amber-text: #B45309;
   --color-amber-border: #fde68a;
 
   --color-purple-bg: #faf5ff;
   --color-purple-text: #7e22ce;
   --color-purple-border: #e9d5ff;
 
-  /* Semantic */
-  --color-success: #10b981;
-  --color-success-light: #d1fae5;
-  --color-warning: #f59e0b;
+  /* Semantic Status Colors (Preserved Functional Meaning) */
+  --color-success: #218B42;
+  --color-success-light: #dcfce7;
+  --color-warning: #B45309;
   --color-warning-light: #fef3c7;
-  --color-error: #ef4444;
+  --color-error: #C62828;
   --color-error-light: #fee2e2;
-  --color-info: #3b82f6;
-  --color-info-light: #dbeafe;
+  --color-info: #103C78;
+  --color-info-light: #dce6f5;
 
   /* Table Action Button Design Tokens: Soft & Muted Palette */
   --action-view-color: #4169A8;
@@ -247,7 +260,7 @@ input::-webkit-contacts-auto-fill-button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--color-sidebar-border);
+  border-bottom: 1px solid var(--color-sidebar-divider-gold);
   flex-shrink: 0;
 }
 
@@ -267,8 +280,8 @@ input::-webkit-contacts-auto-fill-button {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #fbbf24;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  border: 2px solid var(--color-gold);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
   flex-shrink: 0;
 }
 
@@ -289,7 +302,7 @@ input::-webkit-contacts-auto-fill-button {
 .logo-district {
   font-size: 0.75rem;
   font-weight: 500;
-  color: #93c5fd;
+  color: #CBD5E1;
   line-height: 1.2;
 }
 
@@ -304,7 +317,7 @@ input::-webkit-contacts-auto-fill-button {
   display: none;
   background: none;
   border: none;
-  color: #94a3b8;
+  color: var(--color-sidebar-text);
   padding: 0.25rem;
   cursor: pointer;
 }
@@ -325,15 +338,16 @@ input::-webkit-contacts-auto-fill-button {
 }
 
 .nav-link {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.75rem;
   padding: 0.65rem 0.85rem;
-  color: #94a3b8;
+  color: var(--color-sidebar-text);
   font-size: 0.875rem;
   font-weight: 500;
   border-radius: var(--radius-md);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
   text-decoration: none;
 }
 
@@ -344,9 +358,20 @@ input::-webkit-contacts-auto-fill-button {
 
 .nav-link.active {
   background: var(--color-sidebar-active);
-  color: #ffffff;
+  color: var(--color-sidebar-text-active);
   font-weight: 600;
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+  box-shadow: none;
+}
+
+.nav-link.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--color-gold);
 }
 
 .nav-icon {
@@ -448,8 +473,8 @@ input::-webkit-contacts-auto-fill-button {
 
 .topbar-search input:focus {
   background: #ffffff;
-  border-color: var(--color-primary-light);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
 }
 
 .topbar-right {
@@ -483,7 +508,7 @@ input::-webkit-contacts-auto-fill-button {
   right: 6px;
   width: 8px;
   height: 8px;
-  background: #ef4444;
+  background: var(--color-error);
   border-radius: 50%;
   border: 2px solid #ffffff;
 }
@@ -506,7 +531,7 @@ input::-webkit-contacts-auto-fill-button {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #0f172a;
+  background: var(--color-navy);
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -626,7 +651,7 @@ input::-webkit-contacts-auto-fill-button {
 
 .breadcrumb a:hover,
 .breadcrumb-link:hover {
-  color: var(--color-primary, #2563eb);
+  color: var(--color-primary);
 }
 
 .breadcrumb-separator {
@@ -636,7 +661,7 @@ input::-webkit-contacts-auto-fill-button {
 }
 
 .breadcrumb-current {
-  color: #0f172a;
+  color: var(--color-navy);
   font-weight: 600;
 }
 
@@ -655,7 +680,7 @@ input::-webkit-contacts-auto-fill-button {
 .page-title {
   font-size: 1.75rem; /* 28px */
   font-weight: 700;
-  color: #0f172a;
+  color: var(--color-navy);
   line-height: 1.25;
   margin: 0;
   letter-spacing: -0.02em;
@@ -949,8 +974,8 @@ input::-webkit-contacts-auto-fill-button {
 
 .filter-field-col select:focus,
 .filter-field-col input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
   background-color: #ffffff;
 }
 
@@ -1018,13 +1043,13 @@ input::-webkit-contacts-auto-fill-button {
 }
 
 .action-blue {
-  background: #f0f7ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
+  background: var(--color-blue-bg);
+  border-color: var(--color-blue-border);
+  color: var(--color-blue-text);
 }
 
 .action-blue:hover {
-  background: #dbeafe;
+  background: var(--color-primary-100);
 }
 
 .action-green {
@@ -1103,8 +1128,8 @@ input::-webkit-contacts-auto-fill-button {
 }
 
 .filter-search-wrap:focus-within {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
   background-color: #ffffff;
 }
 
@@ -1253,8 +1278,8 @@ input::-webkit-contacts-auto-fill-button {
 .filter-field select:focus,
 .select-wrapper select:focus,
 .sort-select:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
   outline: none;
   background-color: #ffffff;
 }
@@ -1299,8 +1324,8 @@ input::-webkit-contacts-auto-fill-button {
 .filter-input[type="date"]:focus,
 .filter-field input[type="date"]:focus,
 .col-date input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
   background-color: #ffffff;
 }
 
@@ -1494,7 +1519,7 @@ input::-webkit-contacts-auto-fill-button {
 /* --- Standard Table Text Formatting --- */
 .table-cell-name {
   font-weight: 600 !important;
-  color: #0f172a !important;
+  color: var(--color-navy) !important;
 }
 
 .table-cell-als-level {
@@ -1609,7 +1634,7 @@ input::-webkit-contacts-auto-fill-button {
 .form-input:focus,
 .form-select-full:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 0 0 3px var(--color-primary-ring);
 }
 
 .form-select-full {
@@ -1647,23 +1672,23 @@ input::-webkit-contacts-auto-fill-button {
 }
 
 .btn-primary {
-  background: var(--btn-primary-bg, #1d4ed8);
-  color: var(--btn-primary-text, #ffffff);
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
+  color: var(--btn-primary-text, #FFFFFF);
+  border: 1px solid var(--btn-primary-border, #103C78);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .btn-primary:active:not(:disabled) {
-  background: var(--btn-primary-active, #1e3a8a);
-  border-color: var(--btn-primary-active, #1e3a8a);
+  background: var(--btn-primary-active, #092440);
+  border-color: var(--btn-primary-active, #092440);
 }
 
 .btn-primary:focus-visible {
-  outline: 2px solid var(--btn-primary-bg, #1d4ed8);
+  outline: 2px solid var(--btn-primary-bg, #103C78);
   outline-offset: 2px;
 }
 
@@ -2019,7 +2044,7 @@ input::-webkit-contacts-auto-fill-button {
   width: 120px;
   height: 120px;
   border-radius: 50%;
-  background: #0f172a;
+  background: var(--color-navy);
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -2057,8 +2082,7 @@ input::-webkit-contacts-auto-fill-button {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(11, 30, 54, 0.6);
-  backdrop-filter: blur(4px);
+  background: rgba(9, 36, 64, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2229,19 +2253,19 @@ input::-webkit-contacts-auto-fill-button {
   grid-template-columns: 1.05fr 1fr;
   min-height: 100vh;
   width: 100vw;
-  background-color: #f8fafc;
+  background-color: #F5F7FA;
   overflow-x: hidden;
 }
 
 /* Left Hero Brand Panel */
 .login-hero {
   position: relative;
-  background: linear-gradient(145deg, #081628 0%, #0b1e36 45%, #102a4c 100%);
+  background: linear-gradient(145deg, #092440 0%, #0D305C 48%, #103C78 100%);
   padding: 3rem 3.5rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
+  color: #FFFFFF;
   overflow: hidden;
 }
 
@@ -2253,8 +2277,8 @@ input::-webkit-contacts-auto-fill-button {
   left: -20%;
   width: 140%;
   height: 140%;
-  background: radial-gradient(circle at 75% 25%, rgba(255, 255, 255, 0.08) 0%, transparent 60%),
-              radial-gradient(circle at 20% 85%, rgba(37, 99, 235, 0.22) 0%, transparent 50%);
+  background: radial-gradient(circle at 75% 25%, rgba(255, 255, 255, 0.06) 0%, transparent 60%),
+              radial-gradient(circle at 20% 85%, rgba(16, 60, 120, 0.32) 0%, transparent 50%);
   pointer-events: none;
 }
 
@@ -2276,7 +2300,7 @@ input::-webkit-contacts-auto-fill-button {
   width: 380px;
   height: 380px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(37, 99, 235, 0.22) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(16, 60, 120, 0.35) 0%, transparent 70%);
   pointer-events: none;
 }
 
@@ -2295,8 +2319,8 @@ input::-webkit-contacts-auto-fill-button {
   height: 96px;
   border-radius: 50%;
   object-fit: contain;
-  background: #ffffff;
-  border: 3px solid #fbbf24;
+  background: #FFFFFF;
+  border: 3px solid #F4C430;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   margin-bottom: 1.25rem;
 }
@@ -2305,21 +2329,21 @@ input::-webkit-contacts-auto-fill-button {
   font-size: 2.15rem;
   font-weight: 900;
   letter-spacing: -0.01em;
-  color: #ffffff;
+  color: #FFFFFF;
   line-height: 1.1;
 }
 
 .login-hero-district {
   font-size: 1.35rem;
   font-weight: 700;
-  color: #ffffff;
+  color: #FFFFFF;
   margin-top: 0.35rem;
 }
 
 .login-hero-divider {
   width: 44px;
   height: 3.5px;
-  background: #38bdf8;
+  background: #F4C430;
   border-radius: 2px;
   margin: 0.75rem auto 1rem;
 }
@@ -2339,12 +2363,12 @@ input::-webkit-contacts-auto-fill-button {
   align-items: center;
   justify-content: center;
   padding: 2.5rem 2rem;
-  background-color: #f8fafc;
+  background-color: #F5F7FA;
   position: relative;
 }
 
 .login-card {
-  background: #ffffff;
+  background: #FFFFFF;
   border-radius: 20px;
   border: 1px solid var(--color-border);
   box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.08);
@@ -2404,8 +2428,8 @@ input::-webkit-contacts-auto-fill-button {
 
 .input-with-icon:focus {
   background: #ffffff;
-  border-color: #0b1e36;
-  box-shadow: 0 0 0 3px rgba(11, 30, 54, 0.12);
+  border-color: var(--color-primary, #103C78);
+  box-shadow: 0 0 0 3px var(--color-primary-ring, rgba(16, 60, 120, 0.16));
 }
 
 .input-with-icon::placeholder {
@@ -2436,7 +2460,7 @@ input::-webkit-contacts-auto-fill-button {
 .btn-login {
   width: 100%;
   padding: 0.85rem 1.25rem;
-  background: #0b1e36;
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   font-size: 0.95rem;
   font-weight: 700;
@@ -2446,15 +2470,14 @@ input::-webkit-contacts-auto-fill-button {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.2s ease;
-  box-shadow: 0 4px 14px rgba(11, 30, 54, 0.3);
+  transition: background-color 0.2s ease;
+  box-shadow: 0 2px 6px rgba(9, 36, 64, 0.18);
   margin-top: 0.35rem;
 }
 
 .btn-login:hover {
-  background: #142f52;
-  box-shadow: 0 6px 18px rgba(11, 30, 54, 0.4);
-  transform: translateY(-1px);
+  background: var(--btn-primary-hover, #0D3163);
+  box-shadow: 0 3px 10px rgba(9, 36, 64, 0.22);
 }
 
 .btn-login:active {
@@ -2837,6 +2860,114 @@ svg.bell-icon.bell-electric-shake {
   .notification-bell.is-shaking svg,
   svg.bell-icon.bell-electric-shake {
     animation: none;
+  }
+}
+
+/* Global Toast Notifications (consistent across Learning Centers, Teachers, Learners, Learning Areas, Schedule, Settings) */
+.toast-container {
+  position: fixed;
+  top: calc(var(--header-height, 64px) + 0.875rem);
+  right: 1.5rem;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: min(420px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.85rem 1.15rem;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 10px 25px -5px rgba(9, 36, 64, 0.2), 0 4px 10px -4px rgba(9, 36, 64, 0.12);
+  animation: adminToastSlideIn 0.22s ease-out;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.toast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.toast-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-close-btn {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.2rem;
+  margin-left: 0.25rem;
+  opacity: 0.82;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease;
+}
+
+.toast-close-btn:hover {
+  opacity: 1;
+}
+
+.toast-success {
+  background: #218B42;
+  color: #ffffff;
+  border: 1px solid #1b7336;
+}
+
+.toast-error {
+  background: #C62828;
+  color: #ffffff;
+  border: 1px solid #a61f1f;
+}
+
+.toast-warning {
+  background: #B45309;
+  color: #ffffff;
+  border: 1px solid #92400e;
+}
+
+.toast-info {
+  background: #103C78;
+  color: #ffffff;
+  border: 1px solid #092440;
+}
+
+.toast-exit {
+  animation: adminToastSlideOut 0.25s ease-in forwards;
+}
+
+@keyframes adminToastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes adminToastSlideOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px);
   }
 }
 

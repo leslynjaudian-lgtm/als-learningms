@@ -530,7 +530,7 @@
             </div>
             <div class="detail-item">
               <span class="detail-label">Assigned Teacher</span>
-              <span class="detail-value" style="font-weight: 600; color: #1e40af;">{{ viewingLearner?.assignedTeacher || viewingLearner?.teacher || '—' }}</span>
+              <span class="detail-value" style="font-weight: 600; color: #103C78;">{{ viewingLearner?.assignedTeacher || viewingLearner?.teacher || '—' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Status</span>
@@ -584,6 +584,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
+import { useToast } from '../composables/useToast.js';
 import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import { getLearningCenters } from '../api/learningCenters.js';
@@ -690,21 +691,9 @@ const learnerFullNamePreview = computed(() => {
   return '';
 });
 
-// Toast notification system
+// Toast notification system (shared portal toast)
 const toasts = ref([]);
-let toastId = 0;
-
-function showToast(message, type = 'success') {
-  const id = ++toastId;
-  toasts.value.push({ id, message, type, exiting: false });
-  setTimeout(() => {
-    const item = toasts.value.find((t) => t.id === id);
-    if (item) item.exiting = true;
-    setTimeout(() => {
-      toasts.value = toasts.value.filter((t) => t.id !== id);
-    }, 300);
-  }, 3500);
-}
+const { showToast } = useToast();
 
 // Filtered learners
 const filteredLearners = computed(() => {
@@ -1036,7 +1025,7 @@ onMounted(async () => {
 .modal-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   line-height: 1.2;
   margin: 0;
 }
@@ -1068,7 +1057,7 @@ onMounted(async () => {
 
 .modal-close-btn:hover {
   background: #f1f5f9;
-  color: #0f172a;
+  color: #092440;
 }
 
 /* Form Wrapper */
@@ -1164,7 +1153,7 @@ onMounted(async () => {
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
   outline: none;
@@ -1175,8 +1164,8 @@ onMounted(async () => {
 .modal-register-learner .field-select:focus,
 .field-input:focus,
 .field-select:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .field-input::placeholder {
@@ -1184,7 +1173,7 @@ onMounted(async () => {
 }
 
 .field-date {
-  color: #0f172a;
+  color: #092440;
 }
 
 .field-date::-webkit-calendar-picker-indicator {
@@ -1221,8 +1210,8 @@ onMounted(async () => {
 /* Callout Box */
 .modal-register-learner .info-alert-box,
 .info-alert-box {
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  background: #eef3fa;
+  border: 1px solid #bfd2ec;
   border-radius: 10px;
   padding: 0.85rem 1rem;
   margin-top: 1rem;
@@ -1242,7 +1231,7 @@ onMounted(async () => {
 
 .modal-register-learner .info-alert-icon,
 .info-alert-icon {
-  color: #2563eb;
+  color: #103C78;
 }
 
 .modal-register-learner .info-alert-content,
@@ -1255,7 +1244,7 @@ onMounted(async () => {
 .info-alert-content strong {
   display: block;
   font-size: 0.875rem;
-  color: #1e40af;
+  color: #0D3163;
   font-weight: 700;
   margin-bottom: 2px;
 }
@@ -1263,7 +1252,7 @@ onMounted(async () => {
 .modal-register-learner .info-alert-content p,
 .info-alert-content p {
   font-size: 0.8125rem;
-  color: #1d4ed8;
+  color: #103C78;
   margin: 0;
   line-height: 1.45;
 }
@@ -1300,7 +1289,7 @@ onMounted(async () => {
   height: 42px;
   min-height: 42px;
   background-color: #f8fafc !important;
-  color: #1e40af !important;
+  color: #0D3163 !important;
   font-weight: 600 !important;
   line-height: 1.4;
   overflow: hidden;
@@ -1346,7 +1335,7 @@ onMounted(async () => {
 
 .btn-modal-cancel:hover:not(:disabled) {
   background: #e2e8f0;
-  color: #0f172a;
+  color: #092440;
 }
 
 .btn-modal-cancel:disabled {
@@ -1355,8 +1344,8 @@ onMounted(async () => {
 }
 
 .btn-modal-submit {
-  background: var(--btn-primary-bg, #1d4ed8);
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
+  border: 1px solid var(--btn-primary-border, #103C78);
   color: #ffffff;
   border-radius: 8px;
   padding: 0.625rem 1.35rem;
@@ -1367,8 +1356,8 @@ onMounted(async () => {
 }
 
 .btn-modal-submit:hover:not(:disabled) {
-  background: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .btn-modal-submit:disabled {
@@ -1417,12 +1406,12 @@ onMounted(async () => {
 .data-table td {
   padding: 0.85rem 1rem;
   vertical-align: middle !important;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
 }
 
 .table-cell-name {
   font-weight: 600 !important;
-  color: #0f172a !important;
+  color: #092440 !important;
   vertical-align: middle !important;
 }
 
@@ -1432,7 +1421,7 @@ onMounted(async () => {
   vertical-align: middle !important;
   text-align: left !important;
   font-weight: 400 !important;
-  color: var(--color-text, #0f172a) !important;
+  color: var(--color-text, #092440) !important;
   padding: 0.85rem 1rem !important;
   line-height: normal;
   background: transparent !important;
@@ -1498,7 +1487,7 @@ onMounted(async () => {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background-color: #ffffff;
   box-sizing: border-box;
 }

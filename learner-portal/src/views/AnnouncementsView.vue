@@ -632,7 +632,7 @@ onMounted(() => {
   gap: 0.5rem;
   width: 100%;
   min-height: 48px;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
   font-size: 0.95rem;
   font-weight: 700;

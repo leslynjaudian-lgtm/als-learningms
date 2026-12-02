@@ -22,6 +22,7 @@ export function getModule(id) {
  */
 export function uploadModuleFile(formData) {
   return api.post('/modules/upload', formData, {
+    timeout: 60000,
     headers: {
       'Content-Type': 'multipart/form-data',
     },
@@ -33,7 +34,9 @@ export function uploadModuleFile(formData) {
  * @param {Object} data
  */
 export function createModule(data) {
-  return api.post('/modules', data);
+  return api.post('/modules', data, {
+    timeout: 60000,
+  });
 }
 
 /**

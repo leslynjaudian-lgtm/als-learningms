@@ -11,7 +11,7 @@
     <div class="clc-clean-header-card">
       <div class="clc-header-left">
         <div class="clc-icon-badge">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#103C78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 21h18"/>
             <path d="M5 21V7l8-4v18"/>
             <path d="M19 21V11l-6-4"/>
@@ -69,7 +69,7 @@
             <line x1="36" y1="56" x2="50" y2="56" stroke="#bfdbfe" stroke-width="3" stroke-linecap="round"/>
 
             <!-- Bottom Right Plus Badge -->
-            <circle cx="68" cy="70" r="14" fill="#2563eb" stroke="#ffffff" stroke-width="2.5"/>
+            <circle cx="68" cy="70" r="14" fill="#103C78" stroke="#ffffff" stroke-width="2.5"/>
             <path d="M68 64V76" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
             <path d="M62 70H74" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
           </svg>
@@ -89,7 +89,7 @@
         >
           <!-- Module Icon Column -->
           <div class="feed-icon-box">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#103C78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
             </svg>
@@ -822,7 +822,7 @@ function publishCompleteModule() {
 }
 
 .breadcrumb-link {
-  color: #2563eb;
+  color: #103C78;
   text-decoration: none;
   font-weight: 500;
 }
@@ -847,13 +847,13 @@ function publishCompleteModule() {
 .clc-clean-header-card {
   width: 100%;
   background: #f0f7ff;
-  border: 1px solid #dbeafe;
+  border: 1px solid #dce6f5;
   border-radius: 16px;
   padding: 1.5rem 2rem;
   display: flex;
   align-items: center;
   margin-bottom: 1.75rem;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.04);
+  box-shadow: 0 1px 3px rgba(16, 60, 120, 0.04);
 }
 
 .clc-header-left {
@@ -870,8 +870,8 @@ function publishCompleteModule() {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
-  border: 1px solid #dbeafe;
+  box-shadow: 0 2px 8px rgba(16, 60, 120, 0.08);
+  border: 1px solid #dce6f5;
   flex-shrink: 0;
 }
 
@@ -883,7 +883,7 @@ function publishCompleteModule() {
 .clc-title {
   font-size: 1.55rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #092440;
   line-height: 1.2;
   margin: 0;
   letter-spacing: -0.02em;
@@ -933,7 +933,7 @@ function publishCompleteModule() {
 }
 
 .clc-tab-btn.active {
-  color: #2563eb;
+  color: #103C78;
   font-weight: 700;
 }
 
@@ -944,7 +944,7 @@ function publishCompleteModule() {
   left: 0;
   right: 0;
   height: 3px;
-  background: #2563eb;
+  background: #103C78;
   border-radius: 3px 3px 0 0;
 }
 
@@ -1026,13 +1026,13 @@ function publishCompleteModule() {
 .feed-card-item:hover {
   border-color: #93c5fd;
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 6px 16px rgba(16, 60, 120, 0.08);
 }
 
 .feed-icon-box {
   width: 50px;
   height: 50px;
-  background: #eff6ff;
+  background: #eef3fa;
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -1056,8 +1056,8 @@ function publishCompleteModule() {
   gap: 0.35rem;
   font-size: 0.78rem;
   font-weight: 700;
-  color: #1d4ed8;
-  background: #eff6ff;
+  color: #103C78;
+  background: #eef3fa;
   padding: 0.2rem 0.6rem;
   border-radius: 6px;
 }
@@ -1065,7 +1065,7 @@ function publishCompleteModule() {
 .feed-card-title {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.25rem 0;
 }
 
@@ -1103,7 +1103,7 @@ function publishCompleteModule() {
 }
 
 .feed-card-item:hover .feed-card-arrow {
-  color: #2563eb;
+  color: #103C78;
   transform: translateX(4px);
 }
 
@@ -1129,19 +1129,19 @@ function publishCompleteModule() {
 .upload-icon-ring {
   width: 76px;
   height: 76px;
-  background: #eff6ff;
+  background: #eef3fa;
   border: 2px dashed #93c5fd;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #2563eb;
+  color: #103C78;
 }
 
 .upload-landing-info h2 {
   font-size: 1.5rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.65rem 0;
 }
 
@@ -1181,7 +1181,7 @@ function publishCompleteModule() {
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   border: none;
   padding: 0.85rem 1.75rem;
@@ -1190,11 +1190,11 @@ function publishCompleteModule() {
   font-weight: 700;
   cursor: pointer;
   transition: background 0.15s ease, transform 0.15s ease;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 4px 12px rgba(16, 60, 120, 0.25);
 }
 
 .btn-create-module-primary:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
   transform: translateY(-1px);
 }
 
@@ -1244,8 +1244,8 @@ function publishCompleteModule() {
 }
 
 .wizard-step-node.active .step-badge {
-  background: #2563eb;
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.2);
+  background: #103C78;
+  box-shadow: 0 0 0 4px rgba(16, 60, 120, 0.2);
 }
 
 .wizard-step-node.completed .step-badge {
@@ -1267,7 +1267,7 @@ function publishCompleteModule() {
 .step-title {
   font-size: 0.88rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .step-divider {
@@ -1288,7 +1288,7 @@ function publishCompleteModule() {
 .pane-header-info h3 {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.25rem;
 }
 
@@ -1346,8 +1346,8 @@ function publishCompleteModule() {
 .field-input-box:focus,
 .field-select-box:focus,
 .field-textarea-box:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 /* Question Builder */
@@ -1381,13 +1381,13 @@ function publishCompleteModule() {
   border-radius: 6px;
   font-size: 0.82rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #103C78;
   cursor: pointer;
 }
 
 .btn-copy-pretest:hover {
-  background: #eff6ff;
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: #eef3fa;
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .choices-builder-grid {
@@ -1428,8 +1428,8 @@ function publishCompleteModule() {
 
 .btn-outline-action {
   background: #ffffff;
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
-  color: #2563eb;
+  border: 1px solid var(--btn-primary-border, #103C78);
+  color: #103C78;
   padding: 0.55rem 1.15rem;
   border-radius: 8px;
   font-weight: 600;
@@ -1438,7 +1438,7 @@ function publishCompleteModule() {
 }
 
 .btn-outline-action:hover {
-  background: #eff6ff;
+  background: #eef3fa;
 }
 
 .questions-added-list h4 {
@@ -1465,12 +1465,12 @@ function publishCompleteModule() {
 
 .q-card-num {
   font-weight: 700;
-  color: #2563eb;
+  color: #103C78;
 }
 
 .q-card-prompt {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   flex: 1;
 }
 
@@ -1522,8 +1522,8 @@ function publishCompleteModule() {
 
 .dropzone-box:hover,
 .dropzone-box.has-file {
-  border-color: #2563eb;
-  background: #eff6ff;
+  border-color: #103C78;
+  background: #eef3fa;
 }
 
 .upload-icon-circle {
@@ -1531,12 +1531,12 @@ function publishCompleteModule() {
   height: 60px;
   border-radius: 50%;
   background: #ffffff;
-  color: #2563eb;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
   margin: 0 auto 1rem;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.1);
+  box-shadow: 0 2px 8px rgba(16, 60, 120, 0.1);
 }
 
 .dropzone-title {
@@ -1557,7 +1557,7 @@ function publishCompleteModule() {
   align-items: center;
   gap: 1rem;
   background: #ffffff;
-  border: 1px solid #bfdbfe;
+  border: 1px solid #bfd2ec;
   border-radius: 10px;
   padding: 1rem 1.25rem;
   max-width: 540px;
@@ -1569,8 +1569,8 @@ function publishCompleteModule() {
   border-radius: 6px;
   font-weight: 800;
   font-size: 0.82rem;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
 }
 
 .file-meta-info {
@@ -1582,7 +1582,7 @@ function publishCompleteModule() {
 
 .file-meta-name {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   font-size: 0.9rem;
 }
 
@@ -1658,7 +1658,7 @@ function publishCompleteModule() {
 .records-card-title {
   font-size: 1.2rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.25rem;
 }
 
@@ -1683,8 +1683,8 @@ function publishCompleteModule() {
 }
 
 .records-search-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .table-wrapper {
@@ -1723,7 +1723,7 @@ function publishCompleteModule() {
 
 .col-learner-name {
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .col-lrn-text {
@@ -1815,7 +1815,7 @@ function publishCompleteModule() {
 }
 
 .record-icon-btn.btn-view-act {
-  background: var(--action-view-bg, #EFF6FF) !important;
+  background: var(--action-view-bg, #eef3fa) !important;
   color: var(--action-view-color, #4169A8) !important;
   border: 1px solid var(--action-view-border, #DCE7F6) !important;
 }
@@ -1879,7 +1879,6 @@ function publishCompleteModule() {
   position: fixed;
   inset: 0;
   background-color: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -1913,7 +1912,7 @@ function publishCompleteModule() {
 .modal-title-text {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -1970,7 +1969,7 @@ function publishCompleteModule() {
 
 .summary-value {
   font-size: 0.92rem;
-  color: #0f172a;
+  color: #092440;
 }
 
 .scores-highlight-grid {
@@ -2028,7 +2027,7 @@ function publishCompleteModule() {
 .output-name {
   font-size: 0.9rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .output-sub {
@@ -2047,12 +2046,12 @@ function publishCompleteModule() {
 }
 
 .remarks-display-bubble {
-  background: #eff6ff;
-  border-left: 3.5px solid #2563eb;
+  background: #eef3fa;
+  border-left: 3.5px solid #103C78;
   padding: 0.85rem 1.15rem;
   border-radius: 0 8px 8px 0;
   font-size: 0.9rem;
-  color: #1e3a8a;
+  color: #092440;
   line-height: 1.5;
 }
 
@@ -2103,8 +2102,8 @@ function publishCompleteModule() {
 .form-input:focus,
 .form-select:focus,
 .form-textarea:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .custom-select-arrow {
@@ -2211,7 +2210,7 @@ function publishCompleteModule() {
 .assessment-card-title {
   font-size: 0.92rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .assessment-card-desc {
@@ -2255,12 +2254,12 @@ function publishCompleteModule() {
 }
 
 .btn-primary {
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
 }
 
 .btn-primary:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
 }
 
 /* ============================================================ */
@@ -2278,22 +2277,22 @@ function publishCompleteModule() {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background-color: var(--btn-primary-bg, #1d4ed8);
+  background-color: var(--btn-primary-bg, #103C78);
   color: #ffffff;
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #103C78);
   padding: 0.55rem 1.15rem;
   border-radius: 8px;
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.18);
+  box-shadow: 0 1px 3px rgba(16, 60, 120, 0.18);
   transition: all 0.15s ease-in-out;
   white-space: nowrap;
 }
 
 .btn-add-record:hover {
-  background-color: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background-color: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
   transform: translateY(-1px);
   /* standardized without glow */
 }

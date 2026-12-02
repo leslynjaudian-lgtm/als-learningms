@@ -21,21 +21,7 @@
       </template>
     </PageHeader>
 
-    <!-- Success Feedback Alert -->
-    <div v-if="saveSuccessMessage" class="attendance-alert-success">
-      <div class="alert-icon">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="20 6 9 17 4 12"/>
-        </svg>
-      </div>
-      <div class="alert-body">
-        <strong>Attendance Saved!</strong>
-        <span>{{ saveSuccessMessage }}</span>
-      </div>
-      <button type="button" class="alert-dismiss-btn" @click="saveSuccessMessage = ''">&times;</button>
-    </div>
-
-    <!-- Error Alert -->
+    <!-- Error Alert (page-level validation/load only when needed) -->
     <div v-if="errorMessage" class="attendance-alert-error">
       <div class="alert-icon-error">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -423,6 +409,7 @@ import { ref, computed, watch, onMounted } from 'vue';
 import PageHeader from '../components/PageHeader.vue';
 import CustomDatePicker from '../components/CustomDatePicker.vue';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
+import { useToast } from '../composables/useToast.js';
 import { getAssignedLearners } from '../api/learners.js';
 import { getAttendanceRecords, recordAttendanceBatch } from '../api/attendance.js';
 import { getTeacherLearningCentersBySchoolYear } from '../api/schoolYears.js';
@@ -454,6 +441,7 @@ const searchInput = ref('');
 const loading = ref(false);
 const saveSuccessMessage = ref('');
 const errorMessage = ref('');
+const { showToast } = useToast();
 const learners = ref([]);
 
 // Learner Checkbox Selection State
@@ -946,14 +934,16 @@ async function executeSaveAttendance() {
         ? ` (${skippedCount} already-recorded learner${skippedCount === 1 ? '' : 's'} preserved)`
         : '';
 
-    saveSuccessMessage.value = `Attendance successfully recorded for ${recordsToSave.length} learner(s) on ${attendanceDate.value} (${savedPresent} Present, ${savedAbsent} Absent)${skippedNote}.`;
-    setTimeout(() => {
-      saveSuccessMessage.value = '';
-    }, 6000);
+    showToast(
+      `Attendance saved successfully for ${recordsToSave.length} learner(s) on ${attendanceDate.value} (${savedPresent} Present, ${savedAbsent} Absent)${skippedNote}.`,
+      'success'
+    );
   } catch (err) {
     console.error('Error saving attendance:', err);
     const apiErr = err?.response?.data?.error;
-    errorMessage.value = apiErr || 'Failed to save attendance record. Please try again.';
+    const msg = apiErr || 'Failed to save attendance record. Please try again.';
+    errorMessage.value = msg;
+    showToast(msg, 'error');
   } finally {
     savingAttendance.value = false;
   }
@@ -976,7 +966,7 @@ async function executeSaveAttendance() {
 }
 
 .breadcrumb-link {
-  color: #2563eb;
+  color: #103C78;
   text-decoration: none;
   font-weight: 500;
 }
@@ -994,7 +984,7 @@ async function executeSaveAttendance() {
 }
 
 .breadcrumb-current {
-  color: #0f172a;
+  color: #092440;
   font-weight: 600;
 }
 
@@ -1011,7 +1001,7 @@ async function executeSaveAttendance() {
 .page-title {
   font-size: 1.75rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
   letter-spacing: -0.02em;
 }
@@ -1040,7 +1030,7 @@ async function executeSaveAttendance() {
 .btn-link-history:hover {
   background: #f8fafc;
   border-color: #94a3b8;
-  color: #0f172a;
+  color: #092440;
 }
 
 /* Alerts */
@@ -1173,7 +1163,7 @@ async function executeSaveAttendance() {
   border-radius: 8px;
   font-size: 0.875rem;
   font-weight: 500;
-  color: #0f172a;
+  color: #092440;
   background: #f8fafc;
   box-sizing: border-box;
 }
@@ -1204,7 +1194,7 @@ async function executeSaveAttendance() {
   border-radius: 8px;
   padding: 0 0.85rem;
   font-size: 0.9rem;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
   outline: none;
   box-sizing: border-box;
@@ -1228,8 +1218,8 @@ async function executeSaveAttendance() {
 
 .form-select:focus,
 .form-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 /* Incomplete Session Prompt (Empty State) */
@@ -1245,19 +1235,19 @@ async function executeSaveAttendance() {
 .prompt-icon {
   width: 54px;
   height: 54px;
-  background: #eff6ff;
+  background: #eef3fa;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   margin: 0 auto 1rem;
-  color: #2563eb;
+  color: #103C78;
 }
 
 .prompt-title {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.4rem 0;
 }
 
@@ -1298,7 +1288,7 @@ async function executeSaveAttendance() {
 .toolbar-section-title {
   font-size: 1.05rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -1331,13 +1321,13 @@ async function executeSaveAttendance() {
   width: 100%;
   height: 42px;
   min-height: 42px;
-  border: 1px solid var(--btn-primary-bg, #1d4ed8);
+  border: 1px solid var(--btn-primary-bg, #103C78);
   border-radius: 8px;
   padding: 0 2rem 0 0.85rem;
   font-size: 0.875rem;
   font-weight: 600;
   color: #ffffff;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   outline: none;
   appearance: none;
   cursor: pointer;
@@ -1347,16 +1337,16 @@ async function executeSaveAttendance() {
 
 .sort-select option {
   background: #ffffff;
-  color: #0f172a;
+  color: #092440;
 }
 
 .sort-select:hover {
-  background: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .sort-select:focus {
-  border-color: var(--btn-primary-hover, #1e40af);
+  border-color: var(--btn-primary-hover, #0D3163);
   box-shadow: none;
 }
 
@@ -1389,8 +1379,8 @@ async function executeSaveAttendance() {
 }
 
 .toolbar-search-wrapper .search-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .clear-search-btn {
@@ -1435,13 +1425,13 @@ async function executeSaveAttendance() {
 }
 
 .btn-batch-present {
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
+  background: #eef3fa;
+  border: 1px solid #bfd2ec;
+  color: #103C78;
 }
 
 .btn-batch-present:hover:not(:disabled) {
-  background: #dbeafe;
+  background: #dce6f5;
 }
 
 .btn-batch-absent {
@@ -1470,7 +1460,7 @@ async function executeSaveAttendance() {
 }
 
 .batch-selected-count.has-selected {
-  color: #1e40af;
+  color: #0D3163;
   font-weight: 600;
 }
 
@@ -1545,7 +1535,7 @@ async function executeSaveAttendance() {
   min-width: 16px;
   min-height: 16px;
   flex-shrink: 0;
-  accent-color: #2563eb;
+  accent-color: #103C78;
   cursor: pointer;
   margin: 0;
   vertical-align: middle;
@@ -1587,7 +1577,7 @@ async function executeSaveAttendance() {
 
 .learner-name-text {
   display: block;
-  color: #0f172a;
+  color: #092440;
 }
 
 .learner-lrn-sub {
@@ -1693,7 +1683,7 @@ async function executeSaveAttendance() {
   width: 32px;
   height: 32px;
   border: 3px solid #e2e8f0;
-  border-top-color: #2563eb;
+  border-top-color: #103C78;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
   margin: 0 auto 1rem;
@@ -1822,7 +1812,7 @@ async function executeSaveAttendance() {
   align-items: center;
   gap: 0.55rem;
   padding: 0.65rem 1.35rem;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -1830,11 +1820,11 @@ async function executeSaveAttendance() {
   font-weight: 700;
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 1px 3px rgba(16, 60, 120, 0.25);
 }
 
 .btn-save-attendance:hover:not(:disabled) {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
   transform: translateY(-1px);
 }
 
@@ -1880,7 +1870,7 @@ async function executeSaveAttendance() {
   margin: 0;
   font-size: 1.05rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .attendance-modal-close {
@@ -1894,7 +1884,7 @@ async function executeSaveAttendance() {
 }
 
 .attendance-modal-close:hover {
-  color: #0f172a;
+  color: #092440;
 }
 
 .attendance-modal-body {

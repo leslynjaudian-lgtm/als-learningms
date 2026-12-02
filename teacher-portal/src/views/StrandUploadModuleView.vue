@@ -101,7 +101,7 @@
 
         <!-- Auto-assignment Notice Card -->
         <div class="clc-notice-box">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#103C78" stroke-width="2">
             <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
           </svg>
           <div>
@@ -230,7 +230,7 @@ function handleUpload() {
 
 .form-textarea:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .file-dropzone {
@@ -249,7 +249,7 @@ function handleUpload() {
 
 .file-dropzone:hover {
   border-color: var(--color-primary);
-  background: #eff6ff;
+  background: #eef3fa;
 }
 
 .uploaded-file-card {
@@ -317,11 +317,11 @@ function handleUpload() {
   align-items: center;
   gap: 0.75rem;
   padding: 0.85rem 1rem;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  background: #eef3fa;
+  border: 1px solid #bfd2ec;
   border-radius: var(--radius-md);
   font-size: 0.825rem;
-  color: #1e40af;
+  color: #0D3163;
   margin-top: 0.5rem;
   margin-bottom: 1.5rem;
 }

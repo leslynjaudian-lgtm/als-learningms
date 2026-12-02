@@ -1,3 +1,6 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { Router } from 'express';
 import prisma from '../config/prisma.js';
 import { authenticate, requireRole } from '../middleware/authMiddleware.js';
@@ -6,7 +9,150 @@ import {
   getTeacherSchoolYearAssignment,
 } from '../utils/schoolYearHelper.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const AF2_FILE = path.join(__dirname, '../../data/af2_records.json');
+
 const router = Router();
+
+function countAf2RecordsForSchoolYear(schoolYearId) {
+  try {
+    if (!fs.existsSync(AF2_FILE)) return 0;
+    const raw = fs.readFileSync(AF2_FILE, 'utf-8');
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return 0;
+    return parsed.filter((rec) => rec && Number(rec.schoolYearId) === Number(schoolYearId)).length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Inspect all database relations and AF2/learning records for a school year
+ * to determine whether it can be safely deleted without affecting historical data.
+ */
+async function evaluateSchoolYearDeletion(client, sy) {
+  const id = sy.id;
+
+  const [
+    teacherAssignments,
+    learnerAssignments,
+    modules,
+    moduleAssignments,
+    learnerProgress,
+    attendance,
+    assessmentAttempts,
+    submissions,
+    schedules,
+    transitionSetting,
+  ] = await Promise.all([
+    client.teacherSchoolYearAssignment.count({ where: { schoolYearId: id } }),
+    client.learnerSchoolYearAssignment.count({ where: { schoolYearId: id } }),
+    client.module.count({ where: { schoolYearId: id } }),
+    client.moduleAssignment.count({ where: { schoolYearId: id } }),
+    client.learnerProgress.count({
+      where: { OR: [{ schoolYearId: id }, { completedSchoolYearId: id }] },
+    }),
+    client.attendance.count({ where: { schoolYearId: id } }),
+    client.assessmentAttempt.count({ where: { schoolYearId: id } }),
+    client.submission.count({ where: { schoolYearId: id } }),
+    client.schedule.count({ where: { schoolYearId: id } }),
+    client.systemSetting.findUnique({ where: { key: `school_year_transition_${id}` } }),
+  ]);
+
+  let exitedLearnerSnapshotCount = 0;
+  if (transitionSetting?.value) {
+    try {
+      const parsed = JSON.parse(transitionSetting.value);
+      if (Array.isArray(parsed?.exitedLearners)) {
+        exitedLearnerSnapshotCount = parsed.exitedLearners.length;
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
+  const af2LearningRecords = countAf2RecordsForSchoolYear(id);
+
+  const counts = {
+    teacherAssignments,
+    learnerAssignments,
+    modules,
+    moduleAssignments,
+    learnerProgress,
+    attendance,
+    assessmentAttempts,
+    submissions,
+    schedules,
+    af2LearningRecords,
+    exitedLearnerSnapshotCount,
+  };
+
+  const totalProtectedRecords =
+    teacherAssignments +
+    learnerAssignments +
+    modules +
+    moduleAssignments +
+    learnerProgress +
+    attendance +
+    assessmentAttempts +
+    submissions +
+    schedules +
+    af2LearningRecords +
+    exitedLearnerSnapshotCount;
+
+  if (sy.status === 'ACTIVE') {
+    return {
+      canDelete: false,
+      hasHistoricalRecords: totalProtectedRecords > 0,
+      code: 'ACTIVE_SCHOOL_YEAR',
+      reason: 'The active school year cannot be deleted.',
+      counts,
+      hasEmptyTransitionSetting: Boolean(transitionSetting) && exitedLearnerSnapshotCount === 0,
+    };
+  }
+
+  if (sy.status !== 'UPCOMING' && sy.status !== 'ARCHIVED') {
+    return {
+      canDelete: false,
+      hasHistoricalRecords: totalProtectedRecords > 0,
+      code: 'INVALID_STATUS',
+      reason: 'Only eligible upcoming or archived school years can be deleted.',
+      counts,
+      hasEmptyTransitionSetting: false,
+    };
+  }
+
+  if (totalProtectedRecords > 0) {
+    const reasons = [];
+    if (learnerAssignments > 0 || exitedLearnerSnapshotCount > 0) reasons.push('learner records');
+    if (teacherAssignments > 0) reasons.push('teacher assignments');
+    if (modules > 0 || moduleAssignments > 0) reasons.push('learning modules');
+    if (attendance > 0) reasons.push('attendance records');
+    if (assessmentAttempts > 0) reasons.push('assessment results');
+    if (submissions > 0) reasons.push('activity submissions');
+    if (learnerProgress > 0 || af2LearningRecords > 0) reasons.push('learning progress / AF2 records');
+    if (schedules > 0) reasons.push('schedules');
+
+    return {
+      canDelete: false,
+      hasHistoricalRecords: true,
+      code: 'HAS_HISTORICAL_RECORDS',
+      reason: `This school year contains existing historical records (${reasons.join(', ')}) and cannot be deleted. Keep it archived to preserve its data.`,
+      counts,
+      hasEmptyTransitionSetting: false,
+    };
+  }
+
+  return {
+    canDelete: true,
+    hasHistoricalRecords: false,
+    code: 'ELIGIBLE',
+    reason: null,
+    counts,
+    hasEmptyTransitionSetting: Boolean(transitionSetting) && exitedLearnerSnapshotCount === 0,
+  };
+}
 
 const CONTINUATION_LABELS = {
   CONTINUING: 'Continuing',
@@ -20,6 +166,24 @@ const ALLOWED_NEW_CONTINUATION_STATUSES = new Set([
   'PROGRAM_COMPLETER',
   'INACTIVE_DROPPED',
 ]);
+
+function normalizeEnrollmentStatus(status) {
+  const norm = String(status || 'Active').trim().toLowerCase();
+  if (norm === 'completed' || norm === 'program_completer' || norm === 'program completer') {
+    return 'Completed';
+  }
+  if (norm === 'inactive' || norm === 'inactive_dropped' || norm === 'dropped' || norm === 'transferred') {
+    return 'Inactive';
+  }
+  return 'Active';
+}
+
+function enrollmentStatusToContinuation(status) {
+  const norm = normalizeEnrollmentStatus(status);
+  if (norm === 'Completed') return 'PROGRAM_COMPLETER';
+  if (norm === 'Inactive') return 'INACTIVE_DROPPED';
+  return 'CONTINUING';
+}
 
 function formatLevelLabel(level) {
   if (level === 'ELEMENTARY' || level === 'A&E Elementary') return 'A&E Elementary';
@@ -96,16 +260,23 @@ router.get('/', authenticate, async (req, res, next) => {
       }
     }
 
-    res.json(
-      schoolYears.map((sy) =>
-        formatSchoolYear(sy, {
+    const formattedList = await Promise.all(
+      schoolYears.map(async (sy) => {
+        const eligibility = await evaluateSchoolYearDeletion(prisma, sy);
+        return formatSchoolYear(sy, {
           teacherCount: sy._count.teacherAssignments,
           learnerCount: sy._count.learnerAssignments,
           moduleCount: sy._count.modules,
+          canDelete: eligibility.canDelete,
+          hasHistoricalRecords: eligibility.hasHistoricalRecords,
+          deleteBlockedReason: eligibility.reason,
+          dependencyCounts: eligibility.counts,
           teacherAssignment: teacherAssignmentsMap.get(sy.id) || null,
-        })
-      )
+        });
+      })
     );
+
+    res.json(formattedList);
   } catch (err) {
     next(err);
   }
@@ -508,70 +679,109 @@ router.put('/:id', authenticate, requireRole('ADMIN'), async (req, res, next) =>
 
 // ---------------------
 // DELETE /api/school-years/:id
-// Admin: delete an unused UPCOMING school year (never active, archived, or referenced)
+// Admin: Transactionally delete an eligible UPCOMING or ARCHIVED school year
+// that has zero protected historical records or dependencies.
+// Never deletes ACTIVE school years or school years with historical data.
 // ---------------------
 router.delete('/:id', authenticate, requireRole('ADMIN'), async (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
-    if (isNaN(id)) return res.status(400).json({ error: 'Invalid school year ID.' });
-
-    const sy = await prisma.schoolYear.findUnique({ where: { id } });
-    if (!sy) return res.status(404).json({ error: 'School year not found.' });
-
-    if (sy.status === 'ACTIVE') {
-      return res.status(403).json({ error: 'The active school year cannot be deleted.' });
-    }
-    if (sy.status === 'ARCHIVED') {
-      return res.status(403).json({ error: 'Archived school years cannot be deleted.' });
-    }
-    if (sy.status !== 'UPCOMING') {
-      return res.status(400).json({ error: 'Only upcoming school years can be deleted.' });
+    if (isNaN(id) || id <= 0) {
+      return res.status(400).json({ error: 'Invalid school year ID.' });
     }
 
-    const [
-      teacherCount,
-      learnerCount,
-      moduleCount,
-      assignmentCount,
-      progressCount,
-      attendanceCount,
-      attemptCount,
-      submissionCount,
-      scheduleCount,
-    ] = await Promise.all([
-      prisma.teacherSchoolYearAssignment.count({ where: { schoolYearId: id } }),
-      prisma.learnerSchoolYearAssignment.count({ where: { schoolYearId: id } }),
-      prisma.module.count({ where: { schoolYearId: id } }),
-      prisma.moduleAssignment.count({ where: { schoolYearId: id } }),
-      prisma.learnerProgress.count({
-        where: { OR: [{ schoolYearId: id }, { completedSchoolYearId: id }] },
-      }),
-      prisma.attendance.count({ where: { schoolYearId: id } }),
-      prisma.assessmentAttempt.count({ where: { schoolYearId: id } }),
-      prisma.submission.count({ where: { schoolYearId: id } }),
-      prisma.schedule.count({ where: { schoolYearId: id } }),
-    ]);
+    const result = await prisma.$transaction(async (tx) => {
+      // Acquire row-level lock on target school year to serialize against concurrent activate/restore/delete
+      await tx.$queryRaw`SELECT id, status FROM school_years WHERE id = ${id} FOR UPDATE`;
 
-    const totalRefs =
-      teacherCount +
-      learnerCount +
-      moduleCount +
-      assignmentCount +
-      progressCount +
-      attendanceCount +
-      attemptCount +
-      submissionCount +
-      scheduleCount;
+      const sy = await tx.schoolYear.findUnique({ where: { id } });
+      if (!sy) {
+        const err = new Error('School year not found.');
+        err.statusCode = 404;
+        err.code = 'NOT_FOUND';
+        throw err;
+      }
 
-    if (totalRefs > 0) {
-      return res.status(409).json({
-        error: `Cannot delete School Year "${sy.name}" because it already has associated records (teacher assignments, learner continuation records, modules, attendance, or assessments).`,
+      if (sy.status === 'ACTIVE') {
+        const err = new Error('The active school year cannot be deleted.');
+        err.statusCode = 403;
+        err.code = 'ACTIVE_SCHOOL_YEAR';
+        throw err;
+      }
+
+      if (sy.status !== 'UPCOMING' && sy.status !== 'ARCHIVED') {
+        const err = new Error('Only eligible upcoming or archived school years can be deleted.');
+        err.statusCode = 400;
+        err.code = 'INVALID_STATUS';
+        throw err;
+      }
+
+      const eligibility = await evaluateSchoolYearDeletion(tx, sy);
+      if (!eligibility.canDelete) {
+        const err = new Error(eligibility.reason);
+        err.statusCode = 409;
+        err.code = eligibility.code || 'HAS_HISTORICAL_RECORDS';
+        err.dependencies = eligibility.counts;
+        throw err;
+      }
+
+      // Remove empty setup-only transition metadata key for this deleted school year if present
+      if (eligibility.hasEmptyTransitionSetting) {
+        await tx.systemSetting.deleteMany({
+          where: { key: `school_year_transition_${id}` },
+        });
+      }
+
+      // Delete ONLY the school_years row; never touches users, learners, teachers, or other school years
+      await tx.schoolYear.delete({ where: { id } });
+
+      // Record deletion in audit history
+      const auditKey = 'school_year_audit_log';
+      const existingSetting = await tx.systemSetting.findUnique({ where: { key: auditKey } });
+      let auditEntries = [];
+      if (existingSetting?.value) {
+        try {
+          const parsed = JSON.parse(existingSetting.value);
+          if (Array.isArray(parsed)) auditEntries = parsed;
+        } catch {
+          auditEntries = [];
+        }
+      }
+      auditEntries.unshift({
+        action: 'DELETE_SCHOOL_YEAR',
+        deletedSchoolYearId: sy.id,
+        deletedSchoolYearName: sy.name,
+        previousStatus: sy.status,
+        performedByUserId: req.user.id,
+        performedByUsername: req.user.username,
+        timestamp: new Date().toISOString(),
+      });
+      await tx.systemSetting.upsert({
+        where: { key: auditKey },
+        update: { value: JSON.stringify(auditEntries.slice(0, 100)) },
+        create: {
+          key: auditKey,
+          value: JSON.stringify(auditEntries.slice(0, 100)),
+          description: 'Audit history for School Year transitions, restorations, and deletions',
+        },
+      });
+
+      return {
+        message: 'School year deleted successfully.',
+        id: sy.id,
+        name: sy.name,
+      };
+    });
+
+    res.json(result);
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({
+        error: err.message,
+        code: err.code || undefined,
+        dependencies: err.dependencies || undefined,
       });
     }
-
-    await prisma.schoolYear.delete({ where: { id } });
-    res.json({ message: 'School year deleted successfully.', id });
-  } catch (err) {
     next(err);
   }
 });
@@ -631,6 +841,7 @@ router.get('/:id/details', authenticate, requireRole('ADMIN'), async (req, res, 
         learningCenterName: la.learningCenter?.name || 'Unassigned',
         teacherId: la.teacherId,
         teacherName: la.teacher?.fullName || 'Unassigned',
+        enrollmentStatus: la.enrollmentStatus || 'Active',
         continuationStatus: la.continuationStatus,
         continuationLabel: CONTINUATION_LABELS[la.continuationStatus] || la.continuationStatus,
       })),
@@ -677,6 +888,12 @@ router.get('/:id/transition-preview', authenticate, requireRole('ADMIN'), async 
         include: {
           learningCenter: true,
           assignedTeacher: true,
+          yearAssignments: {
+            include: {
+              learningCenter: true,
+              teacher: true,
+            },
+          },
           assignedModules: {
             where: activeSy ? { schoolYearId: activeSy.id } : undefined,
             include: {
@@ -700,10 +917,21 @@ router.get('/:id/transition-preview', authenticate, requireRole('ADMIN'), async 
       progressByKey.set(`${lp.learnerId}_${lp.moduleId}`, lp);
     }
 
-    // Filter out already completed/inactive learners from prior years unless they are active in current SY
-    const eligibleLearners = learners.filter(
-      (l) => (l.status || 'Active').toLowerCase() === 'active'
-    );
+    // Filter to learners who are Active in the currently active school year
+    // (preserving genuine Completed/Inactive learners from being erroneously included)
+    const eligibleLearners = learners.filter((l) => {
+      if (activeSy) {
+        const activeAssign = (l.yearAssignments || []).find((ya) => ya.schoolYearId === activeSy.id);
+        if (activeAssign) {
+          return normalizeEnrollmentStatus(activeAssign.enrollmentStatus) === 'Active';
+        }
+        // If learner has historical assignments in other SYs but none in activeSy, they are not active in activeSy
+        if ((l.yearAssignments || []).length > 0) {
+          return false;
+        }
+      }
+      return (l.status || 'Active').toLowerCase() === 'active';
+    });
 
     res.json({
       previousSchoolYear: activeSy ? formatSchoolYear(activeSy) : null,
@@ -797,9 +1025,10 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
       return res.status(400).json({ error: `School Year "${targetSy.name}" is already archived and cannot be reactivated.` });
     }
 
-    // Validate all teacher assignments have a learningCenterId
+    // Validate all teacher assignments have a learningCenterId (accept both learningCenterId and newLearningCenterId)
     for (const ta of teacherAssignments) {
-      if (!ta.teacherId || !ta.learningCenterId) {
+      const resolvedCenterId = ta.learningCenterId ?? ta.newLearningCenterId;
+      if (!ta.teacherId || !resolvedCenterId) {
         return res.status(400).json({
           error: `Teacher assignment incomplete for ${ta.teacherName || `Teacher #${ta.teacherId}`}. Please assign a Learning Center.`,
         });
@@ -815,7 +1044,8 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
         });
       }
       if (status === 'CONTINUING') {
-        if (!ld.newLearningCenterId || !ld.newTeacherId || !ld.newLevel) {
+        const resolvedLevel = ld.newLevel || ld.currentLevel;
+        if (!ld.newLearningCenterId || !ld.newTeacherId || !resolvedLevel) {
           return res.status(400).json({
             error: `Incomplete destination assignment for learner ${ld.learnerName || `#${ld.learnerId}`}. Continuing learners require Learning Center, ALS Level, and Assigned Teacher.`,
           });
@@ -857,7 +1087,7 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
       const newTeacherAssignMap = new Map();
       for (const ta of teacherAssignments) {
         const tid = Number(ta.teacherId);
-        const cid = Number(ta.learningCenterId);
+        const cid = Number(ta.learningCenterId ?? ta.newLearningCenterId);
         const tRow = await tx.teacher.findUnique({ where: { id: tid } });
         if (!tRow) continue;
 
@@ -915,17 +1145,55 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
       let transferredCount = 0;
       let inactiveCount = 0;
       let carriedModulesCount = 0;
+      const exitedLearnersSnapshot = [];
 
       for (const ld of learnerDecisions) {
         const lid = Number(ld.learnerId);
         const status = String(ld.continuationStatus || 'CONTINUING').toUpperCase();
+        const lRow = await tx.learner.findUnique({ where: { id: lid } });
+        if (!lRow) continue;
 
-        // Record final continuation status on previous active school year (if any)
+        // Preserve pre-transition enrollmentStatus on previous active school year (NEVER overwrite it!)
+        // and record the end-of-year continuationStatus on prevActive for archival display.
         if (prevActive) {
-          await tx.learnerSchoolYearAssignment.updateMany({
-            where: { learnerId: lid, schoolYearId: prevActive.id },
-            data: { continuationStatus: status },
+          const existingPrevAssign = await tx.learnerSchoolYearAssignment.findUnique({
+            where: {
+              learnerId_schoolYearId: { learnerId: lid, schoolYearId: prevActive.id },
+            },
           });
+          if (existingPrevAssign) {
+            await tx.learnerSchoolYearAssignment.update({
+              where: { id: existingPrevAssign.id },
+              data: { continuationStatus: status },
+            });
+          } else {
+            // Backfill missing assignment for legacy learner so restoring prevActive can always recover them
+            let prevTeacherAssignId = null;
+            if (lRow.assignedTeacherId) {
+              const prevTa = await tx.teacherSchoolYearAssignment.findUnique({
+                where: {
+                  teacherId_schoolYearId: {
+                    teacherId: lRow.assignedTeacherId,
+                    schoolYearId: prevActive.id,
+                  },
+                },
+                select: { id: true },
+              });
+              prevTeacherAssignId = prevTa?.id || null;
+            }
+            await tx.learnerSchoolYearAssignment.create({
+              data: {
+                learnerId: lid,
+                schoolYearId: prevActive.id,
+                learningCenterId: lRow.learningCenterId,
+                teacherId: lRow.assignedTeacherId,
+                teacherAssignmentId: prevTeacherAssignId,
+                level: lRow.level,
+                enrollmentStatus: normalizeEnrollmentStatus(lRow.status),
+                continuationStatus: status,
+              },
+            });
+          }
         }
 
         if (status === 'CONTINUING') {
@@ -933,14 +1201,14 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
 
           const newCenterId = Number(ld.newLearningCenterId);
           const newTeacherId = Number(ld.newTeacherId);
-          const lRow = await tx.learner.findUnique({ where: { id: lid } });
           const preservedLevelEnum = lRow ? lRow.level : parseLevelEnum(ld.newLevel);
           const tAssignId = newTeacherAssignMap.get(newTeacherId) || null;
 
           // Validate teacher assignment matches selected center and learner's ALS level
           const taForTeacher = teacherAssignments.find((t) => Number(t.teacherId) === newTeacherId);
           if (taForTeacher) {
-            if (Number(taForTeacher.learningCenterId) !== newCenterId) {
+            const taCenterId = Number(taForTeacher.learningCenterId ?? taForTeacher.newLearningCenterId);
+            if (taCenterId !== newCenterId) {
               throw new Error(`Assigned teacher for learner ${ld.learnerName || `#${lid}`} is not assigned to the selected Learning Center.`);
             }
             const tRow = await tx.teacher.findUnique({ where: { id: newTeacherId } });
@@ -959,6 +1227,7 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
               teacherId: newTeacherId,
               teacherAssignmentId: tAssignId,
               level: preservedLevelEnum,
+              enrollmentStatus: 'Active',
               continuationStatus: 'CONTINUING',
             },
             create: {
@@ -968,6 +1237,7 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
               teacherId: newTeacherId,
               teacherAssignmentId: tAssignId,
               level: preservedLevelEnum,
+              enrollmentStatus: 'Active',
               continuationStatus: 'CONTINUING',
             },
           });
@@ -981,6 +1251,12 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
               status: 'Active',
             },
           });
+          if (lRow.userId) {
+            await tx.user.update({
+              where: { id: lRow.userId },
+              data: { status: 'ACTIVE' },
+            });
+          }
 
           // Carry forward approved unfinished modules without resetting progress
           if (Array.isArray(ld.unfinishedModules)) {
@@ -1008,18 +1284,66 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
           }
         } else if (status === 'PROGRAM_COMPLETER') {
           completerCount++;
+          exitedLearnersSnapshot.push({
+            learnerId: lid,
+            userId: lRow.userId,
+            status: 'Completed',
+            continuationStatus: 'PROGRAM_COMPLETER',
+          });
           await tx.learner.update({
             where: { id: lid },
             data: { status: 'Completed' },
           });
+          if (lRow.userId) {
+            await tx.user.update({
+              where: { id: lRow.userId },
+              data: { status: 'INACTIVE' },
+            });
+          }
         } else {
           inactiveCount++;
+          exitedLearnersSnapshot.push({
+            learnerId: lid,
+            userId: lRow.userId,
+            status: 'Inactive',
+            continuationStatus: 'INACTIVE_DROPPED',
+          });
           await tx.learner.update({
             where: { id: lid },
             data: { status: 'Inactive' },
           });
+          if (lRow.userId) {
+            await tx.user.update({
+              where: { id: lRow.userId },
+              data: { status: 'INACTIVE' },
+            });
+          }
         }
       }
+
+      // Persist transition snapshot for targetId so restoring targetId later preserves exited statuses
+      const snapshotKey = `school_year_transition_${targetId}`;
+      await tx.systemSetting.upsert({
+        where: { key: snapshotKey },
+        update: {
+          value: JSON.stringify({
+            fromSchoolYearId: prevActive ? prevActive.id : null,
+            toSchoolYearId: targetId,
+            exitedLearners: exitedLearnersSnapshot,
+            timestamp: now.toISOString(),
+          }),
+        },
+        create: {
+          key: snapshotKey,
+          value: JSON.stringify({
+            fromSchoolYearId: prevActive ? prevActive.id : null,
+            toSchoolYearId: targetId,
+            exitedLearners: exitedLearnersSnapshot,
+            timestamp: now.toISOString(),
+          }),
+          description: `Transition snapshot recorded when activating School Year #${targetId}`,
+        },
+      });
 
       // Record activation in audit history
       const auditKey = 'school_year_audit_log';
@@ -1070,7 +1394,7 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
           carriedModulesCount,
         },
       };
-    });
+    }, { timeout: 30000 });
 
     res.json(result);
   } catch (err) {
@@ -1084,7 +1408,8 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
 // ---------------------
 // POST /api/school-years/:id/restore
 // Admin: Transactionally restore an ARCHIVED school year as ACTIVE,
-// safely returning the current ACTIVE school year to UPCOMING only if it has no new records.
+// archiving the currently ACTIVE school year while preserving all historical records
+// and restoring each learner's school-year-specific status and assignments.
 // ---------------------
 router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res, next) => {
   try {
@@ -1104,77 +1429,29 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
       return res.status(400).json({ error: 'Only archived school years can be restored.' });
     }
 
-    const currentActive = await prisma.schoolYear.findFirst({
-      where: { status: 'ACTIVE', id: { not: targetId } },
-    });
-
-    if (currentActive) {
-      const [
-        moduleCount,
-        attendanceCount,
-        attemptCount,
-        submissionCount,
-        progressCount,
-        scheduleCount,
-        nonCarriedAssignCount,
-      ] = await Promise.all([
-        prisma.module.count({ where: { schoolYearId: currentActive.id } }),
-        prisma.attendance.count({ where: { schoolYearId: currentActive.id } }),
-        prisma.assessmentAttempt.count({ where: { schoolYearId: currentActive.id } }),
-        prisma.submission.count({ where: { schoolYearId: currentActive.id } }),
-        prisma.learnerProgress.count({
-          where: {
-            OR: [{ schoolYearId: currentActive.id }, { completedSchoolYearId: currentActive.id }],
-          },
-        }),
-        prisma.schedule.count({ where: { schoolYearId: currentActive.id } }),
-        prisma.moduleAssignment.count({
-          where: { schoolYearId: currentActive.id, isCarriedForward: false },
-        }),
-      ]);
-
-      const totalTransactions =
-        moduleCount +
-        attendanceCount +
-        attemptCount +
-        submissionCount +
-        progressCount +
-        scheduleCount +
-        nonCarriedAssignCount;
-
-      if (totalTransactions > 0) {
-        return res.status(409).json({
-          error: `Cannot restore School Year "${targetSy.name}" because the currently active School Year "${currentActive.name}" already has learning records (modules, attendance, assessments, submissions, or progress). Restoring would cause an unsafe rollback.`,
-        });
-      }
-    }
-
     const result = await prisma.$transaction(async (tx) => {
       const now = new Date();
 
+      // Acquire row-level locks on target and any currently active school year to guarantee a single active SY
+      await tx.$queryRaw`SELECT id, status FROM school_years WHERE id = ${targetId} OR status = 'ACTIVE' FOR UPDATE`;
+
       const freshTarget = await tx.schoolYear.findUnique({ where: { id: targetId } });
       if (!freshTarget || freshTarget.status !== 'ARCHIVED') {
-        throw new Error('School year is no longer archived.');
+        const conflictErr = new Error('School year is no longer archived.');
+        conflictErr.statusCode = 409;
+        throw conflictErr;
       }
 
-      const freshActive = await tx.schoolYear.findFirst({
+      const freshActiveList = await tx.schoolYear.findMany({
         where: { status: 'ACTIVE', id: { not: targetId } },
       });
+      const freshActive = freshActiveList[0] || null;
 
-      if (freshActive) {
-        // Remove accidental activation assignments (no transactions exist on freshActive)
-        await tx.moduleAssignment.deleteMany({
-          where: { schoolYearId: freshActive.id, isCarriedForward: true },
-        });
-        await tx.learnerSchoolYearAssignment.deleteMany({
-          where: { schoolYearId: freshActive.id },
-        });
-        await tx.teacherSchoolYearAssignment.deleteMany({
-          where: { schoolYearId: freshActive.id },
-        });
-        await tx.schoolYear.update({
-          where: { id: freshActive.id },
-          data: { status: 'UPCOMING', activatedAt: null },
+      // Archive any currently active school year(s) while preserving all historical records intact
+      if (freshActiveList.length > 0) {
+        await tx.schoolYear.updateMany({
+          where: { id: { in: freshActiveList.map((sy) => sy.id) } },
+          data: { status: 'ARCHIVED', archivedAt: now },
         });
       }
 
@@ -1207,17 +1484,27 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
         });
       }
 
-      // Restore learner profiles from target school year assignments
+      // Restore learner profiles and statuses from target school year's own enrollmentStatus
+      // (unaffected by status changes made during a subsequent school year transition)
       const learnerAssigns = await tx.learnerSchoolYearAssignment.findMany({
         where: { schoolYearId: targetId },
+        include: { learner: { select: { id: true, userId: true } } },
       });
+      const restoredLearnerIds = new Set();
+
       for (const la of learnerAssigns) {
-        const restoredStatus =
-          la.continuationStatus === 'PROGRAM_COMPLETER'
-            ? 'Completed'
-            : la.continuationStatus === 'INACTIVE_DROPPED'
-              ? 'Inactive'
-              : 'Active';
+        restoredLearnerIds.add(la.learnerId);
+        const restoredStatus = normalizeEnrollmentStatus(la.enrollmentStatus);
+        const restoredContinuation = enrollmentStatusToContinuation(restoredStatus);
+
+        // Reset continuationStatus on the restored SY to match its true enrollmentStatus
+        if (la.continuationStatus !== restoredContinuation) {
+          await tx.learnerSchoolYearAssignment.update({
+            where: { id: la.id },
+            data: { continuationStatus: restoredContinuation },
+          });
+        }
+
         await tx.learner.update({
           where: { id: la.learnerId },
           data: {
@@ -1227,6 +1514,73 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
             status: restoredStatus,
           },
         });
+
+        if (la.learner?.userId) {
+          await tx.user.update({
+            where: { id: la.learner.userId },
+            data: {
+              status: restoredStatus.toLowerCase() === 'active' ? 'ACTIVE' : 'INACTIVE',
+            },
+          });
+        }
+      }
+
+      // If targetId has a saved transition snapshot with exited learners (Completed/Inactive upon entering targetId),
+      // restore those exited statuses for learners not enrolled in targetId
+      const targetSnapshotSetting = await tx.systemSetting.findUnique({
+        where: { key: `school_year_transition_${targetId}` },
+      });
+      if (targetSnapshotSetting?.value) {
+        try {
+          const parsedSnap = JSON.parse(targetSnapshotSetting.value);
+          if (Array.isArray(parsedSnap?.exitedLearners)) {
+            for (const exited of parsedSnap.exitedLearners) {
+              const eid = Number(exited.learnerId);
+              if (!eid || restoredLearnerIds.has(eid)) continue;
+              const exitedStatus = normalizeEnrollmentStatus(exited.status);
+              const existingLearner = await tx.learner.findUnique({
+                where: { id: eid },
+                select: { id: true, userId: true },
+              });
+              if (!existingLearner) continue;
+              await tx.learner.update({
+                where: { id: eid },
+                data: { status: exitedStatus },
+              });
+              if (existingLearner.userId) {
+                await tx.user.update({
+                  where: { id: existingLearner.userId },
+                  data: { status: 'INACTIVE' },
+                });
+              }
+              restoredLearnerIds.add(eid);
+            }
+          }
+        } catch {
+          // Ignore malformed snapshot JSON
+        }
+      }
+
+      // For any learner who was active in the newly-archived SY (freshActive) but was NOT enrolled in targetId,
+      // set their active-SY projection to Inactive without modifying their freshActive assignment row
+      if (freshActive) {
+        const archivedActiveLearners = await tx.learnerSchoolYearAssignment.findMany({
+          where: { schoolYearId: freshActive.id },
+          include: { learner: { select: { id: true, userId: true } } },
+        });
+        for (const aal of archivedActiveLearners) {
+          if (restoredLearnerIds.has(aal.learnerId)) continue;
+          await tx.learner.update({
+            where: { id: aal.learnerId },
+            data: { status: 'Inactive' },
+          });
+          if (aal.learner?.userId) {
+            await tx.user.update({
+              where: { id: aal.learner.userId },
+              data: { status: 'INACTIVE' },
+            });
+          }
+        }
       }
 
       // Record restoration in audit history (SystemSetting)
@@ -1245,8 +1599,8 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
         action: 'RESTORE_SCHOOL_YEAR',
         restoredSchoolYearId: restoredSy.id,
         restoredSchoolYearName: restoredSy.name,
-        rolledBackSchoolYearId: freshActive ? freshActive.id : null,
-        rolledBackSchoolYearName: freshActive ? freshActive.name : null,
+        archivedSchoolYearId: freshActive ? freshActive.id : null,
+        archivedSchoolYearName: freshActive ? freshActive.name : null,
         restoredTeachers: teacherAssigns.length,
         restoredLearners: learnerAssigns.length,
         performedByUserId: req.user.id,
@@ -1266,16 +1620,19 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
       return {
         message: 'School year restored successfully.',
         restoredSchoolYear: formatSchoolYear(restoredSy),
-        returnedToUpcoming: freshActive
-          ? formatSchoolYear({ ...freshActive, status: 'UPCOMING', activatedAt: null })
+        archivedSchoolYear: freshActive
+          ? formatSchoolYear({ ...freshActive, status: 'ARCHIVED', archivedAt: now })
           : null,
         restoredTeachers: teacherAssigns.length,
         restoredLearners: learnerAssigns.length,
       };
-    });
+    }, { timeout: 30000 });
 
     res.json(result);
   } catch (err) {
+    if (err.statusCode === 409) {
+      return res.status(409).json({ error: err.message });
+    }
     next(err);
   }
 });

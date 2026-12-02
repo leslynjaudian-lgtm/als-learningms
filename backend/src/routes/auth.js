@@ -4,8 +4,119 @@ import prisma from '../config/prisma.js';
 import { signToken } from '../config/jwt.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { handleProfilePhotoUpload } from '../middleware/uploadMiddleware.js';
+import { getActiveSchoolYear } from '../utils/schoolYearHelper.js';
 
 const router = Router();
+
+/**
+ * Evaluates whether a learner is eligible to sign in to the Learner Portal
+ * strictly based on the currently ACTIVE School Year (so archived school year
+ * statuses never falsely block eligible active learners).
+ */
+async function evaluateLearnerLoginEligibility(selectedLearner, user) {
+  if (!user) {
+    return {
+      eligible: false,
+      statusCode: 401,
+      error: 'Learner account not properly configured. Please contact your ALS teacher.',
+    };
+  }
+
+  if (user.status === 'SUSPENDED') {
+    return {
+      eligible: false,
+      statusCode: 403,
+      error: 'Your account has been suspended. Please contact the ALS Administrator.',
+    };
+  }
+
+  const activeSy = await getActiveSchoolYear();
+
+  if (activeSy) {
+    const activeAssign = await prisma.learnerSchoolYearAssignment.findUnique({
+      where: {
+        learnerId_schoolYearId: {
+          learnerId: selectedLearner.id,
+          schoolYearId: activeSy.id,
+        },
+      },
+      include: {
+        learningCenter: true,
+        teacher: true,
+      },
+    });
+
+    if (activeAssign) {
+      const enrollStatus = String(activeAssign.enrollmentStatus || 'Active').trim().toLowerCase();
+      if (enrollStatus === 'active') {
+        return {
+          eligible: true,
+          effectiveLearner: {
+            ...selectedLearner,
+            status: 'Active',
+            level: activeAssign.level || selectedLearner.level,
+            learningCenterId: activeAssign.learningCenterId ?? selectedLearner.learningCenterId,
+            learningCenter: activeAssign.learningCenter || selectedLearner.learningCenter,
+            assignedTeacherId: activeAssign.teacherId ?? selectedLearner.assignedTeacherId,
+            assignedTeacher: activeAssign.teacher || selectedLearner.assignedTeacher,
+          },
+        };
+      }
+      if (enrollStatus === 'completed') {
+        return {
+          eligible: false,
+          statusCode: 403,
+          error: `Your learner status for S.Y. ${activeSy.name} is marked as Completed. Please contact your ALS teacher or Administrator if you need assistance.`,
+        };
+      }
+      return {
+        eligible: false,
+        statusCode: 403,
+        error: `Your learner account is marked as Inactive for S.Y. ${activeSy.name}. Please contact your ALS teacher or Administrator.`,
+      };
+    }
+
+    // No assignment for the active school year: check if learner has historical assignments in other SYs
+    const priorAssignCount = await prisma.learnerSchoolYearAssignment.count({
+      where: { learnerId: selectedLearner.id },
+    });
+
+    if (priorAssignCount > 0) {
+      const globalStatus = String(selectedLearner.status || '').trim().toLowerCase();
+      if (globalStatus === 'completed') {
+        return {
+          eligible: false,
+          statusCode: 403,
+          error: `Your learner record is marked as Completed and is not actively enrolled in S.Y. ${activeSy.name}. Please contact your ALS teacher or Administrator.`,
+        };
+      }
+      return {
+        eligible: false,
+        statusCode: 403,
+        error: `Your learner account is not actively enrolled in S.Y. ${activeSy.name}. Please contact your ALS teacher or Administrator.`,
+      };
+    }
+  }
+
+  // Fallback for legacy learners without any school year assignment rows
+  const fallbackStatus = String(selectedLearner.status || 'Active').trim().toLowerCase();
+  if (user.status !== 'ACTIVE' || fallbackStatus !== 'active') {
+    if (fallbackStatus === 'completed') {
+      return {
+        eligible: false,
+        statusCode: 403,
+        error: 'Your learner record is marked as Completed. Please contact your ALS teacher or Administrator.',
+      };
+    }
+    return {
+      eligible: false,
+      statusCode: 403,
+      error: 'Your account is inactive or suspended. Please contact the ALS Administrator.',
+    };
+  }
+
+  return { eligible: true, effectiveLearner: selectedLearner };
+}
 
 // Lightweight in-memory rate limiter for login attempts (per IP, 15 attempts / 60s)
 const loginRateMap = new Map();
@@ -272,22 +383,14 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
         const selectedLearner = lrnMatched[0];
         const user = selectedLearner.user;
 
-        if (!user) {
-          return res.status(401).json({
-            error: 'Learner account not properly configured. Please contact your ALS teacher.',
+        const eligibility = await evaluateLearnerLoginEligibility(selectedLearner, user);
+        if (!eligibility.eligible) {
+          return res.status(eligibility.statusCode || 403).json({
+            error: eligibility.error,
           });
         }
 
-        if (
-          user.status !== 'ACTIVE' ||
-          (selectedLearner.status && selectedLearner.status.toLowerCase() !== 'active')
-        ) {
-          return res.status(403).json({
-            error: 'Your account is inactive or suspended. Please contact the ALS Administrator.',
-          });
-        }
-
-        user.learnerProfile = selectedLearner;
+        user.learnerProfile = eligibility.effectiveLearner;
         return res.json({
           message: 'Login successful',
           ...formatAuthResponse(user),
@@ -308,22 +411,14 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
       const selectedLearner = matchingLearners[0];
       const user = selectedLearner.user;
 
-      if (!user) {
-        return res.status(401).json({
-          error: 'Learner account not properly configured. Please contact your ALS teacher.',
+      const eligibility = await evaluateLearnerLoginEligibility(selectedLearner, user);
+      if (!eligibility.eligible) {
+        return res.status(eligibility.statusCode || 403).json({
+          error: eligibility.error,
         });
       }
 
-      if (
-        user.status !== 'ACTIVE' ||
-        (selectedLearner.status && selectedLearner.status.toLowerCase() !== 'active')
-      ) {
-        return res.status(403).json({
-          error: 'Your account is inactive or suspended. Please contact the ALS Administrator.',
-        });
-      }
-
-      user.learnerProfile = selectedLearner;
+      user.learnerProfile = eligibility.effectiveLearner;
       return res.json({
         message: 'Login successful',
         ...formatAuthResponse(user),
@@ -719,7 +814,22 @@ router.post('/change-password', authenticate, async (req, res, next) => {
       data: { passwordHash },
     });
 
-    res.json({ message: 'Password updated successfully.' });
+    // Invalidate any existing JWT sessions issued prior to this password change
+    const invalidatedAt = String(Date.now());
+    await prisma.systemSetting.upsert({
+      where: { key: `session_invalidated_at_${user.id}` },
+      update: { value: invalidatedAt },
+      create: {
+        key: `session_invalidated_at_${user.id}`,
+        value: invalidatedAt,
+        description: `Session invalidation timestamp after password change for user #${user.id}`,
+      },
+    });
+
+    res.json({
+      message: 'Password changed successfully. Please sign in again using your new password.',
+      sessionInvalidated: true,
+    });
   } catch (err) {
     next(err);
   }

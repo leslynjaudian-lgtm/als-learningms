@@ -32,39 +32,27 @@
         <!-- Form with Scrollable Content & Fixed Footer -->
         <form @submit.prevent="handleFormSubmit" class="record-edit-form">
           <div class="record-modal-scroll-body">
-            <!-- 1. Learner Name (Always Read-Only to keep learner identity fixed) -->
+            <!-- 1. Learner Name (Editable display name; learnerId remains linked) -->
             <div class="form-group">
-              <label class="form-label">Learner Name</label>
-              <LockedFieldTooltip message="This field cannot be edited.">
-                <input
-                  :value="record.learnerName || fallbackLearnerName || ''"
-                  type="text"
-                  class="form-input is-readonly-field"
-                  readonly
-                  title="This field cannot be edited."
-                />
-              </LockedFieldTooltip>
+              <label class="form-label">
+                Learner Name <span class="req">*</span>
+              </label>
+              <input
+                v-model="record.learnerName"
+                type="text"
+                class="form-input"
+                placeholder="Enter learner name"
+                required
+                @input="emit('clear-error')"
+              />
             </div>
 
             <!-- 2. Module Title -->
             <div class="form-group">
               <label class="form-label">
-                Module Title <span v-if="mode === 'manual'" class="req">*</span>
+                Module Title <span class="req">*</span>
               </label>
-              <LockedFieldTooltip
-                v-if="mode === 'submission'"
-                message="This field cannot be edited."
-              >
-                <input
-                  :value="record.moduleTitle || '—'"
-                  type="text"
-                  class="form-input is-readonly-field"
-                  readonly
-                  title="This field cannot be edited."
-                />
-              </LockedFieldTooltip>
               <input
-                v-else
                 v-model="record.moduleTitle"
                 type="text"
                 class="form-input"
@@ -77,22 +65,9 @@
             <!-- 3. Learning Strand -->
             <div class="form-group">
               <label class="form-label">
-                Learning Strand <span v-if="mode === 'manual'" class="req">*</span>
+                Learning Strand <span class="req">*</span>
               </label>
-              <LockedFieldTooltip
-                v-if="mode === 'submission'"
-                message="This field cannot be edited."
-              >
-                <input
-                  :value="record.strandName || '—'"
-                  type="text"
-                  class="form-input is-readonly-field"
-                  readonly
-                  title="This field cannot be edited."
-                />
-              </LockedFieldTooltip>
               <select
-                v-else
                 v-model="record.strandName"
                 class="form-select custom-select-arrow"
                 required
@@ -100,7 +75,7 @@
               >
                 <option value="" disabled>Select Learning Strand</option>
                 <option
-                  v-for="strandOpt in learningStrandOptions"
+                  v-for="strandOpt in resolvedStrandOptions"
                   :key="strandOpt"
                   :value="strandOpt"
                 >
@@ -115,20 +90,7 @@
                 <label class="form-label">
                   Date Started <span v-if="mode === 'manual'" class="req">*</span>
                 </label>
-                <LockedFieldTooltip
-                  v-if="mode === 'submission'"
-                  message="This field cannot be edited."
-                >
-                  <input
-                    :value="record.dateStarted || '—'"
-                    type="text"
-                    class="form-input is-readonly-field"
-                    readonly
-                    title="This field cannot be edited."
-                  />
-                </LockedFieldTooltip>
                 <CustomDatePicker
-                  v-else
                   v-model="record.dateStarted"
                   aria-label="Date Started"
                   placeholder="MM/DD/YYYY"
@@ -141,20 +103,7 @@
                 <label class="form-label">
                   Date Finished <span v-if="mode === 'manual'" class="req">*</span>
                 </label>
-                <LockedFieldTooltip
-                  v-if="mode === 'submission'"
-                  message="This field cannot be edited."
-                >
-                  <input
-                    :value="record.dateFinished || '—'"
-                    type="text"
-                    class="form-input is-readonly-field"
-                    readonly
-                    title="This field cannot be edited."
-                  />
-                </LockedFieldTooltip>
                 <CustomDatePicker
-                  v-else
                   v-model="record.dateFinished"
                   aria-label="Date Finished"
                   placeholder="MM/DD/YYYY"
@@ -172,27 +121,16 @@
             <div class="form-grid-2">
               <div class="form-group">
                 <label class="form-label">Pre-Test Score</label>
-                <LockedFieldTooltip
-                  v-if="mode === 'submission'"
-                  message="This field cannot be edited."
-                >
-                  <input
-                    :value="formatScoreDisplay(record.preTestScore, record.preTestTotal)"
-                    type="text"
-                    class="form-input is-readonly-field score-readonly-input"
-                    readonly
-                    title="This field cannot be edited."
-                  />
-                </LockedFieldTooltip>
-                <div v-else class="score-input-split">
+                <div class="score-input-split">
                   <input
                     v-model="record.preTestScore"
                     type="number"
                     min="0"
+                    :max="record.preTestTotal || undefined"
                     step="1"
                     class="form-input score-num-in"
                     placeholder="Score"
-                    @input="emit('clear-error')"
+                    @input="scoreValidationError = ''; emit('clear-error')"
                   />
                   <span class="slash-div">/</span>
                   <input
@@ -202,34 +140,23 @@
                     step="1"
                     class="form-input score-num-in"
                     placeholder="Total"
-                    @input="emit('clear-error')"
+                    @input="scoreValidationError = ''; emit('clear-error')"
                   />
                 </div>
               </div>
 
               <div class="form-group">
                 <label class="form-label">Post-Test Score</label>
-                <LockedFieldTooltip
-                  v-if="mode === 'submission'"
-                  message="This field cannot be edited."
-                >
-                  <input
-                    :value="formatScoreDisplay(record.postTestScore, record.postTestTotal)"
-                    type="text"
-                    class="form-input is-readonly-field score-readonly-input"
-                    readonly
-                    title="This field cannot be edited."
-                  />
-                </LockedFieldTooltip>
-                <div v-else class="score-input-split">
+                <div class="score-input-split">
                   <input
                     v-model="record.postTestScore"
                     type="number"
                     min="0"
+                    :max="record.postTestTotal || undefined"
                     step="1"
                     class="form-input score-num-in"
                     placeholder="Score"
-                    @input="emit('clear-error')"
+                    @input="scoreValidationError = ''; emit('clear-error')"
                   />
                   <span class="slash-div">/</span>
                   <input
@@ -239,11 +166,14 @@
                     step="1"
                     class="form-input score-num-in"
                     placeholder="Total"
-                    @input="emit('clear-error')"
+                    @input="scoreValidationError = ''; emit('clear-error')"
                   />
                 </div>
               </div>
             </div>
+            <p v-if="scoreValidationError" class="modal-validation-error" style="margin-top: -0.5rem; margin-bottom: 0.75rem;">
+              {{ scoreValidationError }}
+            </p>
 
             <!-- Teacher-Editable Field 1: Other Related Activities Accomplished -->
             <div class="form-group">
@@ -329,8 +259,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onBeforeUnmount } from 'vue';
-import LockedFieldTooltip from './LockedFieldTooltip.vue';
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import CustomDatePicker from './CustomDatePicker.vue';
 
 const props = defineProps({
@@ -372,13 +301,13 @@ const learningStrandOptions = [
   'Digital Citizenship',
 ];
 
-function formatScoreDisplay(score, total) {
-  if (score === null || score === undefined || score === '') {
-    return 'Not Taken';
+const resolvedStrandOptions = computed(() => {
+  const current = String(props.record?.strandName || '').trim();
+  if (current && !learningStrandOptions.includes(current)) {
+    return [...learningStrandOptions, current];
   }
-  const resolvedTotal = total !== null && total !== undefined && total !== '' ? total : 10;
-  return `${score} / ${resolvedTotal}`;
-}
+  return learningStrandOptions;
+});
 
 function selectAssessment(val) {
   props.record.assessment = val;
@@ -386,24 +315,71 @@ function selectAssessment(val) {
 }
 
 const dateValidationError = ref('');
+const scoreValidationError = ref('');
+
+function validateScorePair(label, scoreVal, totalVal) {
+  const hasScore = scoreVal !== null && scoreVal !== undefined && scoreVal !== '';
+  const hasTotal = totalVal !== null && totalVal !== undefined && totalVal !== '';
+  if (!hasScore) {
+    if (hasTotal) {
+      const totalNum = Number(totalVal);
+      if (isNaN(totalNum) || totalNum < 1) {
+        return `${label} total items must be at least 1.`;
+      }
+    }
+    return '';
+  }
+
+  const scoreNum = Number(scoreVal);
+  const totalNum = Number(totalVal);
+  if (isNaN(scoreNum) || scoreNum < 0) {
+    return `${label} score cannot be negative.`;
+  }
+  if (!hasTotal || isNaN(totalNum) || totalNum < 1) {
+    return `${label} total items must be at least 1.`;
+  }
+  if (scoreNum > totalNum) {
+    return `${label} score cannot exceed total items (${totalNum}).`;
+  }
+  return '';
+}
 
 function handleFormSubmit() {
   dateValidationError.value = '';
-  if (props.mode === 'manual') {
-    if (!props.record.dateStarted || !props.record.dateFinished) {
-      dateValidationError.value = 'Please enter both Date Started and Date Finished (MM/DD/YYYY).';
-      return;
-    }
-    if (props.record.dateFinished < props.record.dateStarted) {
-      dateValidationError.value = 'Date Finished cannot be earlier than Date Started.';
-      return;
-    }
+  scoreValidationError.value = '';
+
+  if (props.mode === 'manual' && (!props.record.dateStarted || !props.record.dateFinished)) {
+    dateValidationError.value = 'Please enter both Date Started and Date Finished (MM/DD/YYYY).';
+    return;
   }
+
+  if (
+    props.record.dateStarted &&
+    props.record.dateFinished &&
+    props.record.dateFinished < props.record.dateStarted
+  ) {
+    dateValidationError.value = 'Date Finished cannot be earlier than Date Started.';
+    return;
+  }
+
+  const preErr = validateScorePair('Pre-Test', props.record.preTestScore, props.record.preTestTotal);
+  if (preErr) {
+    scoreValidationError.value = preErr;
+    return;
+  }
+
+  const postErr = validateScorePair('Post-Test', props.record.postTestScore, props.record.postTestTotal);
+  if (postErr) {
+    scoreValidationError.value = postErr;
+    return;
+  }
+
   emit('save');
 }
 
 function handleClose() {
   dateValidationError.value = '';
+  scoreValidationError.value = '';
   emit('update:modelValue', false);
   emit('close');
 }
@@ -437,7 +413,6 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   background-color: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -475,7 +450,7 @@ onBeforeUnmount(() => {
 .modal-title-text {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -598,8 +573,8 @@ onBeforeUnmount(() => {
 .form-input:focus,
 .form-select:focus,
 .form-textarea:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .form-select:disabled {
@@ -611,7 +586,7 @@ onBeforeUnmount(() => {
 .form-input.is-readonly-field {
   background-color: #f8fafc;
   border-color: #cbd5e1;
-  color: #0f172a;
+  color: #092440;
   font-weight: 500;
   cursor: default;
 }
@@ -736,7 +711,7 @@ onBeforeUnmount(() => {
 .assessment-card-title {
   font-size: 0.92rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .assessment-card-desc {
@@ -771,12 +746,12 @@ onBeforeUnmount(() => {
 }
 
 .btn-primary {
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
 }
 
 .btn-primary:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
 }
 
 .btn-primary:disabled {

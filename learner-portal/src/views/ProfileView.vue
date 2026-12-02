@@ -40,7 +40,7 @@
         type="button"
         @click="triggerFileInput"
         :disabled="uploading"
-        style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.9rem; border-radius: 9999px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 0.8rem; font-weight: 700; cursor: pointer; transition: all 0.2s ease; margin-bottom: 0.85rem;"
+        style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.9rem; border-radius: 9999px; background: #eff6ff; border: 1px solid #bfdbfe; color: #165dfc; font-size: 0.8rem; font-weight: 700; cursor: pointer; transition: all 0.2s ease; margin-bottom: 0.85rem;"
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
@@ -48,20 +48,6 @@
         </svg>
         <span>{{ uploading ? 'Saving...' : (hasPhoto ? 'Change Photo' : 'Add Photo') }}</span>
       </button>
-
-      <!-- Feedback message -->
-      <div
-        v-if="feedbackMessage"
-        :style="{
-          fontSize: '0.78rem',
-          fontWeight: '600',
-          marginBottom: '0.65rem',
-          color: feedbackType === 'error' ? '#ef4444' : '#15803d',
-          textAlign: 'center'
-        }"
-      >
-        {{ feedbackMessage }}
-      </div>
 
       <h2 style="font-size: 1.25rem; font-weight: 800; color: #0f172a; line-height: 1.25; text-align: center; word-break: break-word; overflow-wrap: anywhere; max-width: 100%;">
         {{ displayFullName || 'Learner' }}
@@ -169,51 +155,53 @@
     </div>
 
     <!-- Photo Preview & Confirmation Dialog -->
-    <div
-      v-if="confirmDialogOpen"
-      class="photo-confirm-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="photo-confirm-title"
-      @click.self="!uploading && cancelPhotoSelection()"
-    >
-      <div class="photo-confirm-card">
-        <div class="photo-confirm-preview-wrap">
-          <img
-            :src="pendingPreviewUrl"
-            alt="Selected profile photo preview"
-            class="photo-confirm-preview-img"
-          />
-        </div>
+    <Teleport to="body">
+      <div
+        v-if="confirmDialogOpen"
+        class="photo-confirm-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="photo-confirm-title"
+        @click.self="!uploading && cancelPhotoSelection()"
+      >
+        <div class="photo-confirm-card">
+          <div class="photo-confirm-preview-wrap">
+            <img
+              :src="pendingPreviewUrl"
+              alt="Selected profile photo preview"
+              class="photo-confirm-preview-img"
+            />
+          </div>
 
-        <h2 id="photo-confirm-title" class="photo-confirm-title">
-          {{ hasPhoto ? 'Change Profile Photo?' : 'Add Profile Photo?' }}
-        </h2>
-        <p class="photo-confirm-desc">
-          Gusto nimo i-save kini nga photo?
-        </p>
+          <h2 id="photo-confirm-title" class="photo-confirm-title">
+            {{ hasPhoto ? 'Change Profile Photo?' : 'Add Profile Photo?' }}
+          </h2>
+          <p class="photo-confirm-desc">
+            Gusto nimo i-save kini nga photo?
+          </p>
 
-        <div class="photo-confirm-actions">
-          <button
-            type="button"
-            class="photo-confirm-btn btn-cancel"
-            :disabled="uploading"
-            @click="cancelPhotoSelection"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="photo-confirm-btn btn-save"
-            :disabled="uploading"
-            @click="confirmPhotoUpload"
-          >
-            <span v-if="uploading" class="btn-spinner" aria-hidden="true"></span>
-            <span>{{ uploading ? 'Saving...' : 'Save Photo' }}</span>
-          </button>
+          <div class="photo-confirm-actions">
+            <button
+              type="button"
+              class="photo-confirm-btn btn-cancel"
+              :disabled="uploading"
+              @click="cancelPhotoSelection"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="photo-confirm-btn btn-save"
+              :disabled="uploading"
+              @click="confirmPhotoUpload"
+            >
+              <span v-if="uploading" class="btn-spinner" aria-hidden="true"></span>
+              <span>{{ uploading ? 'Saving...' : 'Save Photo' }}</span>
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -222,6 +210,7 @@ import { computed, onMounted, ref } from 'vue';
 import api from '../api/axios';
 import { formatStrandName } from '../utils/formatStrand.js';
 import { formatLearnerDisplayName } from '../utils/formatLearnerName.js';
+import { useToast } from '../composables/useToast.js';
 
 const stored = localStorage.getItem('als_learner_user');
 const user = ref(stored ? JSON.parse(stored) : {});
@@ -241,6 +230,7 @@ const pendingFile = ref(null);
 const pendingPreviewUrl = ref('');
 const fileInputRef = ref(null);
 const uploading = ref(false);
+const { showToast } = useToast();
 const feedbackMessage = ref('');
 const feedbackType = ref('success');
 
@@ -293,21 +283,18 @@ function handlePhotoChange(event) {
 
   const validTypes = ['image/jpeg', 'image/jpg', 'image/png'];
   if (!validTypes.includes(file.type.toLowerCase())) {
-    feedbackMessage.value = 'Please select a valid JPG, JPEG, or PNG image.';
-    feedbackType.value = 'error';
+    showToast('Please select a valid JPG, JPEG, or PNG image.', 'error');
     return;
   }
 
   if (file.size > 5 * 1024 * 1024) {
-    feedbackMessage.value = 'Image size exceeds 5MB limit. Please choose a smaller photo.';
-    feedbackType.value = 'error';
+    showToast('Image size exceeds 5MB limit. Please choose a smaller photo.', 'error');
     return;
   }
 
   clearPendingSelection();
   pendingFile.value = file;
   pendingPreviewUrl.value = URL.createObjectURL(file);
-  feedbackMessage.value = '';
   confirmDialogOpen.value = true;
 }
 
@@ -315,7 +302,6 @@ async function confirmPhotoUpload() {
   if (!pendingFile.value || uploading.value) return;
 
   uploading.value = true;
-  feedbackMessage.value = '';
 
   try {
     const formData = new FormData();
@@ -353,19 +339,12 @@ async function confirmPhotoUpload() {
     confirmDialogOpen.value = false;
     clearPendingSelection();
 
-    feedbackMessage.value = 'Profile photo saved successfully!';
-    feedbackType.value = 'success';
-    setTimeout(() => {
-      if (feedbackMessage.value === 'Profile photo saved successfully!') {
-        feedbackMessage.value = '';
-      }
-    }, 4000);
+    showToast('Profile photo saved successfully.', 'success');
   } catch (err) {
     console.error('Failed to upload photo:', err);
     confirmDialogOpen.value = false;
     clearPendingSelection();
-    feedbackMessage.value = 'Wala na-save ang photo. Please try again.';
-    feedbackType.value = 'error';
+    showToast('Unable to save profile photo. Please try again.', 'error');
   } finally {
     uploading.value = false;
   }
@@ -407,22 +386,36 @@ onMounted(async () => {
 .photo-confirm-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.55);
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
-  z-index: 1300;
+  padding:
+    max(1rem, env(safe-area-inset-top, 0px))
+    max(1rem, env(safe-area-inset-right, 0px))
+    max(1rem, env(safe-area-inset-bottom, 0px))
+    max(1rem, env(safe-area-inset-left, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 10000;
+  box-sizing: border-box;
 }
 
 .photo-confirm-card {
   width: 100%;
-  max-width: 340px;
+  max-width: 360px;
+  margin: auto;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   padding: 1.5rem 1.25rem 1.25rem;
   text-align: center;
+  box-sizing: border-box;
 }
 
 .photo-confirm-preview-wrap {
@@ -494,9 +487,9 @@ onMounted(async () => {
 }
 
 .btn-save {
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #165dfc);
 }
 
 .btn-save:hover:not(:disabled) {

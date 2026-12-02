@@ -488,6 +488,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
+import { useToast } from '../composables/useToast.js';
 import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
 import { getLearningCenters } from '../api/learningCenters.js';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
@@ -571,21 +572,9 @@ const teacherForm = reactive({
   passwordModified: false,
 });
 
-// Toast notification system
+// Toast notification system (shared portal toast)
 const toasts = ref([]);
-let toastId = 0;
-
-function showToast(message, type = 'success') {
-  const id = ++toastId;
-  toasts.value.push({ id, message, type, exiting: false });
-  setTimeout(() => {
-    const item = toasts.value.find((t) => t.id === id);
-    if (item) item.exiting = true;
-    setTimeout(() => {
-      toasts.value = toasts.value.filter((t) => t.id !== id);
-    }, 300);
-  }, 3500);
-}
+const { showToast } = useToast();
 
 const teachersWithBothLevel = computed(() =>
   teachers.value.filter(
@@ -903,7 +892,7 @@ onMounted(async () => {
 .modal-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   line-height: 1.2;
 }
 
@@ -994,7 +983,7 @@ onMounted(async () => {
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
   outline: none;
@@ -1002,8 +991,8 @@ onMounted(async () => {
 
 .field-input:focus,
 .field-select:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .field-input::placeholder {
@@ -1056,8 +1045,8 @@ onMounted(async () => {
 
 /* Information Box */
 .info-alert-box {
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  background: #eef3fa;
+  border: 1px solid #bfd2ec;
   border-radius: 8px;
   padding: 0.75rem 1rem;
   margin-top: 0.85rem;
@@ -1069,17 +1058,17 @@ onMounted(async () => {
 }
 
 .info-alert-icon {
-  color: #2563eb;
+  color: #103C78;
   flex-shrink: 0;
   margin-top: 2px;
 }
 
 .info-alert-content {
-  color: #1e40af;
+  color: #0D3163;
 }
 
 .info-alert-content strong {
-  color: #1d4ed8;
+  color: #103C78;
   font-weight: 600;
 }
 
@@ -1110,7 +1099,7 @@ onMounted(async () => {
 .btn-modal-cancel {
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  color: #1e3a8a;
+  color: #092440;
   border-radius: 8px;
   padding: 0.625rem 1.25rem;
   font-weight: 600;
@@ -1122,7 +1111,7 @@ onMounted(async () => {
 .btn-modal-cancel:hover:not(:disabled) {
   background: #f8fafc;
   border-color: #94a3b8;
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 .btn-modal-cancel:disabled {
@@ -1241,7 +1230,7 @@ onMounted(async () => {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background-color: #ffffff;
   box-sizing: border-box;
 }

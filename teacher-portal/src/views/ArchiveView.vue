@@ -656,7 +656,7 @@ async function downloadMaterialPdf(material) {
 
 .archive-list-table .cell-sy {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .archive-list-table .col-center {
@@ -709,9 +709,9 @@ async function downloadMaterialPdf(material) {
 
 .archive-selectable-row:hover .btn-chevron-action,
 .btn-chevron-action:hover {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #2563eb;
+  background: #eef3fa;
+  border-color: #bfd2ec;
+  color: #103C78;
 }
 
 .archive-card {
@@ -730,7 +730,7 @@ async function downloadMaterialPdf(material) {
 
 .archive-empty-box h3 {
   margin: 0 0 0.35rem;
-  color: #0f172a;
+  color: #092440;
 }
 
 .archive-tabs {
@@ -754,8 +754,8 @@ async function downloadMaterialPdf(material) {
 }
 
 .archive-tab.active {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: #103C78;
+  border-color: #103C78;
   color: #ffffff;
 }
 
@@ -803,7 +803,7 @@ async function downloadMaterialPdf(material) {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
   outline: none;
   box-sizing: border-box;
@@ -815,8 +815,8 @@ async function downloadMaterialPdf(material) {
 }
 
 .archive-search-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .archive-search-clear {
@@ -848,7 +848,7 @@ async function downloadMaterialPdf(material) {
   border-radius: 8px;
   padding: 0 2.25rem 0 0.85rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   outline: none;
   cursor: pointer;
   appearance: none;
@@ -865,8 +865,8 @@ async function downloadMaterialPdf(material) {
 }
 
 .archive-filter-select:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .archive-filters :deep(.btn-clear-filters) {
@@ -915,7 +915,7 @@ async function downloadMaterialPdf(material) {
 .section-subhead {
   margin: 0.75rem 0 0.5rem;
   font-size: 0.92rem;
-  color: #0f172a;
+  color: #092440;
 }
 
 .pdf-preview-box {
@@ -1035,7 +1035,7 @@ async function downloadMaterialPdf(material) {
   justify-content: center;
   border-radius: 6px;
   border: 1px solid var(--action-view-border, #DCE7F6);
-  background: var(--action-view-bg, #EFF6FF);
+  background: var(--action-view-bg, #eef3fa);
   color: var(--action-view-color, #4169A8);
   cursor: pointer;
   padding: 0;
@@ -1085,16 +1085,16 @@ async function downloadMaterialPdf(material) {
   width: 30px;
   height: 30px;
   border-radius: 6px;
-  border: 1px solid #bfdbfe;
-  background: #eff6ff;
-  color: #2563eb;
+  border: 1px solid #bfd2ec;
+  background: #eef3fa;
+  color: #103C78;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
 .btn-icon-eye:hover {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #dce6f5;
+  color: #103C78;
 }
 
 .cont-badge {
@@ -1112,8 +1112,8 @@ async function downloadMaterialPdf(material) {
 }
 
 .cont-program_completer {
-  background: #dbeafe;
-  color: #1e40af;
+  background: #dce6f5;
+  color: #0D3163;
 }
 
 .cont-transferred {

@@ -112,21 +112,20 @@ function handlePrintReport() {
   justify-content: center;
   gap: 0.65rem;
   padding: 0.75rem 1.75rem;
-  background-color: var(--btn-primary-bg, #1d4ed8);
+  background-color: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   font-size: 0.95rem;
   font-weight: 600;
-  border: none;
+  border: 1px solid var(--btn-primary-border, #103C78);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s ease;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+  box-shadow: 0 1px 2px rgba(9, 36, 64, 0.08);
 }
 
 .btn-generate-pdf:hover:not(:disabled) {
-  background-color: var(--btn-primary-hover, #1e40af);
-  transform: translateY(-1px);
-  /* standardized without glow */
+  background-color: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .btn-generate-pdf:disabled {
@@ -153,7 +152,7 @@ function handlePrintReport() {
 .btn-print-report:hover:not(:disabled) {
   background-color: #f8fafc;
   border-color: #94a3b8;
-  color: #0f172a;
+  color: #092440;
 }
 
 .btn-spinner-white {

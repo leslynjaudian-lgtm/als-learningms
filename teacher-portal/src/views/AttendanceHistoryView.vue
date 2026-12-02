@@ -938,7 +938,7 @@ watch(
 }
 
 .breadcrumb-link {
-  color: #2563eb;
+  color: #103C78;
   text-decoration: none;
   font-weight: 500;
 }
@@ -951,7 +951,7 @@ watch(
   background: transparent;
   border: none;
   padding: 0;
-  color: #2563eb;
+  color: #103C78;
   font-size: 0.85rem;
   font-weight: 500;
   cursor: pointer;
@@ -970,7 +970,7 @@ watch(
 }
 
 .breadcrumb-current {
-  color: #0f172a;
+  color: #092440;
   font-weight: 600;
 }
 
@@ -987,7 +987,7 @@ watch(
 .page-title {
   font-size: 1.65rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
   letter-spacing: -0.02em;
 }
@@ -1023,7 +1023,7 @@ watch(
 .btn-back-learners:hover {
   background: #f8fafc;
   border-color: #94a3b8;
-  color: #0f172a;
+  color: #092440;
 }
 
 .btn-take-attendance {
@@ -1032,20 +1032,20 @@ watch(
   gap: 0.5rem;
   padding: 0.55rem 1.15rem;
   height: 40px;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   border-radius: 8px;
   font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.22);
+  box-shadow: 0 1px 3px rgba(16, 60, 120, 0.22);
   transition: all 0.15s ease;
   white-space: nowrap;
   box-sizing: border-box;
 }
 
 .btn-take-attendance:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
 }
 
 /* Filter Card (Main View) */
@@ -1159,7 +1159,7 @@ watch(
   padding: 0 0.85rem;
   font-size: 0.875rem;
   font-family: inherit;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
   outline: none;
   box-sizing: border-box;
@@ -1202,8 +1202,8 @@ watch(
 .filter-select:focus,
 .filter-date-input:focus,
 .filter-search-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .clear-search-btn {
@@ -1344,7 +1344,7 @@ watch(
 
 .learner-name-strong {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .lrn-mono {
@@ -1411,9 +1411,9 @@ watch(
   justify-content: center;
   gap: 0.4rem;
   min-height: 34px;
-  background: var(--action-view-bg, #eff6ff);
+  background: var(--action-view-bg, #eef3fa);
   border: 1px solid var(--action-view-border, #dce7f6);
-  color: var(--action-view-color, #2563eb);
+  color: var(--action-view-color, #103C78);
   font-size: 0.8rem;
   font-weight: 600;
   padding: 0.4rem 0.85rem;
@@ -1424,9 +1424,9 @@ watch(
 }
 
 .btn-view-attendance:hover {
-  background: var(--action-view-hover-bg, #dbeafe);
+  background: var(--action-view-hover-bg, #dce6f5);
   border-color: var(--action-view-hover-border, #93c5fd);
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 .table-footer-bar {
@@ -1466,7 +1466,7 @@ watch(
 .learner-info-name {
   font-size: 1.2rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.25rem;
 }
 
@@ -1527,15 +1527,15 @@ watch(
 
 .btn-date-clear:hover {
   background: #f1f5f9;
-  color: #0f172a;
+  color: #092440;
 }
 
 .btn-date-apply {
   height: 42px;
   min-height: 42px;
   padding: 0 1.2rem;
-  background: var(--btn-primary-bg, #1d4ed8);
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
+  border: 1px solid var(--btn-primary-border, #103C78);
   color: #ffffff;
   border-radius: 8px;
   font-size: 0.85rem;
@@ -1545,7 +1545,7 @@ watch(
 }
 
 .btn-date-apply:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
 }
 
 .date-filter-error {
@@ -1600,8 +1600,8 @@ watch(
 }
 
 .stat-card-icon.icon-rate {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
 }
 
 .stat-card-body {
@@ -1622,7 +1622,7 @@ watch(
 .stat-card-value {
   font-size: 1.45rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #092440;
   line-height: 1.15;
 }
 
@@ -1635,7 +1635,7 @@ watch(
 }
 
 .stat-card-value.text-blue {
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 /* Individual Learner Attendance Records Table Card */
@@ -1651,7 +1651,7 @@ watch(
 .records-card-title {
   font-size: 1.05rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -1680,7 +1680,7 @@ watch(
 
 .date-text {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .th-status,
@@ -1735,13 +1735,13 @@ watch(
 }
 
 .badge-excused {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background: #eef3fa;
+  color: #103C78;
+  border: 1px solid #bfd2ec;
 }
 
 .badge-excused .status-dot {
-  background: #2563eb;
+  background: #103C78;
 }
 
 /* Empty State */
@@ -1788,7 +1788,7 @@ watch(
   display: inline-flex;
   align-items: center;
   padding: 0.55rem 1.15rem;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -1800,7 +1800,7 @@ watch(
 }
 
 .btn-primary-empty:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
 }
 
 /* Responsive Breakpoints */

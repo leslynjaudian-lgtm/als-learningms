@@ -128,11 +128,11 @@ onBeforeUnmount(() => {
   gap: 0.45rem;
   font-size: 0.875rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .sy-cal-icon {
-  color: #2563eb;
+  color: #103C78;
   flex-shrink: 0;
 }
 

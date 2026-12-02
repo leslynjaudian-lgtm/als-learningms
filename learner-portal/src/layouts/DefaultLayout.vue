@@ -1,5 +1,5 @@
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'is-drawer-open': drawerOpen }">
     <!-- Top Header (Screen 2, 3, 5, 6, 7 standard) -->
     <header class="app-header">
       <div class="header-brand">
@@ -263,7 +263,7 @@
         type="button"
         class="bottom-tab-item"
         :class="{ active: isMoreTabActive }"
-        @click="drawerOpen = !drawerOpen"
+        @click="toggleDrawer"
         aria-label="Ablihi ang More nga Menu"
         :aria-expanded="drawerOpen"
       >
@@ -276,9 +276,12 @@
       </button>
     </nav>
 
-    <!-- Screen 9: Side Drawer Menu -->
-    <div v-if="drawerOpen" class="drawer-backdrop" @click="drawerOpen = false"></div>
-    <div v-if="drawerOpen" class="drawer-panel">
+    <!-- Screen 9: Side Drawer Menu (contained strictly inside .app-shell) -->
+    <Transition name="drawer-fade">
+      <div v-if="drawerOpen" class="drawer-backdrop" @click="drawerOpen = false"></div>
+    </Transition>
+    <Transition name="drawer-slide">
+      <div v-if="drawerOpen" class="drawer-panel" role="dialog" aria-modal="true" aria-label="More navigation menu">
       <div>
         <div class="drawer-header">
           <button class="drawer-close-btn" @click="drawerOpen = false" aria-label="Close menu">
@@ -350,35 +353,42 @@
         <div>EXPLORE.</div>
         <div>ACHIEVE.</div>
       </div>
-    </div>
+      </div>
+    </Transition>
 
     <!-- Screen 10: Signout Confirmation Modal -->
-    <div v-if="logoutModalOpen" class="modal-overlay" @click.self="logoutModalOpen = false">
-      <div class="logout-modal-card">
-        <div class="logout-icon-wrap">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-            <polyline points="16 17 21 12 16 7"/>
-            <line x1="21" y1="12" x2="9" y2="12"/>
-          </svg>
-        </div>
-        <h2 class="logout-title">Logout</h2>
-        <p class="logout-desc">Sigurado ka nga gusto ka mag-logout sa imong account?</p>
+    <Teleport to="body">
+      <div v-if="logoutModalOpen" class="modal-overlay" @click.self="logoutModalOpen = false">
+        <div class="logout-modal-card" role="dialog" aria-modal="true" aria-labelledby="logout-modal-title">
+          <div class="logout-icon-wrap">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+          </div>
+          <h2 id="logout-modal-title" class="logout-title">Logout</h2>
+          <p class="logout-desc">Sigurado ka nga gusto ka mag-logout sa imong account?</p>
 
-        <button type="button" class="btn-logout-confirm" @click="confirmLogout">
-          Oo, mag-logout ko
-        </button>
-        <button type="button" class="btn-logout-cancel" @click="logoutModalOpen = false">
-          Dili, Balik Lang
-        </button>
+          <button type="button" class="btn-logout-confirm" @click="confirmLogout">
+            Oo, mag-logout ko
+          </button>
+          <button type="button" class="btn-logout-cancel" @click="logoutModalOpen = false">
+            Dili, Balik Lang
+          </button>
+        </div>
       </div>
-    </div>
+    </Teleport>
+
+    <!-- Standardized Action Feedback Toasts (strictly inside mobile .app-shell frame) -->
+    <ToastContainer />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import ToastContainer from '../components/ToastContainer.vue';
 import { useNotifications } from '../composables/useNotifications.js';
 import { clearLearnerSessionStorage } from '../utils/learnerStorage.js';
 import { formatLearnerDisplayName } from '../utils/formatLearnerName.js';
@@ -520,6 +530,14 @@ const isModulesTabActive = computed(() => {
 function isCurrentRoute(path) {
   if (path === '/') return route.path === '/';
   return route.path.startsWith(path);
+}
+
+function toggleDrawer() {
+  drawerOpen.value = !drawerOpen.value;
+  if (drawerOpen.value) {
+    notifPanelOpen.value = false;
+    profileMenuOpen.value = false;
+  }
 }
 
 function toggleNotifPanel() {
@@ -749,7 +767,7 @@ function confirmLogout() {
   margin: 0;
   cursor: pointer;
   color: #334155;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
   position: relative;
   flex-shrink: 0;
   box-sizing: border-box;

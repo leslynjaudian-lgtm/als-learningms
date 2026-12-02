@@ -117,7 +117,7 @@ const clcList = computed(() => {
   width: 58px;
   height: 58px;
   border-radius: 14px;
-  background: #eff6ff;
+  background: #eef3fa;
   color: var(--color-primary);
   display: flex;
   align-items: center;

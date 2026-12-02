@@ -38,11 +38,6 @@
       </div>
     </div>
 
-    <!-- Feedback message -->
-    <div v-if="feedbackMessage" class="feedback-banner" :class="feedbackType">
-      {{ feedbackMessage }}
-    </div>
-
     <!-- Section 1: My Profile -->
     <div v-show="activeSection === 'profile'" class="settings-section">
       <div class="profile-grid-2">
@@ -161,9 +156,6 @@
           <h3 class="subsection-title">Change Password</h3>
         </div>
 
-        <div v-if="passwordSuccessMessage" class="password-alert password-alert-success" role="status">
-          {{ passwordSuccessMessage }}
-        </div>
         <div v-if="passwordErrors.general" class="password-alert password-alert-error" role="alert">
           {{ passwordErrors.general }}
         </div>
@@ -233,11 +225,15 @@
 
 <script setup>
 import { reactive, ref, computed, watch, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
 import api from '../api/axios.js';
 import PageHeader from '../components/PageHeader.vue';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
+import { useToast } from '../composables/useToast.js';
 import PasswordInputField from '../components/PasswordInputField.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
+
+const router = useRouter();
 
 const {
   currentTeacher,
@@ -246,6 +242,7 @@ const {
   teacherPhoto,
   assignedCenters,
   assignedProgramLevel,
+  clearSession,
   updateTeacherProfile,
   refreshProfile,
 } = useTeacherSession();
@@ -275,12 +272,9 @@ const savingProfile = ref(false);
 const feedbackMessage = ref('');
 const feedbackType = ref('success');
 
+const { showToast } = useToast();
 function showFeedback(msg, type = 'success') {
-  feedbackMessage.value = msg;
-  feedbackType.value = type;
-  setTimeout(() => {
-    feedbackMessage.value = '';
-  }, 3500);
+  showToast(msg, type);
 }
 
 // --- Account Settings (Change Password) State ---
@@ -504,8 +498,21 @@ async function updatePassword() {
     resetAllPasswordVisibility();
     resetPasswordErrors();
 
-    passwordSuccessMessage.value = 'Password updated successfully.';
-    showFeedback('Password updated successfully.');
+    const successMsg =
+      'Password changed successfully. Please sign in again using your new password.';
+    passwordSuccessMessage.value = successMsg;
+    showFeedback(successMsg, 'success');
+
+    setTimeout(() => {
+      clearSession();
+      try {
+        sessionStorage.removeItem('als_teacher_active_module_level_slug');
+        sessionStorage.removeItem('als_teacher_module_level_map');
+      } catch {
+        // ignore storage errors
+      }
+      router.replace('/');
+    }, 1800);
   } catch (err) {
     const backendError =
       err.response?.data?.error ||
@@ -711,7 +718,7 @@ onMounted(() => {
 .settings-page .page-title-group h1 {
   font-size: 1.5rem;
   font-weight: 700;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
   line-height: 1.25;
   margin: 0;
 }
@@ -829,13 +836,13 @@ onMounted(() => {
 }
 
 .tab-btn:hover {
-  color: var(--color-primary, #1e40af);
+  color: var(--color-primary, #0D3163);
 }
 
 .tab-btn.active {
-  color: var(--color-primary, #1e40af);
+  color: var(--color-primary, #0D3163);
   font-weight: 600;
-  border-bottom-color: var(--color-primary, #1e40af);
+  border-bottom-color: var(--color-primary, #0D3163);
 }
 
 .settings-section {
@@ -871,7 +878,7 @@ onMounted(() => {
 .card-title {
   font-size: 1.2rem;
   font-weight: 700;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
 }
 
 .card-subtitle {
@@ -889,7 +896,7 @@ onMounted(() => {
 .subsection-title {
   font-size: 1rem;
   font-weight: 600;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
 }
 
 .subsection-desc {

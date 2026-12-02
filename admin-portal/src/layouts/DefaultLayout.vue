@@ -414,6 +414,9 @@
       @confirm="confirmSignout"
       @cancel="showSignoutModal = false"
     />
+
+    <!-- Global Action Feedback Toast Notifications -->
+    <ToastContainer />
   </div>
 </template>
 
@@ -422,6 +425,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SignoutConfirmationModal from '../components/SignoutConfirmationModal.vue';
 import GlobalSearchBar from '../components/GlobalSearchBar.vue';
+import ToastContainer from '../components/ToastContainer.vue';
 import { useAdminSession } from '../composables/useAdminSession.js';
 import { useNotifications } from '../composables/useNotifications.js';
 
@@ -690,7 +694,7 @@ function confirmSignout() {
 .notif-panel-title {
   font-size: 0.9rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--color-navy, #092440);
 }
 
 .notif-unread-pill {
@@ -699,13 +703,13 @@ function confirmSignout() {
   padding: 2px 7px;
   border-radius: 999px;
   background: #fee2e2;
-  color: #dc2626;
+  color: var(--color-error, #C62828);
 }
 
 .notif-mark-all-btn {
   background: transparent;
   border: none;
-  color: #1d4ed8;
+  color: var(--color-primary, #103C78);
   font-size: 0.76rem;
   font-weight: 600;
   cursor: pointer;
@@ -762,7 +766,7 @@ function confirmSignout() {
 .notif-empty-title {
   font-size: 0.95rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin-bottom: 4px;
 }
 
@@ -786,11 +790,11 @@ function confirmSignout() {
 }
 
 .notif-item.is-unread {
-  background: #f0f7ff;
+  background: var(--color-primary-50, #eef3fa);
 }
 
 .notif-item.is-unread:hover {
-  background: #e2eeff;
+  background: var(--color-primary-100, #dce6f5);
 }
 
 .notif-item-top {
@@ -818,8 +822,8 @@ function confirmSignout() {
 }
 
 .notif-type-badge.type-announcement {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--color-primary-100, #dce6f5);
+  color: var(--color-primary, #103C78);
 }
 
 .notif-type-badge.type-reminder {
@@ -889,14 +893,14 @@ function confirmSignout() {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #2563eb;
+  background: var(--color-primary, #103C78);
   flex-shrink: 0;
 }
 
 .notif-item-title {
   font-size: 0.83rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--color-navy, #092440);
   line-height: 1.3;
   word-break: break-word;
   overflow-wrap: break-word;
@@ -980,7 +984,7 @@ function confirmSignout() {
 .notif-view-all-link {
   font-size: 0.78rem;
   font-weight: 700;
-  color: #1d4ed8;
+  color: var(--color-primary, #103C78);
   text-decoration: none;
 }
 
@@ -1004,6 +1008,7 @@ function confirmSignout() {
 }
 
 .nav-dropdown-btn {
+  position: relative;
   width: 100%;
   background: none;
   border: none;
@@ -1016,9 +1021,9 @@ function confirmSignout() {
   align-items: center;
   gap: 0.75rem;
   padding: 0.65rem 0.85rem;
-  color: #94a3b8;
+  color: var(--color-sidebar-text, #CBD5E1);
   border-radius: var(--radius-md);
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
 .nav-dropdown-btn:hover {
@@ -1028,24 +1033,35 @@ function confirmSignout() {
 
 /* Neutral expanded styling when expanded but NOT active */
 .nav-dropdown-btn.expanded:not(.active) {
-  background: rgba(255, 255, 255, 0.05);
-  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
 }
 
 .nav-dropdown-btn.expanded:not(.active) .nav-chevron {
-  color: #cbd5e1;
+  color: #e2e8f0;
 }
 
-/* Active bright blue highlight matching other navigation items */
+/* Active deep royal blue highlight with golden yellow left indicator */
 .nav-dropdown-btn.active {
-  background: var(--color-sidebar-active) !important;
+  background: var(--color-sidebar-active, #103C78) !important;
   color: #ffffff !important;
   font-weight: 600;
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+  box-shadow: none;
+}
+
+.nav-dropdown-btn.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--color-gold, #F4C430);
 }
 
 .nav-dropdown-btn.active:hover {
-  background: var(--color-sidebar-active) !important;
+  background: var(--color-sidebar-active, #103C78) !important;
   color: #ffffff !important;
 }
 
@@ -1066,7 +1082,7 @@ function confirmSignout() {
   align-items: center;
   justify-content: center;
   transition: transform var(--transition-base);
-  color: #94a3b8;
+  color: var(--color-sidebar-text, #CBD5E1);
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -1095,13 +1111,13 @@ function confirmSignout() {
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.45rem 0.55rem;
-  color: #94a3b8;
+  color: var(--color-sidebar-text, #CBD5E1);
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.35;
   border-radius: var(--radius-md);
   text-decoration: none;
-  transition: all var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
 .nav-sublink:hover:not(.active) {
@@ -1110,14 +1126,14 @@ function confirmSignout() {
 }
 
 .nav-sublink.active {
-  background: #193B70 !important;
+  background: var(--color-sidebar-active, #103C78) !important;
   color: #ffffff !important;
   font-weight: 600;
   box-shadow: none;
 }
 
 .nav-sublink.active:hover {
-  background: #193B70 !important;
+  background: var(--color-sidebar-active, #103C78) !important;
   color: #ffffff !important;
 }
 
@@ -1132,9 +1148,9 @@ function confirmSignout() {
 }
 
 .nav-sublink.active .sublink-dot {
-  background: #ffffff;
+  background: var(--color-gold, #F4C430);
   opacity: 1;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.7);
+  box-shadow: none;
 }
 
 .sublink-label {

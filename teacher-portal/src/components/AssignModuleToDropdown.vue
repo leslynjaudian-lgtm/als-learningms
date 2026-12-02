@@ -431,8 +431,8 @@ defineExpose({
 
 .custom-dropdown-trigger:focus,
 .custom-dropdown-trigger.is-open {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.1);
   outline: none;
 }
 
@@ -454,7 +454,7 @@ defineExpose({
 
 .dropdown-trigger-text {
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -542,7 +542,7 @@ defineExpose({
   background: transparent;
   outline: none;
   font-size: 0.85rem;
-  color: #0f172a;
+  color: #092440;
   width: 100%;
   font-family: inherit;
   padding: 0;
@@ -583,7 +583,7 @@ defineExpose({
 }
 
 .dropdown-option-item.is-selected {
-  background: #eff6ff;
+  background: #eef3fa;
 }
 
 .all-learners-item {
@@ -604,8 +604,8 @@ defineExpose({
 }
 
 .custom-checkbox.is-checked {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: #103C78;
+  border-color: #103C78;
   color: #ffffff;
 }
 

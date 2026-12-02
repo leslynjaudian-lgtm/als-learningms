@@ -242,7 +242,7 @@
         </div>
         <div class="modal-body">
           <div style="background: #f8fafc; border: 1px solid var(--color-border); border-radius: 12px; padding: 2.5rem 1.5rem; text-align: center;">
-            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.5" style="margin-bottom: 1rem;">
+            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#103C78" stroke-width="1.5" style="margin-bottom: 1rem;">
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
             </svg>
@@ -544,7 +544,7 @@ function editActivity(act) {
   font-size: 0.725rem;
   font-weight: 700;
   color: var(--color-primary);
-  background: #eff6ff;
+  background: #eef3fa;
   padding: 0.2rem 0.6rem;
   border-radius: 4px;
   margin-bottom: 0.35rem;

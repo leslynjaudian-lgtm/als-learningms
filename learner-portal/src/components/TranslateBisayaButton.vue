@@ -29,9 +29,17 @@
       <span>{{ buttonLabel }}</span>
     </button>
 
-    <p v-if="error" class="translate-error-msg" role="alert">
-      {{ error }}
-    </p>
+    <div v-if="error" class="translate-error-row" role="alert">
+      <p class="translate-error-msg">{{ error }}</p>
+      <button
+        type="button"
+        class="translate-retry-link"
+        :disabled="loading"
+        @click.stop="$emit('toggle')"
+      >
+        Retry
+      </button>
+    </div>
   </div>
 </template>
 
@@ -56,7 +64,7 @@ const props = defineProps({
 defineEmits(['toggle']);
 
 const buttonLabel = computed(() => {
-  if (props.loading) return 'Translating...';
+  if (props.loading) return 'Gihubad pa...';
   if (props.active) return 'Show Original';
   return 'Translate to Bisaya';
 });
@@ -107,10 +115,33 @@ const buttonLabel = computed(() => {
   flex-shrink: 0;
 }
 
+.translate-error-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 .translate-error-msg {
   font-size: 0.8rem;
   font-weight: 600;
-  color: #dc2626;
+  color: #ef4444;
   margin: 0;
+}
+
+.translate-retry-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #165dfc;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.translate-retry-link:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 </style>

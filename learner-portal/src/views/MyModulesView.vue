@@ -444,7 +444,7 @@ onUnmounted(() => {
   margin-top: 1rem;
   min-height: 44px;
   padding: 0.6rem 1.25rem;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
   font-size: 0.95rem;
   font-weight: 700;
@@ -461,25 +461,28 @@ onUnmounted(() => {
 .module-card {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
+  gap: 0.9rem;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 0.9rem 0.95rem;
+  border-radius: 16px;
+  padding: 0.95rem 1rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
   -webkit-tap-highlight-color: transparent;
 }
 
 .module-card:hover {
   background: #f8fafc;
   border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
 }
 
 .module-card:active {
   background: #eff6ff;
   border-color: #93c5fd;
+  transform: scale(0.99);
 }
 
 .module-thumb-wrap {
@@ -494,36 +497,36 @@ onUnmounted(() => {
   width: 68px;
   min-width: 68px;
   max-width: 68px;
-  height: 90px;
+  height: 92px;
   aspect-ratio: 3 / 4;
   border-radius: 10px;
-  box-shadow: none;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
 .module-info-col {
   flex: 1;
   min-width: 0;
-  min-height: 90px;
+  min-height: 92px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 0.15rem;
+  gap: 0.25rem;
 }
 
 .module-title {
-  font-size: 0.94rem;
+  font-size: 0.96rem;
   font-weight: 800;
   color: #0b1e36;
-  line-height: 1.2;
+  line-height: 1.25;
   margin: 0;
   word-break: break-word;
 }
 
 .module-desc {
-  font-size: 0.77rem;
+  font-size: 0.8rem;
   font-weight: 400;
   color: #475569;
-  line-height: 1.3;
+  line-height: 1.38;
   margin: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -535,19 +538,19 @@ onUnmounted(() => {
 }
 
 .module-strand {
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: #64748b;
-  line-height: 1.2;
-  margin: 0;
+  line-height: 1.25;
+  margin: 0.1rem 0 0;
 }
 
 .module-badges-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
-  margin-top: 0;
+  gap: 0.4rem;
+  margin-top: 0.15rem;
 }
 
 .strand-code-badge {
@@ -598,6 +601,12 @@ onUnmounted(() => {
   align-self: center;
   color: #94a3b8;
   flex-shrink: 0;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.module-card:hover .module-chevron {
+  color: #165dfc;
+  transform: translateX(2px);
 }
 
 @media (max-width: 359px) {

@@ -6,7 +6,11 @@ import { optionalAuth } from '../middleware/authMiddleware.js';
 import { readTeacherActivities } from '../utils/teacherActivityLogger.js';
 import { isSubmissionDeadlinePassed } from '../utils/dateUtils.js';
 import { evaluateLearnerModuleStatus, isValidCompletedSubmission } from '../utils/moduleProgressStatus.js';
-import { resolveSchoolYear } from '../utils/schoolYearHelper.js';
+import {
+  resolveSchoolYear,
+  belongsToSchoolYear,
+  getSchoolYearActivityBoundary,
+} from '../utils/schoolYearHelper.js';
 
 const router = Router();
 const AF2_FILE = path.resolve(process.cwd(), 'data', 'af2_records.json');
@@ -396,8 +400,11 @@ router.get('/admin', async (req, res, next) => {
         .catch(() => []),
     ]);
 
+    let hasArchivedSchoolYears = false;
+    let syActivityBoundaryTs = 0;
+
     if (activeSy) {
-      const [syTeacherAssigns, syLearnerAssigns] = await Promise.all([
+      const [syTeacherAssigns, syLearnerAssigns, archivedSyCount] = await Promise.all([
         prisma.teacherSchoolYearAssignment.findMany({
           where: { schoolYearId: activeSy.id },
           include: { learningCenter: { select: { id: true, name: true } } },
@@ -409,23 +416,49 @@ router.get('/admin', async (req, res, next) => {
             teacher: { select: { id: true, fullName: true } },
           },
         }),
+        prisma.schoolYear.count({ where: { status: 'ARCHIVED' } }),
       ]);
+      hasArchivedSchoolYears = archivedSyCount > 0;
+      syActivityBoundaryTs = getSchoolYearActivityBoundary(activeSy, hasArchivedSchoolYears);
+
       const taMap = new Map(syTeacherAssigns.map((ta) => [ta.teacherId, ta]));
       const laMap = new Map(syLearnerAssigns.map((la) => [la.learnerId, la]));
+      const hasExplicitSyLearners = syLearnerAssigns.length > 0;
 
       allTeachers = allTeachers
-        .filter((t) => activeSy.status !== 'ARCHIVED' || taMap.has(t.id))
+        .filter((t) => {
+          if (activeSy.status === 'ARCHIVED') return taMap.has(t.id);
+          if (taMap.size > 0) return taMap.has(t.id);
+          return true;
+        })
         .map((t) => {
           const ta = taMap.get(t.id);
           return ta
-            ? { ...t, learningCenterId: ta.learningCenterId, learningCenter: ta.learningCenter || t.learningCenter }
+            ? {
+                ...t,
+                learningCenterId: ta.learningCenterId,
+                learningCenter: ta.learningCenter || t.learningCenter,
+                specialization: ta.alsLevel || t.specialization,
+              }
             : t;
         });
 
       allLearnersRaw = allLearnersRaw
         .filter((l) => {
-          if (laMap.has(l.id)) return true;
-          return activeSy.status === 'ACTIVE' && (l.status || 'Active').toLowerCase() === 'active';
+          const la = laMap.get(l.id);
+          if (activeSy.status === 'ARCHIVED') {
+            return Boolean(la);
+          }
+          // Active School Year: only count active Continuing learners (exclude Program Completers & Inactive)
+          const learnerStatusLower = String(l.status || 'Active').trim().toLowerCase();
+          if (la) {
+            const enrollStatus = String(la.enrollmentStatus || 'Active').trim().toLowerCase();
+            return enrollStatus === 'active' && learnerStatusLower === 'active';
+          }
+          if (hasExplicitSyLearners || hasArchivedSchoolYears) {
+            return false;
+          }
+          return learnerStatusLower === 'active';
         })
         .map((l) => {
           const la = laMap.get(l.id);
@@ -437,20 +470,32 @@ router.get('/admin', async (req, res, next) => {
                 learningCenter: la.learningCenter || l.learningCenter,
                 assignedTeacherId: la.teacherId,
                 assignedTeacher: la.teacher || l.assignedTeacher,
+                continuationStatus: la.continuationStatus,
               }
             : l;
         });
 
-      allModules = allModules.filter((m) => !m.schoolYearId || Number(m.schoolYearId) === Number(activeSy.id));
-      allAttendanceRecords = allAttendanceRecords.filter(
-        (a) => !a.schoolYearId || Number(a.schoolYearId) === Number(activeSy.id)
+      allModules = allModules.filter((m) =>
+        belongsToSchoolYear(m, activeSy, m.dateStarted || m.createdAt, hasArchivedSchoolYears)
       );
-      allSchedules = allSchedules.filter((s) => !s.schoolYearId || Number(s.schoolYearId) === Number(activeSy.id));
-      allSubmissions = allSubmissions.filter((s) => !s.schoolYearId || Number(s.schoolYearId) === Number(activeSy.id));
+      allAttendanceRecords = allAttendanceRecords.filter((a) =>
+        belongsToSchoolYear(a, activeSy, a.sessionDate || a.createdAt, hasArchivedSchoolYears)
+      );
+      allSchedules = allSchedules.filter((s) =>
+        belongsToSchoolYear(s, activeSy, s.date || s.createdAt, hasArchivedSchoolYears)
+      );
+      allSubmissions = allSubmissions.filter((s) =>
+        belongsToSchoolYear(s, activeSy, s.submittedAt || s.createdAt, hasArchivedSchoolYears)
+      );
     }
 
-    const af2RecordsAll = readAf2RecordsSafe().filter(
-      (r) => !activeSy || !r.schoolYearId || Number(r.schoolYearId) === Number(activeSy.id)
+    const af2RecordsAll = readAf2RecordsSafe().filter((r) =>
+      belongsToSchoolYear(
+        r,
+        activeSy,
+        r.dateFinished || r.dateCompleted || r.dateStarted || r.createdAt,
+        hasArchivedSchoolYears
+      )
     );
     const teacherActivityLogs = readTeacherActivities();
 
@@ -1380,19 +1425,16 @@ router.get('/admin', async (req, res, next) => {
     };
 
     // ==========================================
-    // COMMUNITY LEARNING CENTER OVERVIEW
+    // COMMUNITY LEARNING CENTER OVERVIEW (strictly scoped to active School Year)
     // ==========================================
     const clcOverview = learningCenters.map((clc) => {
-      const uniqueTeachers = new Set((clc.teachers || []).map((t) => t.id).filter(Boolean));
-      const assignedTeachers = clc.teachers.map((t) => t.fullName).filter(Boolean);
+      const centerTeachersList = teachers.filter((t) => Number(t.learningCenterId) === Number(clc.id));
+      const uniqueTeachers = new Set(centerTeachersList.map((t) => t.id).filter(Boolean));
+      const assignedTeachers = centerTeachersList.map((t) => t.fullName).filter(Boolean);
 
-      const uniqueLearnerMap = new Map();
-      for (const l of clc.learners || []) {
-        if (l && l.id && !uniqueLearnerMap.has(l.id)) {
-          uniqueLearnerMap.set(l.id, l);
-        }
-      }
-      const uniqueCenterLearnersList = Array.from(uniqueLearnerMap.values());
+      const uniqueCenterLearnersList = learners.filter(
+        (l) => Number(l.learningCenterId) === Number(clc.id)
+      );
       const elementaryLearners = uniqueCenterLearnersList.filter(
         (l) => normalizeLevelKey(l.level) === 'ELEMENTARY'
       ).length;
@@ -1401,7 +1443,9 @@ router.get('/admin', async (req, res, next) => {
       ).length;
       const clcTotalLearners = elementaryLearners + juniorHighLearners;
 
-      const clcAttendanceRecords = clc.attendanceLogs || [];
+      const clcAttendanceRecords = attendanceRecords.filter(
+        (a) => Number(a.learningCenterId || a.learner?.learningCenterId) === Number(clc.id)
+      );
       const clcTotalAtt = clcAttendanceRecords.length;
       const clcPresent = clcAttendanceRecords.filter(
         (a) => a.status === 'PRESENT' || a.status === 'LATE'
@@ -1434,7 +1478,13 @@ router.get('/admin', async (req, res, next) => {
     const adminCreatedAnnouncements = (Array.isArray(announcements) ? announcements : [])
       .filter((a) => {
         const cRole = String(a.creatorRole || a.author?.role || 'ADMIN').toUpperCase();
-        return cRole === 'ADMIN';
+        if (cRole !== 'ADMIN') return false;
+        if (a.isPinned) return true;
+        if (syActivityBoundaryTs > 0 && a.createdAt) {
+          const annTs = new Date(a.createdAt).getTime();
+          if (!isNaN(annTs) && annTs < syActivityBoundaryTs) return false;
+        }
+        return true;
       })
       .slice(0, 3)
       .map((a) => {
@@ -1670,7 +1720,7 @@ router.get('/admin', async (req, res, next) => {
       let latestActivityLabel = 'No recorded learning activity';
       const centerActivityEvents = [];
 
-      for (const att of clc.attendanceLogs || []) {
+      for (const att of centerAttRecords) {
         const ts = att.sessionDate ? new Date(att.sessionDate).getTime() : 0;
         if (!isNaN(ts) && ts > 0) {
           if (ts > latestActivityTs) {
@@ -1907,11 +1957,12 @@ router.get('/admin', async (req, res, next) => {
     const primaryAdmin = Array.isArray(allAdmins) && allAdmins.length > 0 ? allAdmins[0] : null;
     const adminByUserId = new Map((allAdmins || []).map((a) => [Number(a.userId), a]));
 
-    // 1. Admin registered a learner
+    // 1. Admin registered a learner (within active School Year)
     for (const l of learners) {
       const rawDt = l.createdAt || l.dateRegistered;
       const ts = rawDt ? new Date(rawDt).getTime() : 0;
       if (!ts || isNaN(ts)) continue;
+      if (syActivityBoundaryTs > 0 && ts < syActivityBoundaryTs) continue;
       const levelLabel = formatAlsLevelName(l.level);
       const centerLabel = l.learningCenter?.name || null;
       activities.push({
@@ -1929,11 +1980,12 @@ router.get('/admin', async (req, res, next) => {
       });
     }
 
-    // 2. Admin registered a teacher
+    // 2. Admin registered a teacher (within active School Year)
     for (const t of teachers) {
       const rawDt = t.createdAt;
       const ts = rawDt ? new Date(rawDt).getTime() : 0;
       if (!ts || isNaN(ts)) continue;
+      if (syActivityBoundaryTs > 0 && ts < syActivityBoundaryTs) continue;
       const centerLabel = t.learningCenter?.name || null;
       const levelLabel = t.specialization ? formatAlsLevelName(t.specialization) : null;
       activities.push({
@@ -1953,7 +2005,7 @@ router.get('/admin', async (req, res, next) => {
       });
     }
 
-    // 3. Admin published an announcement (exclude teacher announcements)
+    // 3. Admin published an announcement (exclude teacher announcements; active School Year only)
     for (const ann of Array.isArray(announcements) ? announcements : []) {
       if (parsedCenterId && ann.learningCenterId && ann.learningCenterId !== parsedCenterId) continue;
       const creatorRole = String(ann.creatorRole || ann.author?.role || '').toUpperCase();
@@ -1961,6 +2013,7 @@ router.get('/admin', async (req, res, next) => {
       const rawDt = ann.createdAt;
       const ts = rawDt ? new Date(rawDt).getTime() : 0;
       if (!ts || isNaN(ts)) continue;
+      if (syActivityBoundaryTs > 0 && ts < syActivityBoundaryTs) continue;
       const authorName =
         ann.author?.adminProfile?.fullName ||
         ann.author?.username ||
@@ -2453,15 +2506,28 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
     }
 
     if (activeSy) {
-      const syLearnerAssigns = await prisma.learnerSchoolYearAssignment.findMany({
-        where: { schoolYearId: activeSy.id, teacherId: resolvedTeacherId },
-        include: { learningCenter: { select: { id: true, name: true, code: true } } },
-      });
+      const [syLearnerAssigns, archivedSyCount] = await Promise.all([
+        prisma.learnerSchoolYearAssignment.findMany({
+          where: { schoolYearId: activeSy.id, teacherId: resolvedTeacherId },
+          include: { learningCenter: { select: { id: true, name: true, code: true } } },
+        }),
+        prisma.schoolYear.count({ where: { status: 'ARCHIVED' } }),
+      ]);
+      const hasArchivedSy = archivedSyCount > 0;
       const laMap = new Map(syLearnerAssigns.map((la) => [la.learnerId, la]));
+      const hasExplicitSyLearners = syLearnerAssigns.length > 0;
+
       assignedLearnersRaw = assignedLearnersRaw
         .filter((l) => {
-          if (laMap.has(l.id)) return true;
-          return activeSy.status === 'ACTIVE' && (l.status || 'Active').toLowerCase() === 'active';
+          const la = laMap.get(l.id);
+          if (activeSy.status === 'ARCHIVED') return Boolean(la);
+          const learnerStatusLower = String(l.status || 'Active').trim().toLowerCase();
+          if (la) {
+            const enrollStatus = String(la.enrollmentStatus || 'Active').trim().toLowerCase();
+            return enrollStatus === 'active' && learnerStatusLower === 'active';
+          }
+          if (hasExplicitSyLearners || hasArchivedSy) return false;
+          return learnerStatusLower === 'active';
         })
         .map((l) => {
           const la = laMap.get(l.id);
@@ -2474,17 +2540,17 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
               }
             : l;
         });
-      teacherModulesRaw = teacherModulesRaw.filter(
-        (m) => !m.schoolYearId || Number(m.schoolYearId) === Number(activeSy.id)
+      teacherModulesRaw = teacherModulesRaw.filter((m) =>
+        belongsToSchoolYear(m, activeSy, m.dateStarted || m.createdAt, hasArchivedSy)
       );
-      teacherAttendanceRaw = teacherAttendanceRaw.filter(
-        (a) => !a.schoolYearId || Number(a.schoolYearId) === Number(activeSy.id)
+      teacherAttendanceRaw = teacherAttendanceRaw.filter((a) =>
+        belongsToSchoolYear(a, activeSy, a.sessionDate || a.createdAt, hasArchivedSy)
       );
-      teacherSchedulesRaw = teacherSchedulesRaw.filter(
-        (s) => !s.schoolYearId || Number(s.schoolYearId) === Number(activeSy.id)
+      teacherSchedulesRaw = teacherSchedulesRaw.filter((s) =>
+        belongsToSchoolYear(s, activeSy, s.date || s.createdAt, hasArchivedSy)
       );
-      teacherSubmissionsRaw = teacherSubmissionsRaw.filter(
-        (s) => !s.schoolYearId || Number(s.schoolYearId) === Number(activeSy.id)
+      teacherSubmissionsRaw = teacherSubmissionsRaw.filter((s) =>
+        belongsToSchoolYear(s, activeSy, s.submittedAt || s.createdAt, hasArchivedSy)
       );
     }
 
@@ -2508,7 +2574,7 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
       if (!l || !l.id || l.assignedTeacherId !== resolvedTeacherId) continue;
       const learnerStatusUpper = String(l.status || 'Active').trim().toUpperCase();
       const userStatusUpper = String(l.user?.status || 'ACTIVE').trim().toUpperCase();
-      if (['ARCHIVED', 'INACTIVE', 'DELETED'].includes(learnerStatusUpper)) continue;
+      if (['ARCHIVED', 'INACTIVE', 'DELETED', 'COMPLETED'].includes(learnerStatusUpper)) continue;
       if (['INACTIVE', 'SUSPENDED', 'ARCHIVED'].includes(userStatusUpper)) continue;
       if (!uniqueLearnersMap.has(l.id)) {
         uniqueLearnersMap.set(l.id, l);

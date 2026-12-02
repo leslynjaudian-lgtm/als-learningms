@@ -474,6 +474,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
       const formatted = syAssignments.map((sa) =>
         formatLearner({
           ...sa.learner,
+          status: sa.enrollmentStatus || sa.learner.status,
           level: sa.level,
           learningCenterId: sa.learningCenterId,
           learningCenter: sa.learningCenter,
@@ -938,7 +939,8 @@ router.post('/', optionalAuth, async (req, res, next) => {
             learningCenterId: parsedCenterId,
             teacherId: parsedTeacherId,
             teacherAssignmentId: tAssignId,
-            level: prismaLevel,
+            level: alsLevel,
+            enrollmentStatus: 'Active',
             continuationStatus: 'CONTINUING',
           },
         });
@@ -1081,7 +1083,7 @@ router.put('/:id', optionalAuth, async (req, res, next) => {
         }
       }
 
-      return tx.learner.update({
+      const updatedLearner = await tx.learner.update({
         where: { id },
         data: updateData,
         include: {
@@ -1092,6 +1094,89 @@ router.put('/:id', optionalAuth, async (req, res, next) => {
           assignedTeacher: true,
         },
       });
+
+      // Keep the currently active school year's assignment in sync with genuine admin edits
+      const activeSy = await tx.schoolYear.findFirst({
+        where: { status: 'ACTIVE' },
+        orderBy: { startDate: 'desc' },
+      });
+      if (activeSy) {
+        const existingAssign = await tx.learnerSchoolYearAssignment.findUnique({
+          where: {
+            learnerId_schoolYearId: { learnerId: id, schoolYearId: activeSy.id },
+          },
+        });
+        const normStatusLower = String(updatedLearner.status || 'Active').trim().toLowerCase();
+        const nextEnrollStatus =
+          normStatusLower === 'completed'
+            ? 'Completed'
+            : normStatusLower === 'inactive'
+              ? 'Inactive'
+              : 'Active';
+        const nextContStatus =
+          nextEnrollStatus === 'Completed'
+            ? 'PROGRAM_COMPLETER'
+            : nextEnrollStatus === 'Inactive'
+              ? 'INACTIVE_DROPPED'
+              : 'CONTINUING';
+
+        if (existingAssign) {
+          let tAssignId = existingAssign.teacherAssignmentId;
+          if (updatedLearner.assignedTeacherId) {
+            const ta = await tx.teacherSchoolYearAssignment.findUnique({
+              where: {
+                teacherId_schoolYearId: {
+                  teacherId: updatedLearner.assignedTeacherId,
+                  schoolYearId: activeSy.id,
+                },
+              },
+              select: { id: true },
+            });
+            tAssignId = ta?.id || null;
+          } else {
+            tAssignId = null;
+          }
+          await tx.learnerSchoolYearAssignment.update({
+            where: { id: existingAssign.id },
+            data: {
+              learningCenterId: updatedLearner.learningCenterId,
+              teacherId: updatedLearner.assignedTeacherId,
+              teacherAssignmentId: tAssignId,
+              level: updatedLearner.level,
+              enrollmentStatus: nextEnrollStatus,
+              continuationStatus: nextContStatus,
+            },
+          });
+        } else if (nextEnrollStatus === 'Active') {
+          let tAssignId = null;
+          if (updatedLearner.assignedTeacherId) {
+            const ta = await tx.teacherSchoolYearAssignment.findUnique({
+              where: {
+                teacherId_schoolYearId: {
+                  teacherId: updatedLearner.assignedTeacherId,
+                  schoolYearId: activeSy.id,
+                },
+              },
+              select: { id: true },
+            });
+            tAssignId = ta?.id || null;
+          }
+          await tx.learnerSchoolYearAssignment.create({
+            data: {
+              learnerId: id,
+              schoolYearId: activeSy.id,
+              learningCenterId: updatedLearner.learningCenterId,
+              teacherId: updatedLearner.assignedTeacherId,
+              teacherAssignmentId: tAssignId,
+              level: updatedLearner.level,
+              enrollmentStatus: 'Active',
+              continuationStatus: 'CONTINUING',
+            },
+          });
+        }
+      }
+
+      return updatedLearner;
     });
 
     // Notify assigned teacher if teacher assignment was changed

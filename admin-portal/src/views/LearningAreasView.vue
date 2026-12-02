@@ -292,20 +292,11 @@ import {
   updateLearningArea,
   deleteLearningArea,
 } from '../api/learningAreas.js';
+import { useToast } from '../composables/useToast.js';
 
-// --- Toast Notifications ---
+// --- Toast Notifications (shared portal toast) ---
 const toasts = ref([]);
-function showToast(message, type = 'success') {
-  const id = Date.now() + Math.random();
-  const toastObj = { id, message, type, exiting: false };
-  toasts.value.push(toastObj);
-  setTimeout(() => {
-    toastObj.exiting = true;
-    setTimeout(() => {
-      toasts.value = toasts.value.filter((t) => t.id !== id);
-    }, 250);
-  }, 3200);
-}
+const { showToast } = useToast();
 
 const areas = ref([]);
 const loading = ref(true);
@@ -510,9 +501,9 @@ async function confirmDeleteArea() {
 /* Toast container */
 .toast-container {
   position: fixed;
-  top: 1.25rem;
+  top: calc(var(--header-height, 64px) + 0.875rem);
   right: 1.5rem;
-  z-index: 2500;
+  z-index: 9999;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;

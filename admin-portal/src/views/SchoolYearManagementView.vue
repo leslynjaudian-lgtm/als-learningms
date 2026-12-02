@@ -1,11 +1,5 @@
 <template>
   <div class="page-container sy-page">
-    <transition name="toast-slide">
-      <div v-if="toastMessage" class="toast-notification" :class="toastType">
-        <span>{{ toastMessage }}</span>
-      </div>
-    </transition>
-
     <PageHeader
       title="School Year"
       description="Manage school years, teacher assignments, learner continuation, and historical records."
@@ -185,7 +179,7 @@
                     </button>
 
                     <button
-                      v-if="sy.status === 'UPCOMING'"
+                      v-if="sy.status === 'UPCOMING' && sy.canDelete"
                       type="button"
                       class="btn-icon btn-icon-danger"
                       title="Delete School Year"
@@ -213,6 +207,22 @@
                         <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
                       </svg>
                       <span>Restore</span>
+                    </button>
+
+                    <button
+                      v-if="sy.status === 'ARCHIVED' && sy.canDelete"
+                      type="button"
+                      class="btn-icon btn-icon-danger"
+                      title="Delete School Year"
+                      aria-label="Delete School Year"
+                      @click="openDeleteModal(sy)"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"/>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                        <line x1="10" y1="11" x2="10" y2="17"/>
+                        <line x1="14" y1="11" x2="14" y2="17"/>
+                      </svg>
                     </button>
 
                     <button
@@ -999,26 +1009,33 @@
           </svg>
         </div>
 
-        <h3 id="delete-sy-title" class="delete-sy-title">Delete School Year</h3>
+        <h3 id="delete-sy-title" class="delete-sy-title">
+          {{ deleteBlocked ? 'Unable to Delete School Year' : 'Delete School Year?' }}
+        </h3>
 
-        <p class="delete-sy-message">
+        <p v-if="!deleteBlocked" class="delete-sy-message">
           Are you sure you want to delete School Year
           <strong class="delete-sy-highlight">{{ deletingSy?.name }}</strong>?
-          This action cannot be undone.
+          This action is permanent and cannot be undone.
         </p>
 
-        <div v-if="deleteError" class="sy-alert-error delete-sy-error">{{ deleteError }}</div>
+        <p v-else class="delete-sy-message">
+          {{ deleteError || 'This school year contains existing historical records and cannot be deleted. Keep it archived to preserve its data.' }}
+        </p>
+
+        <div v-if="deleteError && !deleteBlocked" class="sy-alert-error delete-sy-error">{{ deleteError }}</div>
 
         <div class="delete-sy-actions">
           <button
             type="button"
             class="btn-sy-delete-cancel"
             :disabled="deleting"
-            @click="showDeleteModal = false"
+            @click="closeDeleteModal"
           >
-            Cancel
+            {{ deleteBlocked ? 'Close' : 'Cancel' }}
           </button>
           <button
+            v-if="!deleteBlocked"
             type="button"
             class="btn-sy-delete-confirm"
             :disabled="deleting"
@@ -1071,7 +1088,7 @@
 
         <div class="restore-sy-warning">
           <template v-if="activeSchoolYear">
-            If the currently active School Year (<strong>{{ activeSchoolYear.name }}</strong>) has no new learning records or transactions, it will be returned to <strong>Upcoming</strong>. If it already contains new records, restoration will be blocked to prevent data loss.
+            Restoring this school year will set it as the single active school year, archive the currently active School Year (<strong>{{ activeSchoolYear.name }}</strong>) while preserving all historical records, and restore the selected school year's learner statuses and teacher assignments.
           </template>
           <template v-else>
             Restoring this school year will set it as the single active school year and restore its teacher and learner assignments.
@@ -1117,22 +1134,12 @@ import {
   deleteSchoolYear,
   restoreSchoolYear,
 } from '../api/schoolYears.js';
+import { useToast } from '../composables/useToast.js';
 
 const loading = ref(false);
 const schoolYears = ref([]);
 const statusFilter = ref('ALL');
-const toastMessage = ref('');
-const toastType = ref('success');
-let toastTimer = null;
-
-function showToast(msg, type = 'success') {
-  toastMessage.value = msg;
-  toastType.value = type;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toastMessage.value = '';
-  }, 4000);
-}
+const { showToast } = useToast();
 
 function formatAlsLevelLabel(val) {
   if (!val) return 'A&E Junior High';
@@ -1611,7 +1618,10 @@ async function confirmActivate() {
   activateError.value = '';
   try {
     const res = await activateSchoolYear(targetSchoolYearId.value, {
-      teacherAssignments: teacherAssignments.value,
+      teacherAssignments: teacherAssignments.value.map((t) => ({
+        ...t,
+        learningCenterId: t.newLearningCenterId,
+      })),
       learnerDecisions: learnerDecisions.value,
     });
     showActivateModal.value = false;
@@ -1619,6 +1629,10 @@ async function confirmActivate() {
     successActivationInfo.newName = res.data?.activatedSchoolYear?.name || step1Form.name;
     successActivationInfo.prevName = res.data?.archivedSchoolYear?.name || activeSchoolYear.value?.name || '';
     showSuccessModal.value = true;
+    try {
+      localStorage.setItem('als_school_year_updated_at', String(Date.now()));
+      window.dispatchEvent(new CustomEvent('als-school-year-changed'));
+    } catch {}
   } catch (err) {
     activateError.value = err.response?.data?.error || 'Failed to activate school year.';
   } finally {
@@ -1637,30 +1651,67 @@ async function closeSuccessModal() {
   showToast(`School Year ${successActivationInfo.newName} activated successfully.`);
 }
 
-// Delete Upcoming School Year
+// Delete Eligible School Year (Upcoming or Archived without historical records)
 const showDeleteModal = ref(false);
 const deletingSy = ref(null);
 const deleting = ref(false);
 const deleteError = ref('');
+const deleteBlocked = ref(false);
 
 function openDeleteModal(sy) {
+  if (!sy || sy.status === 'ACTIVE') return;
   deletingSy.value = sy;
   deleteError.value = '';
+  deleteBlocked.value = sy.canDelete === false;
+  if (deleteBlocked.value) {
+    deleteError.value =
+      sy.deleteBlockedReason ||
+      'This school year contains existing historical records and cannot be deleted. Keep it archived to preserve its data.';
+  }
   showDeleteModal.value = true;
 }
 
+function closeDeleteModal() {
+  if (deleting.value) return;
+  showDeleteModal.value = false;
+  deletingSy.value = null;
+  deleteError.value = '';
+  deleteBlocked.value = false;
+}
+
 async function confirmDeleteSchoolYear() {
-  if (!deletingSy.value || deleting.value) return;
+  if (!deletingSy.value || deleting.value || deleteBlocked.value) return;
   deleting.value = true;
   deleteError.value = '';
   try {
     await deleteSchoolYear(deletingSy.value.id);
     showDeleteModal.value = false;
     deletingSy.value = null;
+    deleteBlocked.value = false;
     await loadSchoolYears();
-    showToast('School year deleted successfully.');
+    window.dispatchEvent(new CustomEvent('als-school-years-updated'));
+    showToast('School year deleted successfully.', 'success');
   } catch (err) {
-    deleteError.value = err.response?.data?.error || 'Failed to delete school year.';
+    const status = err?.response?.status;
+    const code = err?.response?.data?.code;
+    const serverMsg = err?.response?.data?.error;
+
+    if (status === 409 || code === 'HAS_HISTORICAL_RECORDS') {
+      deleteBlocked.value = true;
+      deleteError.value =
+        serverMsg ||
+        'This school year contains existing historical records and cannot be deleted. Keep it archived to preserve its data.';
+      showToast('This school year contains historical records and cannot be deleted.', 'error');
+      await loadSchoolYears();
+    } else if (status === 403 || code === 'ACTIVE_SCHOOL_YEAR') {
+      deleteBlocked.value = true;
+      deleteError.value = serverMsg || 'The active school year cannot be deleted.';
+      showToast(deleteError.value, 'error');
+      await loadSchoolYears();
+    } else {
+      deleteError.value = serverMsg || 'Unable to delete school year. Please try again.';
+      showToast('Unable to delete school year. Please try again.', 'error');
+    }
   } finally {
     deleting.value = false;
   }
@@ -1687,6 +1738,10 @@ async function confirmRestoreSchoolYear() {
     showRestoreModal.value = false;
     restoringSy.value = null;
     await loadSchoolYears();
+    try {
+      localStorage.setItem('als_school_year_updated_at', String(Date.now()));
+      window.dispatchEvent(new CustomEvent('als-school-year-changed'));
+    } catch {}
     showToast('School year restored successfully.');
   } catch (err) {
     restoreError.value = err.response?.data?.error || 'Failed to restore school year.';
@@ -1736,7 +1791,7 @@ async function confirmRestoreSchoolYear() {
 .sy-active-name {
   font-size: 1.45rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -1780,7 +1835,7 @@ async function confirmRestoreSchoolYear() {
 
 .sy-stat-val {
   font-size: 1.15rem;
-  color: #0f172a;
+  color: #092440;
 }
 
 .sy-records-top {
@@ -1796,7 +1851,7 @@ async function confirmRestoreSchoolYear() {
   margin: 0;
   font-size: 1.05rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .sy-card-subtitle {
@@ -1830,11 +1885,11 @@ async function confirmRestoreSchoolYear() {
 
 .sy-filter-tab:hover {
   background: #e2e8f0;
-  color: #0f172a;
+  color: #092440;
 }
 
 .sy-filter-tab.active {
-  background: #2563eb;
+  background: #103C78;
   color: #ffffff;
 }
 
@@ -1920,9 +1975,9 @@ async function confirmRestoreSchoolYear() {
 }
 
 .wizard-step-node.active .step-badge {
-  background: #2563eb;
+  background: #103C78;
   color: #ffffff;
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15);
+  box-shadow: 0 0 0 4px rgba(16, 60, 120, 0.15);
 }
 
 .wizard-step-node.completed .step-badge {
@@ -1953,7 +2008,7 @@ async function confirmRestoreSchoolYear() {
 }
 
 .wizard-step-node.active .step-title {
-  color: #0f172a;
+  color: #092440;
   font-weight: 700;
 }
 
@@ -2001,7 +2056,7 @@ async function confirmRestoreSchoolYear() {
 .step-heading {
   margin: 0 0 0.35rem;
   font-size: 1.15rem;
-  color: #0f172a;
+  color: #092440;
 }
 
 .step-desc {
@@ -2040,7 +2095,7 @@ async function confirmRestoreSchoolYear() {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font-size: 0.88rem;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
 }
 
@@ -2140,8 +2195,8 @@ async function confirmRestoreSchoolYear() {
   flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.65rem 0.9rem;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  background: #eef3fa;
+  border: 1px solid #bfd2ec;
   border-radius: 8px;
   margin-bottom: 1rem;
 }
@@ -2149,7 +2204,7 @@ async function confirmRestoreSchoolYear() {
 .bulk-count {
   font-size: 0.82rem;
   font-weight: 700;
-  color: #1e40af;
+  color: #0D3163;
   margin-right: 0.35rem;
 }
 
@@ -2280,8 +2335,8 @@ async function confirmRestoreSchoolYear() {
 }
 
 .sy-cont-completer {
-  background: #dbeafe;
-  color: #1e40af;
+  background: #dce6f5;
+  color: #0D3163;
 }
 
 .sy-cont-inactive {
@@ -2329,7 +2384,7 @@ async function confirmRestoreSchoolYear() {
 
 .delete-sy-close:hover:not(:disabled) {
   background: #f1f5f9;
-  color: #0f172a;
+  color: #092440;
 }
 
 .delete-sy-icon-badge {
@@ -2348,7 +2403,7 @@ async function confirmRestoreSchoolYear() {
   margin: 0 0 0.5rem;
   font-size: 1.15rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .delete-sy-message {
@@ -2359,7 +2414,7 @@ async function confirmRestoreSchoolYear() {
 }
 
 .delete-sy-highlight {
-  color: #0f172a;
+  color: #092440;
   font-weight: 600;
 }
 
@@ -2519,8 +2574,8 @@ async function confirmRestoreSchoolYear() {
   width: 56px;
   height: 56px;
   border-radius: 9999px;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2560,7 +2615,7 @@ async function confirmRestoreSchoolYear() {
 
 .activate-sy-summary-new {
   background: #f8fafc;
-  border-color: #bfdbfe;
+  border-color: #bfd2ec;
 }
 
 .activate-sy-box-title {
@@ -2600,15 +2655,15 @@ async function confirmRestoreSchoolYear() {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  background: #2563eb;
-  border: 1px solid #2563eb;
+  background: #103C78;
+  border: 1px solid #103C78;
   color: #ffffff;
   transition: all 0.15s ease;
 }
 
 .btn-sy-activate-confirm:hover:not(:disabled) {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
+  background: #103C78;
+  border-color: #103C78;
 }
 
 .btn-sy-activate-confirm:disabled {
@@ -2633,7 +2688,7 @@ async function confirmRestoreSchoolYear() {
 .modal-header h3 {
   margin: 0;
   font-size: 1.05rem;
-  color: #0f172a;
+  color: #092440;
 }
 
 .modal-subtitle {
@@ -2689,7 +2744,7 @@ async function confirmRestoreSchoolYear() {
 
 .toast-notification {
   position: fixed;
-  top: 20px;
+  top: calc(var(--header-height, 64px) + 0.875rem);
   right: 24px;
   padding: 0.8rem 1.2rem;
   border-radius: 8px;

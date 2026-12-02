@@ -119,7 +119,7 @@ defineProps({
 }
 
 .breadcrumb-link:hover {
-  color: #2563eb;
+  color: #103C78;
 }
 
 .breadcrumb-inactive {
@@ -134,7 +134,7 @@ defineProps({
 }
 
 .breadcrumb-current {
-  color: #0f172a;
+  color: #092440;
   font-weight: 600;
 }
 
@@ -157,7 +157,7 @@ defineProps({
 .page-title {
   font-size: 1.75rem; /* 28px */
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   line-height: 1.25;
   margin: 0;
   letter-spacing: -0.02em;

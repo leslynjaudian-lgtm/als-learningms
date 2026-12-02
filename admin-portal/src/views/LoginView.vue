@@ -88,7 +88,7 @@
           </div>
 
           <!-- Error Banner -->
-          <div v-if="loginError" class="admin-login-error-banner">
+          <div v-if="loginError" class="admin-login-error-banner" role="alert">
             {{ loginError }}
           </div>
 
@@ -261,7 +261,7 @@ async function handleLogin() {
 .admin-login-heading {
   font-size: 1.35rem;
   font-weight: 800;
-  color: #0b1e36;
+  color: #092440;
   letter-spacing: -0.02em;
   line-height: 1.2;
   margin: 0;
@@ -290,7 +290,7 @@ async function handleLogin() {
 .admin-field-label {
   font-size: 0.825rem;
   font-weight: 700;
-  color: #334155;
+  color: #092440;
 }
 
 .admin-field-wrapper {
@@ -316,7 +316,7 @@ async function handleLogin() {
   border: 1.5px solid #e2e8f0;
   border-radius: 9px;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
   transition: all 0.2s ease;
 }
@@ -327,8 +327,8 @@ async function handleLogin() {
 
 .admin-field-input:focus {
   outline: none;
-  border-color: #0b1e36;
-  box-shadow: 0 0 0 3px rgba(11, 30, 54, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.14);
 }
 
 .admin-field-input::placeholder {
@@ -352,13 +352,23 @@ async function handleLogin() {
 }
 
 .admin-field-toggle-eye:hover {
-  color: #1e293b;
+  color: #092440;
 }
 
 .admin-login-error-banner {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #b91c1c;
+  background: #FDF2F2;
+  border: 1px solid rgba(198, 40, 40, 0.28);
+  color: #C62828;
+  font-size: 0.8125rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 6px;
+  text-align: center;
+}
+
+.admin-login-success-banner {
+  background: #F0F9F3;
+  border: 1px solid rgba(33, 139, 66, 0.28);
+  color: #218B42;
   font-size: 0.8125rem;
   padding: 0.6rem 0.85rem;
   border-radius: 6px;
@@ -368,8 +378,8 @@ async function handleLogin() {
 .admin-btn-signin-primary {
   width: 100%;
   padding: 0.75rem 1.25rem;
-  background: #0b1e36;
-  color: #ffffff;
+  background: #103C78;
+  color: #FFFFFF;
   font-size: 0.925rem;
   font-weight: 700;
   border: none;
@@ -379,13 +389,13 @@ async function handleLogin() {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(11, 30, 54, 0.3);
+  box-shadow: 0 4px 12px rgba(16, 60, 120, 0.25);
   margin-top: 0.25rem;
 }
 
 .admin-btn-signin-primary:hover:not(:disabled) {
-  background: #142f52;
-  box-shadow: 0 6px 16px rgba(11, 30, 54, 0.4);
+  background: #092440;
+  box-shadow: 0 6px 16px rgba(9, 36, 64, 0.32);
   transform: translateY(-1px);
 }
 
@@ -406,13 +416,13 @@ async function handleLogin() {
 .admin-link-forgot {
   font-size: 0.825rem;
   font-weight: 600;
-  color: #0b1e36;
+  color: #103C78;
   text-decoration: none;
   transition: color 0.15s;
 }
 
 .admin-link-forgot:hover {
-  color: #1d4ed8;
+  color: #092440;
   text-decoration: underline;
 }
 
@@ -423,7 +433,7 @@ async function handleLogin() {
 .forgot-modal-card {
   max-width: 480px;
   width: 94%;
-  background: #ffffff;
+  background: #FFFFFF;
   border-radius: 14px;
   overflow: hidden;
 }
@@ -445,7 +455,7 @@ async function handleLogin() {
 }
 
 .forgot-email-box {
-  background: #f8fafc;
+  background: #F5F7FA;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   padding: 0.85rem 1rem;
@@ -468,7 +478,7 @@ async function handleLogin() {
 }
 
 .forgot-rep-name {
-  color: #0f172a;
+  color: #092440;
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -480,12 +490,12 @@ async function handleLogin() {
 }
 
 .forgot-mail-icon {
-  color: #0b1e36;
+  color: #103C78;
   flex-shrink: 0;
 }
 
 .forgot-email-link {
-  color: #1d4ed8;
+  color: #103C78;
   font-size: 0.9rem;
   font-weight: 600;
   text-decoration: none;
@@ -493,13 +503,14 @@ async function handleLogin() {
 }
 
 .forgot-email-link:hover {
+  color: #092440;
   text-decoration: underline;
 }
 
 .forgot-security-note {
-  background: #f8fafc;
+  background: #F5F7FA;
   border: 1px solid #e2e8f0;
-  color: #334155;
+  color: #092440;
   border-radius: 8px;
   padding: 0.7rem 0.9rem;
   font-size: 0.82rem;

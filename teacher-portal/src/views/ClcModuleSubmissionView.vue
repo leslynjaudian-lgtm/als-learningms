@@ -13,7 +13,7 @@
     <div class="module-header-card">
       <div class="module-header-left">
         <div class="module-icon-box">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#103C78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
             <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
           </svg>
@@ -236,7 +236,7 @@
             <label class="section-field-lbl">Uploaded Image / File Output</label>
             <div v-if="activeSubmission.status === 'Submitted'" class="output-file-card">
               <div class="file-img-container">
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.8">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#103C78" stroke-width="1.8">
                   <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
                   <circle cx="8.5" cy="8.5" r="1.5"/>
                   <polyline points="21 15 16 10 5 21"/>
@@ -490,7 +490,7 @@ function alertFileOpen() {
 }
 
 .crumb-link {
-  color: #2563eb;
+  color: #103C78;
   text-decoration: none;
 }
 
@@ -531,8 +531,8 @@ function alertFileOpen() {
   width: 56px;
   height: 56px;
   border-radius: 12px;
-  background-color: #eff6ff;
-  color: #2563eb;
+  background-color: #eef3fa;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -542,7 +542,7 @@ function alertFileOpen() {
 .module-header-title {
   font-size: 1.35rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.25rem 0;
 }
 
@@ -599,7 +599,7 @@ function alertFileOpen() {
 }
 
 .submission-tab-btn.active {
-  color: #2563eb;
+  color: #103C78;
   font-weight: 700;
 }
 
@@ -610,7 +610,7 @@ function alertFileOpen() {
   left: 0;
   right: 0;
   height: 3px;
-  background: #2563eb;
+  background: #103C78;
   border-radius: 3px 3px 0 0;
 }
 
@@ -631,7 +631,7 @@ function alertFileOpen() {
 .section-title {
   font-size: 1.05rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.65rem 0;
 }
 
@@ -643,7 +643,7 @@ function alertFileOpen() {
 
 .instruction-box {
   background: #f8fafc;
-  border-left: 4px solid #2563eb;
+  border-left: 4px solid #103C78;
   padding: 1rem 1.25rem;
   border-radius: 0 8px 8px 0;
   display: flex;
@@ -668,8 +668,8 @@ function alertFileOpen() {
 }
 
 .file-pill-icon {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
   font-weight: 800;
   padding: 0.4rem 0.65rem;
   border-radius: 6px;
@@ -684,7 +684,7 @@ function alertFileOpen() {
 
 .file-pill-name {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   font-size: 0.9rem;
 }
 
@@ -700,13 +700,13 @@ function alertFileOpen() {
   border-radius: 6px;
   font-size: 0.82rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #103C78;
   cursor: pointer;
 }
 
 .btn-download-preview:hover {
-  background: #eff6ff;
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: #eef3fa;
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 /* Submissions Table Card */
@@ -732,7 +732,7 @@ function alertFileOpen() {
 .sub-card-title {
   font-size: 1.2rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.2rem 0;
 }
 
@@ -766,8 +766,8 @@ function alertFileOpen() {
 }
 
 .search-text-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .table-container {
@@ -806,7 +806,7 @@ function alertFileOpen() {
 
 .col-name {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .col-lrn {
@@ -859,7 +859,7 @@ function alertFileOpen() {
 }
 
 .btn-action-view {
-  background: var(--action-view-bg, #EFF6FF);
+  background: var(--action-view-bg, #eef3fa);
   border: 1px solid var(--action-view-border, #DCE7F6);
   color: var(--action-view-color, #4169A8);
   padding: 0.35rem 0.85rem;
@@ -921,7 +921,7 @@ function alertFileOpen() {
   padding: 0.3rem 0.65rem;
   font-size: 0.85rem;
   font-weight: 700;
-  color: #2563eb;
+  color: #103C78;
 }
 
 .showing-records-text {
@@ -934,7 +934,6 @@ function alertFileOpen() {
   position: fixed;
   inset: 0;
   background-color: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -962,7 +961,7 @@ function alertFileOpen() {
 .modal-h2 {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -1005,7 +1004,7 @@ function alertFileOpen() {
 
 .meta-val {
   font-size: 0.92rem;
-  color: #0f172a;
+  color: #092440;
 }
 
 .output-preview-section {
@@ -1045,7 +1044,7 @@ function alertFileOpen() {
 .output-file-name {
   font-size: 0.9rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .output-file-size {
@@ -1056,7 +1055,7 @@ function alertFileOpen() {
 .btn-open-preview {
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  color: #2563eb;
+  color: #103C78;
   padding: 0.35rem 0.85rem;
   border-radius: 6px;
   font-size: 0.82rem;
@@ -1089,8 +1088,8 @@ function alertFileOpen() {
 }
 
 .feedback-textarea:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .modal-foot-actions {
@@ -1116,7 +1115,7 @@ function alertFileOpen() {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   border: none;
   padding: 0.6rem 1.25rem;
@@ -1127,7 +1126,7 @@ function alertFileOpen() {
 }
 
 .btn-save-feedback:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
 }
 
 /* File Viewer Modal */
@@ -1151,7 +1150,7 @@ function alertFileOpen() {
 .viewer-title {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -1179,7 +1178,7 @@ function alertFileOpen() {
 
 .doc-header-seal h4 {
   font-size: 1.3rem;
-  color: #0f172a;
+  color: #092440;
   margin: 0.5rem 0 0.2rem;
 }
 
@@ -1189,8 +1188,8 @@ function alertFileOpen() {
 }
 
 .mock-activity-box {
-  background: #eff6ff;
-  border-left: 3.5px solid #2563eb;
+  background: #eef3fa;
+  border-left: 3.5px solid #103C78;
   padding: 1rem 1.25rem;
   border-radius: 0 8px 8px 0;
   margin-top: 1.5rem;

@@ -78,15 +78,15 @@
       <!-- STEP 2: LRN Verification (For Duplicate Names Only) -->
       <form v-else class="learner-login-form" @submit.prevent="handleLrnVerification">
         <!-- Duplicate Notice Box -->
-        <div class="learner-duplicate-notice" style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 0.75rem 0.95rem; display: flex; align-items: flex-start; gap: 0.65rem; text-align: left;">
-          <div style="color: #1d4ed8; margin-top: 1px; flex-shrink: 0;">
+        <div class="learner-duplicate-notice">
+          <div class="learner-duplicate-notice-icon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"/>
               <line x1="12" y1="16" x2="12" y2="12"/>
               <line x1="12" y1="8" x2="12.01" y2="8"/>
             </svg>
           </div>
-          <div style="font-size: 0.825rem; color: #1e40af; font-weight: 600; line-height: 1.4;">
+          <div class="learner-duplicate-notice-text">
             Multiple learners have the same registered name. Please enter your LRN to identify your account.
           </div>
         </div>
@@ -353,26 +353,54 @@ async function handleLrnVerification() {
 </script>
 
 <style scoped>
+.learner-duplicate-notice {
+  background: #F5F7FA;
+  border: 1px solid #D8E0EA;
+  border-radius: 10px;
+  padding: 0.75rem 0.95rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  text-align: left;
+}
+
+.learner-duplicate-notice-icon {
+  color: #103C78;
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.learner-duplicate-notice-text {
+  font-size: 0.825rem;
+  color: #092440;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .btn-learner-back {
   width: 100%;
   padding: 0.75rem 1.25rem;
-  background: transparent;
-  color: #64748b;
+  background: #FFFFFF;
+  color: #092440;
   font-size: 0.9rem;
   font-weight: 600;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 10px;
+  border: 1.5px solid #D8E0EA;
+  border-radius: 9px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .btn-learner-back:hover:not(:disabled) {
-  background: #f8fafc;
-  color: #334155;
-  border-color: #cbd5e1;
+  background: #F5F7FA;
+  border-color: #103C78;
+}
+
+.btn-learner-back:focus-visible {
+  outline: 2px solid #103C78;
+  outline-offset: 2px;
 }
 
 .btn-learner-back:disabled {
@@ -388,9 +416,24 @@ async function handleLrnVerification() {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #b91c1c;
+  background: #FDF2F2;
+  border: 1px solid rgba(198, 40, 40, 0.28);
+  color: #C62828;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.learner-inline-success {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background: #F0F9F3;
+  border: 1px solid rgba(33, 139, 66, 0.28);
+  color: #218B42;
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.4;
@@ -402,14 +445,13 @@ async function handleLrnVerification() {
 .learner-error-icon {
   flex-shrink: 0;
   margin-top: 1px;
-  color: #dc2626;
+  color: #C62828;
 }
 
 .learner-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(11, 30, 54, 0.6);
-  backdrop-filter: blur(4px);
+  background: rgba(9, 36, 64, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -420,9 +462,9 @@ async function handleLrnVerification() {
 .learner-modal-card {
   width: 100%;
   max-width: 460px;
-  background: #ffffff;
+  background: #FFFFFF;
   border-radius: 14px;
-  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 12px 28px rgba(9, 36, 64, 0.24);
   overflow: hidden;
 }
 
@@ -431,14 +473,14 @@ async function handleLrnVerification() {
   align-items: center;
   justify-content: space-between;
   padding: 1.15rem 1.35rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #E2E8F0;
 }
 
 .learner-modal-title {
   margin: 0;
   font-size: 1.1rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .learner-modal-close {
@@ -449,14 +491,19 @@ async function handleLrnVerification() {
   height: 32px;
   border: none;
   background: none;
-  color: #64748b;
+  color: #52657A;
   border-radius: 8px;
   cursor: pointer;
 }
 
 .learner-modal-close:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: #F5F7FA;
+  color: #092440;
+}
+
+.learner-modal-close:focus-visible {
+  outline: 2px solid #103C78;
+  outline-offset: 1px;
 }
 
 .learner-modal-body {
@@ -466,13 +513,13 @@ async function handleLrnVerification() {
 .learner-modal-desc {
   margin: 0 0 0.9rem;
   font-size: 0.9rem;
-  color: #334155;
+  color: #092440;
   line-height: 1.5;
 }
 
 .learner-modal-note {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: #F5F7FA;
+  border: 1px solid #D8E0EA;
   color: #475569;
   border-radius: 8px;
   padding: 0.75rem 0.9rem;
@@ -484,12 +531,12 @@ async function handleLrnVerification() {
   display: flex;
   justify-content: flex-end;
   padding: 0.95rem 1.35rem;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid #E2E8F0;
 }
 
 .btn-learner-modal-okay {
-  background: #0b1e36;
-  color: #ffffff;
+  background: #103C78;
+  color: #FFFFFF;
   border: none;
   border-radius: 8px;
   padding: 0.55rem 1.25rem;
@@ -497,9 +544,15 @@ async function handleLrnVerification() {
   font-weight: 600;
   min-height: 40px;
   cursor: pointer;
+  transition: background-color 0.18s ease;
 }
 
 .btn-learner-modal-okay:hover {
-  background: #142f52;
+  background: #092440;
+}
+
+.btn-learner-modal-okay:focus-visible {
+  outline: 2px solid #103C78;
+  outline-offset: 2px;
 }
 </style>

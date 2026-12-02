@@ -220,7 +220,7 @@ onMounted(loadLearningCentersData);
 .lc-section-title {
   font-size: 1.08rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.25rem;
 }
 
@@ -334,7 +334,7 @@ onMounted(loadLearningCentersData);
 .sy-name-text,
 .center-name-text {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .address-text {
@@ -343,7 +343,7 @@ onMounted(loadLearningCentersData);
 
 .total-learner-text {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .btn-view-icon {
@@ -353,17 +353,17 @@ onMounted(loadLearningCentersData);
   width: 34px;
   height: 34px;
   border-radius: 8px;
-  background: #eff6ff;
-  color: #2563eb;
-  border: 1px solid #bfdbfe;
+  background: #eef3fa;
+  color: #103C78;
+  border: 1px solid #bfd2ec;
   text-decoration: none;
   transition: all 0.15s ease;
 }
 
 .btn-view-icon:hover {
-  background: #2563eb;
+  background: #103C78;
   color: #ffffff;
-  border-color: #2563eb;
+  border-color: #103C78;
 }
 
 .state-container {
@@ -382,8 +382,8 @@ onMounted(loadLearningCentersData);
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -394,7 +394,7 @@ onMounted(loadLearningCentersData);
 .empty-title {
   font-size: 1rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.3rem;
 }
 

@@ -1,18 +1,5 @@
 <template>
   <div class="page-container announcement-page">
-    <!-- Toast Notification Banner -->
-    <transition name="toast-slide">
-      <div v-if="toastMessage" class="toast-notification" :class="toastType">
-        <svg v-if="toastType === 'success'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-        <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line>
-        </svg>
-        <span>{{ toastMessage }}</span>
-      </div>
-    </transition>
-
     <!-- Standardized Page Header -->
     <PageHeader
       title="Announcements"
@@ -277,7 +264,7 @@
             <div v-if="currentAction === 'schedule' || form.isScheduled" class="schedule-section-card">
               <div class="schedule-section-header">
                 <div class="schedule-section-title">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#103C78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="12" r="10"></circle>
                     <polyline points="12 6 12 12 16 14"></polyline>
                   </svg>
@@ -559,6 +546,7 @@ import {
   scheduleAnnouncement,
 } from '../api/announcements.js';
 import { useNotifications } from '../composables/useNotifications.js';
+import { useToast } from '../composables/useToast.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -578,19 +566,8 @@ const showSplitMenu = ref(false);
 const currentAction = ref('post'); // 'post' | 'schedule' | 'draft'
 const modalBodyRef = ref(null);
 
-// Toast Notification State
-const toastMessage = ref('');
-const toastType = ref('success');
-let toastTimer = null;
-
-function showToast(msg, type = 'success') {
-  toastMessage.value = msg;
-  toastType.value = type;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toastMessage.value = '';
-  }, 4000);
-}
+// Toast Notification State (shared portal toast)
+const { showToast } = useToast();
 
 // Modals state
 const showModal = ref(false);
@@ -986,7 +963,7 @@ async function quickPublishDraft(item) {
     await loadAnnouncements();
     window.dispatchEvent(new Event('als-notifications-updated'));
   } catch (err) {
-    alert(err.response?.data?.error || 'Failed to publish announcement.');
+    showToast(err.response?.data?.error || 'Failed to publish announcement.', 'error');
   } finally {
     submitting.value = false;
   }
@@ -1035,7 +1012,7 @@ async function confirmDeleteAnnouncement() {
     closeDeleteModal();
   } catch (err) {
     console.error('Failed to delete announcement:', err);
-    alert(err.response?.data?.error || 'Failed to delete announcement.');
+    showToast(err.response?.data?.error || 'Failed to delete announcement.', 'error');
   } finally {
     deleting.value = false;
   }
@@ -1075,7 +1052,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleGlobalKeydown);
   window.removeEventListener('click', closeSplitMenu);
-  if (toastTimer) clearTimeout(toastTimer);
 });
 </script>
 
@@ -1112,12 +1088,12 @@ onBeforeUnmount(() => {
 }
 
 .btn-primary {
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
 }
 
 .btn-primary:disabled {
@@ -1133,7 +1109,7 @@ onBeforeUnmount(() => {
 
 .btn-secondary:hover {
   background: #f8fafc;
-  color: #0f172a;
+  color: #092440;
   border-color: #94a3b8;
 }
 
@@ -1185,8 +1161,8 @@ onBeforeUnmount(() => {
 }
 
 .filter-search-wrap:focus-within {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.1);
   background: #ffffff;
 }
 
@@ -1200,7 +1176,7 @@ onBeforeUnmount(() => {
   background: transparent;
   outline: none;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   width: 100%;
   font-family: inherit;
 }
@@ -1239,7 +1215,7 @@ onBeforeUnmount(() => {
   background: #ffffff;
   padding: 0 2.25rem 0 0.85rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   cursor: pointer;
   outline: none;
   appearance: none;
@@ -1262,8 +1238,8 @@ onBeforeUnmount(() => {
 }
 
 .filter-select:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.1);
 }
 
 /* Table Card */
@@ -1335,7 +1311,7 @@ onBeforeUnmount(() => {
 }
 
 .title-text {
-  color: #0f172a;
+  color: #092440;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -1380,7 +1356,7 @@ onBeforeUnmount(() => {
 .audience-all {
   display: inline-block;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .audience-badge {
@@ -1390,9 +1366,9 @@ onBeforeUnmount(() => {
   font-weight: 600;
   padding: 0.2rem 0.6rem;
   border-radius: 9999px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background: #eef3fa;
+  color: #103C78;
+  border: 1px solid #bfd2ec;
 }
 
 .th-date,
@@ -1468,7 +1444,7 @@ onBeforeUnmount(() => {
 }
 
 .btn-icon-view {
-  background: var(--action-view-bg, #EFF6FF) !important;
+  background: var(--action-view-bg, #eef3fa) !important;
   color: var(--action-view-color, #4169A8) !important;
   border: 1px solid var(--action-view-border, #DCE7F6) !important;
 }
@@ -1551,7 +1527,6 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1588,7 +1563,7 @@ onBeforeUnmount(() => {
 .modal-title {
   font-size: 1.2rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -1613,7 +1588,7 @@ onBeforeUnmount(() => {
 }
 
 .modal-close:hover {
-  color: #0f172a;
+  color: #092440;
   background: #f1f5f9;
 }
 
@@ -1665,15 +1640,15 @@ onBeforeUnmount(() => {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font-size: 0.9rem;
-  color: #0f172a;
+  color: #092440;
   outline: none;
   box-sizing: border-box;
   font-family: inherit;
 }
 
 .form-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.1);
 }
 
 .form-select-full {
@@ -1682,7 +1657,7 @@ onBeforeUnmount(() => {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font-size: 0.9rem;
-  color: #0f172a;
+  color: #092440;
   outline: none;
   background: #ffffff;
   cursor: pointer;
@@ -1695,8 +1670,8 @@ onBeforeUnmount(() => {
 }
 
 .form-select-full:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.1);
 }
 
 /* Details Grid */
@@ -1726,14 +1701,14 @@ onBeforeUnmount(() => {
 
 .detail-value {
   font-size: 0.95rem;
-  color: #0f172a;
+  color: #092440;
   font-weight: 500;
 }
 
 .detail-value-highlight {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .detail-value-content {
@@ -1750,9 +1725,9 @@ onBeforeUnmount(() => {
 
 /* Badge Styles */
 .badge-scheduled {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
+  background: #eef3fa;
+  color: #103C78;
+  border: 1px solid #bfd2ec;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -1774,11 +1749,11 @@ onBeforeUnmount(() => {
 }
 
 .btn-icon-schedule {
-  color: #2563eb;
+  color: #103C78;
 }
 .btn-icon-schedule:hover {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #dce6f5;
+  color: #103C78;
 }
 
 /* Split Button */
@@ -1831,24 +1806,24 @@ onBeforeUnmount(() => {
 }
 
 .split-btn-group.is-active .btn-split-main {
-  background: var(--btn-primary-bg, #1d4ed8);
-  border-color: var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
+  border-color: var(--btn-primary-border, #103C78);
   border-right-color: rgba(255, 255, 255, 0.35);
 }
 
 .split-btn-group.is-active .btn-split-main:hover:not(:disabled) {
-  background: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .split-btn-group.is-active .btn-split-toggle {
-  background: var(--btn-primary-bg, #1d4ed8);
-  border-color: var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
+  border-color: var(--btn-primary-border, #103C78);
 }
 
 .split-btn-group.is-active .btn-split-toggle:hover:not(:disabled) {
-  background: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .btn-split-main:hover:not(:disabled) {
@@ -1912,8 +1887,8 @@ onBeforeUnmount(() => {
 }
 
 .split-menu-item.active {
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: #eef3fa;
+  color: #103C78;
 }
 
 .split-menu-item svg {
@@ -1923,7 +1898,7 @@ onBeforeUnmount(() => {
 }
 
 .split-menu-item.active svg {
-  color: #2563eb;
+  color: #103C78;
 }
 
 .split-menu-text {
@@ -1934,11 +1909,11 @@ onBeforeUnmount(() => {
 .split-menu-title {
   font-size: 0.875rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .split-menu-item.active .split-menu-title {
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 .split-menu-desc {
@@ -1952,7 +1927,7 @@ onBeforeUnmount(() => {
 /* Schedule Section Card inside form */
 .schedule-section-card {
   background: #f0f7ff;
-  border: 1px solid #bfdbfe;
+  border: 1px solid #bfd2ec;
   border-radius: 8px;
   padding: 1rem 1.15rem;
   margin-bottom: 1.15rem;
@@ -1971,13 +1946,13 @@ onBeforeUnmount(() => {
   gap: 0.5rem;
   font-size: 0.9rem;
   font-weight: 700;
-  color: #1e40af;
+  color: #0D3163;
 }
 
 .schedule-section-switch {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #103C78;
   background: none;
   border: none;
   padding: 0;
@@ -1986,7 +1961,7 @@ onBeforeUnmount(() => {
 }
 
 .schedule-section-switch:hover {
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 .schedule-section-desc {
@@ -2041,7 +2016,7 @@ onBeforeUnmount(() => {
 /* Toast Alert Notification */
 .toast-notification {
   position: fixed;
-  top: 1.5rem;
+  top: calc(var(--header-height, 64px) + 0.875rem);
   right: 1.5rem;
   display: flex;
   align-items: center;

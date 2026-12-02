@@ -1033,6 +1033,16 @@
         </div>
       </div>
 
+      <!-- Error Banner on Save Failure / Timeout -->
+      <div v-if="submitError" class="wizard-submit-error" role="alert">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <span>{{ submitError }}</span>
+      </div>
+
       <!-- Wizard Navigation Footer -->
       <div class="wizard-footer-actions">
         <button
@@ -1130,6 +1140,7 @@ import ModuleThumbnail from '../components/ModuleThumbnail.vue';
 import InstructionsRichEditor from '../components/InstructionsRichEditor.vue';
 import { formatRichTextPreview, sanitizeRichText } from '../utils/sanitizeRichText.js';
 import { getModules, createModule, uploadModuleFile } from '../api/modules.js';
+import { useToast } from '../composables/useToast.js';
 import { getLearningAreas } from '../api/learningAreas.js';
 import { getAssignedLearners } from '../api/learners.js';
 import { getManilaTodayKey, toDateKey } from '../utils/manilaTime.js';
@@ -1147,6 +1158,7 @@ const props = defineProps({
 
 const route = useRoute();
 const router = useRouter();
+const { showToast } = useToast();
 const {
   teacherName,
   teacherId,
@@ -1680,7 +1692,17 @@ async function loadLearningAreas() {
   }
 }
 
+function generateClientRequestId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `mod-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+const submitError = ref('');
+
 const newModule = reactive({
+  clientRequestId: generateClientRequestId(),
   title: '',
   learningAreaId: '',
   strand: '',
@@ -1696,6 +1718,7 @@ const newModule = reactive({
   preTestInstructions: '',
   preTest: [createBlankQuestion()],
   uploadedFile: null,
+  uploadedFileUrl: null,
   fileName: '',
   fileType: 'PDF',
   fileSize: '',
@@ -2367,6 +2390,7 @@ function handleFileDrop(e) {
 
 function processSelectedFile(file) {
   newModule.uploadedFile = file;
+  newModule.uploadedFileUrl = null;
   newModule.fileName = file.name;
   newModule.fileSize = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
 
@@ -2382,6 +2406,7 @@ function processSelectedFile(file) {
 
 function removeSelectedFile() {
   newModule.uploadedFile = null;
+  newModule.uploadedFileUrl = null;
   newModule.fileName = '';
   newModule.fileSize = '';
   newModule.fileType = 'PDF';
@@ -2391,6 +2416,7 @@ function removeSelectedFile() {
 }
 
 function resetWizard() {
+  newModule.clientRequestId = generateClientRequestId();
   newModule.title = '';
   newModule.learningAreaId = '';
   newModule.strand = '';
@@ -2408,9 +2434,11 @@ function resetWizard() {
   newModule.postTestInstructions = '';
   newModule.postTest = [createBlankQuestion()];
   newModule.uploadedFile = null;
+  newModule.uploadedFileUrl = null;
   newModule.fileName = '';
   newModule.fileType = 'PDF';
   newModule.fileSize = '';
+  submitError.value = '';
   currentStepIndex.value = 0;
   clearAllStepErrors();
 }
@@ -2441,25 +2469,30 @@ async function publishCompleteModule() {
     return;
   }
 
+  if (isSubmitting.value) return;
+
+  submitError.value = '';
   isSubmitting.value = true;
   try {
-    let uploadedFileUrl = null;
+    let uploadedFileUrl = newModule.uploadedFileUrl || null;
 
-    // 1. Upload file if selected
-    if (newModule.uploadedFile instanceof File) {
+    // 1. Upload file if selected and not already uploaded in a previous attempt
+    if (!uploadedFileUrl && newModule.uploadedFile instanceof File) {
       const formData = new FormData();
       formData.append('file', newModule.uploadedFile);
       const uploadRes = await uploadModuleFile(formData);
       if (uploadRes.data?.fileUrl) {
         uploadedFileUrl = uploadRes.data.fileUrl;
+        newModule.uploadedFileUrl = uploadedFileUrl;
       }
     }
 
     const sanitizedInstructions = sanitizeRichText(newModule.instructions);
     const sanitizedDescription = sanitizeRichText(newModule.description);
 
-    // 2. Prepare payload to save to database
+    // 2. Prepare payload to save to database (including idempotency clientRequestId)
     const payload = {
+      clientRequestId: newModule.clientRequestId,
       title: newModule.title.trim(),
       code: newModule.code,
       moduleCode: newModule.code,
@@ -2503,16 +2536,32 @@ async function publishCompleteModule() {
     };
 
     // 3. Save to database via API
-    await createModule(payload);
+    const createRes = await createModule(payload);
+    const createdMod = createRes.data?.data || createRes.data;
 
-    // 4. Close wizard, refresh learning feed, and alert
+    // 4. Reset loading & wizard state BEFORE redirecting
+    isSubmitting.value = false;
     resetWizard();
     isCreatingModule.value = false;
-    await loadModules();
-    alert('Module published successfully! It is now visible in the Learning Feed.');
+    showToast('Module published successfully.', 'success');
+
+    if (createdMod?.id) {
+      await router.push(`/dashboard/modules/${createdMod.id}`);
+    } else {
+      await loadModules();
+    }
   } catch (err) {
     console.error('Error creating module:', err);
-    alert(err.response?.data?.error || 'Failed to save module. Please try again.');
+    const isTimeout =
+      err?.code === 'ECONNABORTED' ||
+      String(err?.message || '').toLowerCase().includes('timeout');
+    const friendlyMessage = isTimeout
+      ? 'Saving the module took longer than expected and timed out. Your module details, questions, and uploaded file are preserved—please click "Save & Publish Module" again to retry safely.'
+      : (err?.response?.data?.error ||
+        err?.response?.data?.message ||
+        'Failed to save module. Your entered details and uploaded file have been preserved—please try again.');
+    submitError.value = friendlyMessage;
+    showToast(friendlyMessage, 'error');
   } finally {
     isSubmitting.value = false;
   }
@@ -2627,7 +2676,7 @@ watch(
 .page-title-group h1 {
   font-size: 1.625rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   letter-spacing: -0.01em;
   margin: 0 0 0.35rem;
 }
@@ -2648,7 +2697,7 @@ watch(
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   padding: 0.65rem 1.25rem;
   border-radius: 8px;
@@ -2657,11 +2706,11 @@ watch(
   border: none;
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 1px 2px rgba(16, 60, 120, 0.2);
 }
 
 .btn-upload-module:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
   /* standardized without glow */
 }
 
@@ -2704,11 +2753,11 @@ watch(
 
 .module-filter-btn:hover {
   background: #e2e8f0;
-  color: #0f172a;
+  color: #092440;
 }
 
 .module-filter-btn.active {
-  background: #2563eb;
+  background: #103C78;
   color: #ffffff;
 }
 
@@ -2754,7 +2803,7 @@ watch(
 }
 
 .feed-count-text strong {
-  color: #0f172a;
+  color: #092440;
 }
 
 .learning-feed-list {
@@ -2779,7 +2828,7 @@ watch(
 
 .feed-card-item:hover {
   border-color: #93c5fd;
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 6px 16px rgba(16, 60, 120, 0.08);
 }
 
 .feed-card-item.is-clickable {
@@ -2788,14 +2837,14 @@ watch(
 
 .feed-card-item.is-clickable:hover {
   border-color: #3b82f6;
-  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 8px 20px rgba(16, 60, 120, 0.12);
   transform: translateY(-2px);
 }
 
 .feed-icon-box {
   width: 52px;
   height: 52px;
-  background: #eff6ff;
+  background: #eef3fa;
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -2842,8 +2891,8 @@ watch(
 .feed-strand-tag {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #1e40af;
-  background: #eff6ff;
+  color: #0D3163;
+  background: #eef3fa;
   padding: 0.2rem 0.6rem;
   border-radius: 6px;
 }
@@ -2860,7 +2909,7 @@ watch(
 .feed-card-title {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.2rem 0;
   line-height: 1.25;
   overflow-wrap: anywhere;
@@ -2929,7 +2978,7 @@ watch(
   border-radius: 6px;
   font-size: 0.8rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #103C78;
   text-decoration: none;
   transition: all 0.15s ease;
   height: 36px;
@@ -2937,9 +2986,9 @@ watch(
 }
 
 .btn-view-material:hover {
-  background: #eff6ff;
-  border-color: var(--btn-primary-hover, #1e40af);
-  color: #1d4ed8;
+  background: #eef3fa;
+  border-color: var(--btn-primary-hover, #0D3163);
+  color: #103C78;
 }
 
 .btn-module-chevron {
@@ -2960,11 +3009,11 @@ watch(
 
 .btn-module-chevron:hover {
   background: transparent;
-  color: #2563eb;
+  color: #103C78;
 }
 
 .btn-module-chevron:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid #103C78;
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -3014,9 +3063,9 @@ watch(
 }
 
 .wizard-step-node.active .step-badge {
-  background: #2563eb;
+  background: #103C78;
   color: #ffffff;
-  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15);
+  box-shadow: 0 0 0 4px rgba(16, 60, 120, 0.15);
 }
 
 .wizard-step-node.completed .step-badge {
@@ -3044,7 +3093,7 @@ watch(
 }
 
 .wizard-step-node.active .step-title {
-  color: #0f172a;
+  color: #092440;
   font-weight: 700;
 }
 
@@ -3072,7 +3121,7 @@ watch(
 .pane-header-info h3 {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.35rem 0;
 }
 
@@ -3102,9 +3151,9 @@ watch(
   padding: 0.45rem 0.85rem;
   font-size: 0.8125rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #103C78;
   background-color: #ffffff;
-  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
+  border: 1.5px solid var(--btn-primary-border, #103C78);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
@@ -3112,9 +3161,9 @@ watch(
 }
 
 .btn-duplicate-pretest:hover:not(:disabled) {
-  background-color: #eff6ff;
-  border-color: var(--btn-primary-hover, #1e40af);
-  color: #1d4ed8;
+  background-color: #eef3fa;
+  border-color: var(--btn-primary-hover, #0D3163);
+  color: #103C78;
 }
 
 .btn-duplicate-pretest:disabled {
@@ -3158,8 +3207,8 @@ watch(
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background-color: #eff6ff;
-  color: #2563eb;
+  background-color: #eef3fa;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3172,7 +3221,7 @@ watch(
 .dup-modal-title {
   font-size: 1.125rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.45rem 0;
 }
 
@@ -3211,16 +3260,16 @@ watch(
   font-size: 0.875rem;
   font-weight: 600;
   color: #ffffff;
-  background-color: var(--btn-primary-bg, #1d4ed8);
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  background-color: var(--btn-primary-bg, #103C78);
+  border: 1px solid var(--btn-primary-border, #103C78);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
 }
 
 .btn-dup-confirm:hover {
-  background-color: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background-color: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .form-grid-2 {
@@ -3265,7 +3314,7 @@ watch(
   border-radius: 8px;
   font-size: 0.875rem;
   font-family: inherit;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
   outline: none;
   transition: all 0.15s ease;
@@ -3281,8 +3330,8 @@ watch(
 .field-input-box:focus,
 .field-select-box:focus,
 .field-textarea-box:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .instructions-auto-textarea {
@@ -3446,7 +3495,7 @@ watch(
   padding: 0.65rem 0.85rem;
   font-size: 0.925rem;
   font-weight: 500;
-  color: #0f172a;
+  color: #092440;
   background: #f8fafc;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
@@ -3494,7 +3543,7 @@ watch(
 
 .gf-ak-done-btn {
   padding: 0.35rem 0.85rem;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   border: none;
   border-radius: 6px;
@@ -3521,7 +3570,7 @@ watch(
 }
 
 .gf-option-row.is-correct-choice {
-  background: #eff6ff;
+  background: #eef3fa;
 }
 
 .gf-option-radio {
@@ -3529,7 +3578,7 @@ watch(
   height: 18px;
   margin: 0;
   cursor: pointer;
-  accent-color: #2563eb;
+  accent-color: #103C78;
   flex-shrink: 0;
 }
 
@@ -3567,8 +3616,8 @@ watch(
   gap: 0.25rem;
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #dce6f5;
+  color: #103C78;
   font-size: 0.725rem;
   font-weight: 700;
   flex-shrink: 0;
@@ -3619,7 +3668,7 @@ watch(
   border-radius: 6px;
   font-size: 0.85rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #103C78;
   cursor: pointer;
   font-family: inherit;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -3627,7 +3676,7 @@ watch(
 
 .gf-add-option-btn:hover {
   background: #f1f5f9;
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 /* Inline Feedback Container */
@@ -3670,8 +3719,8 @@ watch(
   font-size: 0.75rem;
   font-weight: 600;
   color: #ffffff;
-  background: var(--btn-primary-bg, #1d4ed8);
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
+  border: 1px solid var(--btn-primary-border, #103C78);
   cursor: pointer;
   border-radius: 6px;
   font-family: inherit;
@@ -3680,8 +3729,8 @@ watch(
 }
 
 .gf-feedback-save-btn:hover {
-  background: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .gf-feedback-close-btn {
@@ -3782,8 +3831,8 @@ watch(
 }
 
 .gf-feedback-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .gf-card-footer {
@@ -3813,23 +3862,23 @@ watch(
   border-radius: 7px;
   font-size: 0.8125rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #103C78;
   cursor: pointer;
   font-family: inherit;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .gf-add-feedback-btn:hover {
-  background: #eff6ff;
+  background: #eef3fa;
   border-color: #93c5fd;
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 .gf-add-feedback-btn.has-feedback,
 .gf-add-feedback-btn.is-open {
-  background: #eff6ff;
+  background: #eef3fa;
   border-color: #93c5fd;
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 .gf-footer-right {
@@ -3879,7 +3928,7 @@ watch(
   align-items: center;
   justify-content: center;
   padding: 0.55rem 1.15rem;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -3891,7 +3940,7 @@ watch(
 }
 
 .gf-btn-add-question:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
 }
 
 .gf-total-questions {
@@ -3901,7 +3950,7 @@ watch(
 }
 
 .gf-total-questions strong {
-  color: #0f172a;
+  color: #092440;
   font-weight: 700;
 }
 
@@ -3948,8 +3997,8 @@ watch(
 }
 
 .dropzone-box:hover {
-  border-color: #2563eb;
-  background: #eff6ff;
+  border-color: #103C78;
+  background: #eef3fa;
 }
 
 .dropzone-box.has-file {
@@ -3964,8 +4013,8 @@ watch(
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3975,7 +4024,7 @@ watch(
 .dropzone-title {
   font-size: 1rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.35rem 0;
 }
 
@@ -3996,7 +4045,7 @@ watch(
   width: 48px;
   height: 48px;
   border-radius: 10px;
-  background: #2563eb;
+  background: #103C78;
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -4015,7 +4064,7 @@ watch(
 .file-meta-name {
   font-size: 0.95rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   word-break: break-all;
 }
 
@@ -4038,14 +4087,14 @@ watch(
   border-radius: 6px;
   font-size: 0.8rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #103C78;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .btn-replace-file:hover {
-  background: #eff6ff;
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: #eef3fa;
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .btn-remove-file {
@@ -4126,11 +4175,11 @@ watch(
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: #eff6ff;
+  background: #eef3fa;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #2563eb;
+  color: #103C78;
   margin-bottom: 1rem;
 }
 
@@ -4150,7 +4199,7 @@ watch(
 .state-title {
   font-size: 1.1rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.35rem;
 }
 
@@ -4158,7 +4207,7 @@ watch(
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: #eff6ff;
+  background: #eef3fa;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4168,7 +4217,7 @@ watch(
 .empty-title {
   font-size: 1.125rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.35rem;
 }
 
@@ -4243,5 +4292,25 @@ watch(
   .feed-info-content {
     min-height: 94px;
   }
+}
+
+.wizard-submit-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin-top: 1.25rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #c62828;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.wizard-submit-error svg {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 </style>

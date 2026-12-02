@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { optionalAuth } from '../middleware/authMiddleware.js';
-import { translateToBisaya } from '../services/translationService.js';
+import {
+  translateToBisaya,
+  getCachedModuleTranslations,
+  scheduleModulePretranslation,
+} from '../services/translationService.js';
 
 const router = Router();
 
@@ -33,8 +37,8 @@ function checkRateLimit(req, res, next) {
  */
 router.post('/bisaya', optionalAuth, checkRateLimit, async (req, res) => {
   try {
-    const { texts, format, sourceLanguage } = req.body || {};
-    const result = await translateToBisaya(texts, { format, sourceLanguage });
+    const { texts, format, sourceLanguage, moduleId } = req.body || {};
+    const result = await translateToBisaya(texts, { format, sourceLanguage, moduleId });
     return res.json(result);
   } catch (err) {
     const status = err.statusCode || 503;
@@ -45,6 +49,24 @@ router.post('/bisaya', optionalAuth, checkRateLimit, async (req, res) => {
       error: status === 400 ? err.message : 'Translation unavailable. Please try again.',
     });
   }
+});
+
+/**
+ * GET /api/translations/bisaya/module/:moduleId
+ * Returns all persisted Bisaya translations for a module immediately,
+ * and triggers non-blocking background pre-translation for any missing items.
+ */
+router.get('/bisaya/module/:moduleId', optionalAuth, async (req, res) => {
+  const moduleId = parseInt(req.params.moduleId, 10);
+  if (isNaN(moduleId) || moduleId <= 0) {
+    return res.status(400).json({ error: 'Invalid module ID.' });
+  }
+
+  const translations = await getCachedModuleTranslations(moduleId);
+  if (req.query.warmup !== 'false') {
+    scheduleModulePretranslation(moduleId);
+  }
+  return res.json({ moduleId, translations });
 });
 
 export default router;

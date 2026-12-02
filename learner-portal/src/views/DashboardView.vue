@@ -125,7 +125,11 @@
           </div>
 
           <router-link :to="`/modules/${mod.id}`" class="btn-primary continue-btn">
-            {{ getModuleActionLabel(mod) }}
+            <span>{{ getModuleActionLabel(mod) }}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
           </router-link>
         </div>
       </template>
@@ -334,11 +338,12 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.85rem;
-  padding: 1rem 1.1rem;
+  gap: 0.9rem;
+  padding: 1.15rem 1.2rem;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
 }
 
 .welcome-text-col {
@@ -351,21 +356,22 @@ onUnmounted(() => {
   font-weight: 800;
   color: #0b1e36;
   line-height: 1.25;
+  letter-spacing: -0.015em;
   margin: 0;
   word-break: break-word;
 }
 
 .welcome-subtitle {
-  font-size: 0.95rem;
+  font-size: 0.93rem;
   color: #475569;
-  margin: 0.3rem 0 0;
-  line-height: 1.4;
+  margin: 0.28rem 0 0;
+  line-height: 1.45;
 }
 
 .welcome-illustration {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
   background: #eff6ff;
   color: #165dfc;
   border: 1px solid #dbeafe;
@@ -385,7 +391,7 @@ onUnmounted(() => {
 .quick-access-header {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.2rem;
   text-align: left;
 }
 
@@ -393,6 +399,7 @@ onUnmounted(() => {
   font-size: 1.05rem;
   font-weight: 800;
   color: #0b1e36;
+  letter-spacing: -0.01em;
   margin: 0;
 }
 
@@ -415,25 +422,27 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  gap: 0.6rem;
+  gap: 0.65rem;
   height: 100%;
   min-width: 44px;
-  min-height: 134px;
-  padding: 1rem 0.65rem;
+  min-height: 136px;
+  padding: 1.05rem 0.65rem;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: 16px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   text-decoration: none;
   text-align: center;
   cursor: pointer;
   user-select: none;
-  transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
   -webkit-tap-highlight-color: transparent;
 }
 
 .quick-access-card:hover {
   background: #f8fafc;
   border-color: #93c5fd;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
 }
 
 .quick-access-card:active {
@@ -689,7 +698,7 @@ onUnmounted(() => {
 
 .active-module-progress-text {
   flex-shrink: 0;
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: #165dfc;
   line-height: 1.2;
@@ -715,6 +724,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 0.45rem;
   text-align: center;
   margin-top: 0;
   box-shadow: none;
@@ -756,11 +766,11 @@ onUnmounted(() => {
 
 .sy-subtle-badge {
   display: inline-block;
-  margin-top: 6px;
-  padding: 2px 10px;
+  margin-top: 8px;
+  padding: 3px 10px;
   border-radius: 999px;
   font-size: 0.72rem;
-  font-weight: 600;
+  font-weight: 700;
   color: #1e40af;
   background: #dbeafe;
 }

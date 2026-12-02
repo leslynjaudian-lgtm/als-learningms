@@ -583,7 +583,7 @@ onBeforeUnmount(() => {
 }
 
 .cdp-input-wrap.cdp-focused:not(.cdp-disabled) {
-  border-color: #2563eb;
+  border-color: #103C78;
 }
 
 .cdp-input-wrap.cdp-invalid {
@@ -605,7 +605,7 @@ onBeforeUnmount(() => {
   background: transparent;
   padding: 0 0.5rem 0 0.85rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   font-family: inherit;
 }
 
@@ -632,7 +632,7 @@ onBeforeUnmount(() => {
 }
 
 .cdp-icon-btn:hover:not(:disabled) {
-  color: #2563eb;
+  color: #103C78;
   background-color: #f1f5f9;
 }
 
@@ -662,7 +662,7 @@ onBeforeUnmount(() => {
   padding: 0.75rem;
   box-sizing: border-box;
   font-family: inherit;
-  color: #0f172a;
+  color: #092440;
 }
 
 .cdp-header {
@@ -688,9 +688,9 @@ onBeforeUnmount(() => {
 }
 
 .cdp-nav-btn:hover {
-  background: #eff6ff;
+  background: #eef3fa;
   border-color: #93c5fd;
-  color: #2563eb;
+  color: #103C78;
 }
 
 .cdp-selects {
@@ -716,7 +716,7 @@ onBeforeUnmount(() => {
 }
 
 .cdp-select:focus {
-  border-color: #2563eb;
+  border-color: #103C78;
 }
 
 .cdp-select-month {
@@ -758,7 +758,7 @@ onBeforeUnmount(() => {
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  color: #0f172a;
+  color: #092440;
   font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
@@ -766,8 +766,8 @@ onBeforeUnmount(() => {
 }
 
 .cdp-day:hover:not(:disabled):not(.cdp-day-selected) {
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: #eef3fa;
+  color: #103C78;
 }
 
 .cdp-day-outside {
@@ -775,14 +775,14 @@ onBeforeUnmount(() => {
 }
 
 .cdp-day-today:not(.cdp-day-selected) {
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: #eef3fa;
+  color: #103C78;
   font-weight: 700;
   border-color: #93c5fd;
 }
 
 .cdp-day-selected {
-  background: #2563eb;
+  background: #103C78;
   color: #ffffff;
   font-weight: 600;
 }
@@ -813,13 +813,13 @@ onBeforeUnmount(() => {
 }
 
 .cdp-btn-today {
-  background: #eff6ff;
-  color: #2563eb;
-  border: 1px solid #bfdbfe;
+  background: #eef3fa;
+  color: #103C78;
+  border: 1px solid #bfd2ec;
 }
 
 .cdp-btn-today:hover:not(:disabled) {
-  background: #dbeafe;
+  background: #dce6f5;
   border-color: #93c5fd;
 }
 

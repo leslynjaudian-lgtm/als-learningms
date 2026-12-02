@@ -124,7 +124,10 @@ const currentTab = ref('pending');
 const pendingTests = ref([]);
 const completedTests = ref([]);
 
+import { useToast } from '../composables/useToast.js';
+const { showToast } = useToast();
+
 function startAssessment(test) {
-  alert(`Starting assessment: ${test.title}`);
+  showToast(`Starting assessment: ${test.title}`, 'info');
 }
 </script>

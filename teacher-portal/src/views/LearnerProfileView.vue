@@ -314,7 +314,7 @@ onMounted(() => {
 }
 
 .breadcrumb-link {
-  color: #2563eb;
+  color: #103C78;
   text-decoration: none;
   font-weight: 500;
 }
@@ -328,7 +328,7 @@ onMounted(() => {
 }
 
 .breadcrumb-current {
-  color: #0f172a;
+  color: #092440;
   font-weight: 600;
 }
 
@@ -345,8 +345,8 @@ onMounted(() => {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -356,7 +356,7 @@ onMounted(() => {
 .state-title {
   font-size: 1rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -381,7 +381,7 @@ onMounted(() => {
   width: 58px;
   height: 58px;
   border-radius: 50%;
-  background: #1d4ed8;
+  background: #103C78;
   color: #ffffff;
   font-size: 1.3rem;
   font-weight: 700;
@@ -389,7 +389,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(29, 78, 216, 0.25);
+  box-shadow: 0 2px 8px rgba(16, 60, 120, 0.25);
   letter-spacing: 0.5px;
 }
 
@@ -410,7 +410,7 @@ onMounted(() => {
 .profile-name {
   font-size: 1.6rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
   line-height: 1.2;
 }
@@ -425,7 +425,7 @@ onMounted(() => {
 }
 
 .meta-item strong {
-  color: #0f172a;
+  color: #092440;
   font-weight: 600;
 }
 
@@ -451,7 +451,7 @@ onMounted(() => {
 
 .btn-back-outline:hover {
   background: #f8fafc;
-  color: #0f172a;
+  color: #092440;
   border-color: #94a3b8;
 }
 
@@ -494,7 +494,7 @@ onMounted(() => {
 }
 
 .card-header-icon {
-  color: #2563eb;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -503,7 +503,7 @@ onMounted(() => {
 .card-title {
   font-size: 1.1rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -551,12 +551,12 @@ onMounted(() => {
 .info-value {
   font-size: 0.95rem;
   font-weight: 500;
-  color: #0f172a;
+  color: #092440;
 }
 
 .info-highlight {
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   font-size: 1rem;
 }
 
@@ -567,7 +567,7 @@ onMounted(() => {
 }
 
 .teacher-val {
-  color: #1e40af;
+  color: #0D3163;
   font-weight: 600;
 }
 </style>

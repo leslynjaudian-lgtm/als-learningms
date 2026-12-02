@@ -221,7 +221,7 @@ function saveScore() {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: #2563eb;
+  background: #103C78;
   color: #ffffff;
   font-size: 1.1rem;
   font-weight: 700;
@@ -264,7 +264,7 @@ function saveScore() {
 
 .form-textarea:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .form-footer-actions {

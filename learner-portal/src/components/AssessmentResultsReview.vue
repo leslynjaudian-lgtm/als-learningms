@@ -141,7 +141,7 @@
                   <svg v-if="isCorrectOption(q, opt)" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
-                  <svg v-else-if="isUserOption(q, opt)" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <svg v-else-if="isUserOption(q, opt)" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <line x1="18" y1="6" x2="6" y2="18" />
                     <line x1="6" y1="6" x2="18" y2="18" />
                   </svg>
@@ -431,7 +431,7 @@ function resolveFeedback(q) {
   padding: 0.75rem 1.25rem;
   font-size: 0.95rem;
   font-weight: 700;
-  background-color: var(--btn-primary-bg, #1d4ed8);
+  background-color: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
   border: none;
   border-radius: 12px;
@@ -616,7 +616,7 @@ function resolveFeedback(q) {
 
 .review-opt-item.chosen-wrong .review-opt-circle {
   background: #fee2e2;
-  border-color: #dc2626;
+  border-color: #ef4444;
 }
 
 .review-opt-text {
@@ -668,7 +668,7 @@ function resolveFeedback(q) {
 .review-opt-bisaya {
   font-size: 0.82rem;
   font-weight: 600;
-  color: #1d4ed8;
+  color: #165dfc;
   background: #eff6ff;
   border-radius: 6px;
   padding: 0.2rem 0.5rem;

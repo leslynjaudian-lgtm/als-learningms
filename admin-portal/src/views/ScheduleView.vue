@@ -558,20 +558,11 @@ import {
   calculateScheduleStatus,
   formatDateTimeDisplay,
 } from '../utils/manilaTime.js';
+import { useToast } from '../composables/useToast.js';
 
-// --- Toast Notifications ---
+// --- Toast Notifications (shared portal toast) ---
 const toasts = ref([]);
-function showToast(message, type = 'success') {
-  const id = Date.now() + Math.random();
-  const toastObj = { id, message, type, exiting: false };
-  toasts.value.push(toastObj);
-  setTimeout(() => {
-    toastObj.exiting = true;
-    setTimeout(() => {
-      toasts.value = toasts.value.filter((t) => t.id !== id);
-    }, 250);
-  }, 3200);
-}
+const { showToast } = useToast();
 
 // --- View Mode: 'list' or 'calendar' ---
 const currentView = ref('list');
@@ -1269,7 +1260,7 @@ onBeforeUnmount(() => {
 }
 
 .cal-day-cell.is-today {
-  background: #eff6ff;
+  background: #eef3fa;
 }
 
 .cal-day-cell.is-today .cal-day-number {
@@ -1346,9 +1337,9 @@ onBeforeUnmount(() => {
 
 /* Event Chip Color Themes */
 .chip-blue {
-  background: #eff6ff;
-  color: #1e40af;
-  border-left-color: #2563eb;
+  background: #eef3fa;
+  color: #0D3163;
+  border-left-color: #103C78;
 }
 
 .chip-purple {
@@ -1545,9 +1536,9 @@ onBeforeUnmount(() => {
 /* Toast styling */
 .toast-container {
   position: fixed;
-  top: 1.25rem;
+  top: calc(var(--header-height, 64px) + 0.875rem);
   right: 1.5rem;
-  z-index: 2500;
+  z-index: 9999;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;

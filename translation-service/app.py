@@ -1,5 +1,6 @@
 import os
 import re
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from typing import List, Optional
 
@@ -9,9 +10,17 @@ from pydantic import BaseModel, Field
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
 MODEL_NAME = os.environ.get("NLLB_MODEL_NAME", "facebook/nllb-200-distilled-600M")
-MAX_TEXTS_PER_REQUEST = 25
+MAX_TEXTS_PER_REQUEST = 100
 MAX_CHARS_PER_TEXT = 5000
-MAX_TOTAL_CHARS = 15000
+MAX_TOTAL_CHARS = 50000
+MAX_CACHE_ENTRIES = 2000
+
+# Optimize CPU thread utilization for faster NLLB-200 inference
+try:
+    cpu_count = os.cpu_count() or 4
+    torch.set_num_threads(max(1, min(8, cpu_count)))
+except Exception:
+    pass
 
 SOURCE_LANG_MAP = {
     "en": "eng_Latn",
@@ -49,7 +58,25 @@ state = {
     "tokenizer": None,
     "model": None,
     "ready": False,
+    "cache": OrderedDict(),
 }
+
+
+def _cache_get(key: str):
+    cache = state["cache"]
+    if key in cache:
+        cache.move_to_end(key)
+        return cache[key]
+    return None
+
+
+def _cache_set(key: str, value: dict):
+    cache = state["cache"]
+    if key in cache:
+        cache.move_to_end(key)
+    cache[key] = value
+    while len(cache) > MAX_CACHE_ENTRIES:
+        cache.popitem(last=False)
 
 
 def detect_source_language(text: str) -> str:
@@ -159,11 +186,17 @@ def translate(req: TranslateRequest):
             }
             continue
         src_lang = normalize_source_language(req.source_language, text)
-        groups.setdefault(src_lang, []).append((idx, text))
+        cache_key = f"{src_lang}::{target}::{text}"
+        cached = _cache_get(cache_key)
+        if cached is not None:
+            results[idx] = cached
+            continue
+        groups.setdefault(src_lang, []).append((idx, text, cache_key))
 
     for src_lang, items in groups.items():
         indices = [it[0] for it in items]
         batch_texts = [it[1] for it in items]
+        cache_keys = [it[2] for it in items]
         tokenizer.src_lang = src_lang
         inputs = tokenizer(
             batch_texts,
@@ -172,19 +205,25 @@ def translate(req: TranslateRequest):
             truncation=True,
             max_length=512,
         )
-        with torch.no_grad():
+        input_len = int(inputs["input_ids"].shape[1]) if inputs["input_ids"].ndim == 2 else 64
+        dynamic_max_new_tokens = min(256, max(48, input_len * 2 + 16))
+        with torch.inference_mode():
             generated_tokens = model.generate(
                 **inputs,
                 forced_bos_token_id=target_token_id,
-                max_new_tokens=256,
+                max_new_tokens=dynamic_max_new_tokens,
+                num_beams=1,
+                do_sample=False,
             )
         decoded = tokenizer.batch_decode(generated_tokens, skip_special_tokens=True)
-        for idx, orig_text, trans_text in zip(indices, batch_texts, decoded):
-            results[idx] = {
+        for idx, orig_text, cache_key, trans_text in zip(indices, batch_texts, cache_keys, decoded):
+            entry = {
                 "originalText": orig_text,
                 "translatedText": trans_text.strip(),
                 "detectedSourceLanguage": src_lang,
                 "alreadyTargetLanguage": False,
             }
+            _cache_set(cache_key, entry)
+            results[idx] = entry
 
     return {"translations": results}

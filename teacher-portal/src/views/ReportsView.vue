@@ -439,7 +439,7 @@ onMounted(() => {
 }
 
 .breadcrumb-link:hover {
-  color: #2563eb;
+  color: #103C78;
 }
 
 .breadcrumb-separator {
@@ -459,7 +459,7 @@ onMounted(() => {
 .page-title {
   font-size: 1.625rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.35rem 0;
   letter-spacing: -0.02em;
 }
@@ -492,11 +492,11 @@ onMounted(() => {
 }
 
 .tab-link-btn:hover {
-  color: #0f172a;
+  color: #092440;
 }
 
 .tab-link-btn.active {
-  color: #2563eb;
+  color: #103C78;
 }
 
 .tab-link-btn.active::after {
@@ -506,7 +506,7 @@ onMounted(() => {
   left: 0;
   right: 0;
   height: 2px;
-  background: #2563eb;
+  background: #103C78;
   border-radius: 2px;
 }
 
@@ -551,7 +551,7 @@ onMounted(() => {
   border-radius: 8px;
   padding: 0.45rem 2rem 0.45rem 0.75rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   outline: none;
   cursor: pointer;
   appearance: none;
@@ -590,28 +590,28 @@ onMounted(() => {
 .export-btn-outline:hover {
   background: #f8fafc;
   border-color: #94a3b8;
-  color: #0f172a;
+  color: #092440;
 }
 
 .export-btn-primary {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  background: var(--btn-primary-bg, #1d4ed8);
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
+  border: 1px solid var(--btn-primary-border, #103C78);
   border-radius: 8px;
   padding: 0.55rem 1.15rem;
   font-size: 0.875rem;
   font-weight: 600;
   color: #ffffff;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 1px 2px rgba(16, 60, 120, 0.2);
   transition: all 0.15s ease;
 }
 
 .export-btn-primary:hover {
-  background: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 /* Report Content Card */
@@ -660,18 +660,18 @@ onMounted(() => {
 
 .cell-name {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .learner-name-link {
-  color: #0f172a;
+  color: #092440;
   text-decoration: none;
   font-weight: 600;
   transition: color 0.15s ease;
 }
 
 .learner-name-link:hover {
-  color: #2563eb;
+  color: #103C78;
 }
 
 .cell-lrn {
@@ -682,13 +682,13 @@ onMounted(() => {
 
 .level-pill {
   display: inline-block;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: #eef3fa;
+  color: #103C78;
   font-size: 0.75rem;
   font-weight: 600;
   padding: 0.2rem 0.6rem;
   border-radius: 9999px;
-  border: 1px solid rgba(37, 99, 235, 0.15);
+  border: 1px solid rgba(16, 60, 120, 0.15);
 }
 
 .status-badge {
@@ -718,8 +718,8 @@ onMounted(() => {
   width: 60px;
   height: 60px;
   border-radius: 50%;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -729,7 +729,7 @@ onMounted(() => {
 .state-title {
   font-size: 1.125rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.35rem 0;
 }
 
@@ -854,7 +854,7 @@ onMounted(() => {
 
 .meta-val {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 /* Signatures */
@@ -877,7 +877,7 @@ onMounted(() => {
 }
 
 .sig-line {
-  border-bottom: 1.5px solid #0f172a;
+  border-bottom: 1.5px solid #092440;
   padding-bottom: 0.35rem;
   text-align: center;
 }
@@ -885,7 +885,7 @@ onMounted(() => {
 .sig-name {
   font-weight: 700;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   text-transform: uppercase;
 }
 

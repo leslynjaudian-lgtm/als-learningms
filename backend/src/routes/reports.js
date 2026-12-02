@@ -6,7 +6,11 @@ import prisma from '../config/prisma.js';
 import { authenticate, requireRole } from '../middleware/authMiddleware.js';
 import { formatLearnerName } from './learners.js';
 import { buildLearnerModuleProgressSummary } from '../utils/moduleProgressStatus.js';
-import { resolveSchoolYear, getTeacherLearnerIdsForSchoolYear } from '../utils/schoolYearHelper.js';
+import {
+  resolveSchoolYear,
+  getTeacherLearnerIdsForSchoolYear,
+  belongsToSchoolYear,
+} from '../utils/schoolYearHelper.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -114,11 +118,23 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
     const userRole = req.user.role;
     const teacherId = req.user.profileId;
 
-    const useSyAssignments = Boolean(resolvedSy && (schoolYearId || resolvedSy.status === 'ARCHIVED'));
+    const archivedSyCount = await prisma.schoolYear.count({ where: { status: 'ARCHIVED' } });
+    const hasArchivedSchoolYears = archivedSyCount > 0;
+    const useSyAssignments = Boolean(resolvedSy);
 
     // 1. Build base learner query with strict backend role-based access control
     const learnerWhere = {};
-    const syAssignWhere = resolvedSy ? { schoolYearId: resolvedSy.id } : {};
+    const syAssignWhere = resolvedSy
+      ? {
+          schoolYearId: resolvedSy.id,
+          ...(resolvedSy.status === 'ACTIVE'
+            ? {
+                continuationStatus: 'CONTINUING',
+                learner: { status: 'Active' },
+              }
+            : {}),
+        }
+      : {};
 
     // Role-based scoping: Teacher can ONLY see assigned learners (or at their CLC if unassigned)
     if (userRole === 'TEACHER') {
@@ -323,10 +339,17 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
       });
     }
 
-    // 3. Load authoritative saved performance records and database module/progress records
+    // 3. Load authoritative saved performance records and database module/progress records (strictly scoped to resolvedSy)
     const rawSavedRecords = readAf2Records();
     const allSavedRecords = resolvedSy
-      ? rawSavedRecords.filter((r) => !r.schoolYearId || Number(r.schoolYearId) === Number(resolvedSy.id))
+      ? rawSavedRecords.filter((r) =>
+          belongsToSchoolYear(
+            r,
+            resolvedSy,
+            r.dateFinished || r.dateCompleted || r.dateStarted || r.createdAt,
+            hasArchivedSchoolYears
+          )
+        )
       : rawSavedRecords;
     const learnerIds = learners.map((l) => l.id);
 
@@ -341,7 +364,7 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
       }
     }
 
-    const [dbModules, allAssignments, allProgress, allSubmissions, allAttempts] = await Promise.all([
+    const [dbModules, allAssignments, allSubmissions, allAttempts] = await Promise.all([
       prisma.module.findMany({
         where: moduleWhere,
         include: {
@@ -361,24 +384,8 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
         ? prisma.moduleAssignment.findMany({
             where: {
               learnerId: { in: learnerIds },
-              ...(userRole === 'TEACHER' && moduleWhere.teacherId ? { module: moduleWhere } : {}),
-            },
-            include: {
-              module: {
-                include: {
-                  learningArea: true,
-                  assessments: { select: { id: true, type: true, _count: { select: { questions: true } } } },
-                  _count: { select: { pages: true } },
-                },
-              },
-            },
-          }).catch(() => [])
-        : Promise.resolve([]),
-      learnerIds.length > 0
-        ? prisma.learnerProgress.findMany({
-            where: {
-              learnerId: { in: learnerIds },
-              ...(userRole === 'TEACHER' && moduleWhere.teacherId ? { module: moduleWhere } : {}),
+              ...(resolvedSy ? { schoolYearId: resolvedSy.id } : {}),
+              ...(userRole === 'TEACHER' && moduleWhere.teacherId ? { module: { teacherId: moduleWhere.teacherId } } : {}),
             },
             include: {
               module: {
@@ -395,7 +402,8 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
         ? prisma.submission.findMany({
             where: {
               learnerId: { in: learnerIds },
-              ...(userRole === 'TEACHER' && moduleWhere.teacherId ? { module: moduleWhere } : {}),
+              ...(resolvedSy ? { schoolYearId: resolvedSy.id } : {}),
+              ...(userRole === 'TEACHER' && moduleWhere.teacherId ? { module: { teacherId: moduleWhere.teacherId } } : {}),
             },
             include: {
               module: {
@@ -412,7 +420,8 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
         ? prisma.assessmentAttempt.findMany({
             where: {
               learnerId: { in: learnerIds },
-              ...(userRole === 'TEACHER' && moduleWhere.teacherId ? { assessment: { module: moduleWhere } } : {}),
+              ...(resolvedSy ? { schoolYearId: resolvedSy.id } : {}),
+              ...(userRole === 'TEACHER' && moduleWhere.teacherId ? { assessment: { module: { teacherId: moduleWhere.teacherId } } } : {}),
             },
             include: {
               assessment: {
@@ -428,6 +437,34 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
           }).catch(() => [])
         : Promise.resolve([]),
     ]);
+
+    // Include progress only for modules belonging to resolvedSy or explicitly carried forward in allAssignments
+    const validSyModuleIds = Array.from(
+      new Set([
+        ...dbModules.map((m) => Number(m.id)),
+        ...allAssignments.map((a) => Number(a.moduleId)),
+      ])
+    ).filter((id) => !isNaN(id));
+
+    const allProgress =
+      learnerIds.length > 0 && (!resolvedSy || validSyModuleIds.length > 0)
+        ? await prisma.learnerProgress.findMany({
+            where: {
+              learnerId: { in: learnerIds },
+              ...(resolvedSy ? { moduleId: { in: validSyModuleIds } } : {}),
+              ...(userRole === 'TEACHER' && moduleWhere.teacherId ? { module: { teacherId: moduleWhere.teacherId } } : {}),
+            },
+            include: {
+              module: {
+                include: {
+                  learningArea: true,
+                  assessments: { select: { id: true, type: true, _count: { select: { questions: true } } } },
+                  _count: { select: { pages: true } },
+                },
+              },
+            },
+          }).catch(() => [])
+        : [];
 
     // 4. Process each learner's module usage and progress using shared classification logic
     // Include all enrolled learners even if they have 0 module records

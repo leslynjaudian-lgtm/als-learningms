@@ -102,7 +102,7 @@
     <div class="report-preview-container">
       <!-- Loading State: generating report -->
       <div v-if="loading" class="loading-box print-hidden">
-        <div class="btn-spinner" style="width: 22px; height: 22px; border-width: 2.5px; border-color: rgba(37, 99, 235, 0.2); border-top-color: #2563eb;"></div>
+        <div class="btn-spinner" style="width: 22px; height: 22px; border-width: 2.5px; border-color: rgba(16, 60, 120, 0.2); border-top-color: #103C78;"></div>
         <p>Retrieving module use and progress records...</p>
       </div>
 
@@ -611,15 +611,15 @@
           <div v-else-if="viewingLearner" class="details-grid">
             <div class="detail-item">
               <span class="detail-label">Last Name</span>
-              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #2563eb);">{{ viewingLearner?.lastName || '—' }}</span>
+              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #103C78);">{{ viewingLearner?.lastName || '—' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">First Name</span>
-              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #2563eb);">{{ viewingLearner?.firstName || '—' }}</span>
+              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #103C78);">{{ viewingLearner?.firstName || '—' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Middle Name</span>
-              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #2563eb);">{{ viewingLearner?.middleName || '—' }}</span>
+              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #103C78);">{{ viewingLearner?.middleName || '—' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">LRN</span>
@@ -635,7 +635,7 @@
             </div>
             <div class="detail-item">
               <span class="detail-label">Assigned Teacher</span>
-              <span class="detail-value" style="font-weight: 600; color: #1e40af;">{{ viewingLearner?.assignedTeacher || viewingLearner?.teacher || viewingLearner?.teacherName || '—' }}</span>
+              <span class="detail-value" style="font-weight: 600; color: #103C78;">{{ viewingLearner?.assignedTeacher || viewingLearner?.teacher || viewingLearner?.teacherName || '—' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Status</span>
@@ -1160,7 +1160,7 @@ function closeLearnerModal() {
   width: 100%;
   padding: 0 0.85rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background-color: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
@@ -1189,8 +1189,8 @@ function closeLearnerModal() {
 
 .filter-select:focus,
 .filter-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
   background-color: #ffffff;
 }
 
@@ -1207,9 +1207,9 @@ function closeLearnerModal() {
   font-size: 0.875rem;
   font-weight: 600;
   border-radius: 8px;
-  background-color: var(--btn-primary-bg, #1d4ed8);
+  background-color: var(--btn-primary-bg, #103C78);
   color: #ffffff;
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #103C78);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1218,12 +1218,12 @@ function closeLearnerModal() {
   white-space: nowrap;
   box-sizing: border-box;
   transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.2);
+  box-shadow: 0 1px 2px rgba(16, 60, 120, 0.2);
 }
 
 .generate-report-btn:hover:not(:disabled) {
-  background-color: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background-color: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
   /* standardized without glow */
 }
 
@@ -1256,8 +1256,8 @@ function closeLearnerModal() {
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1490,7 +1490,7 @@ function closeLearnerModal() {
 }
 
 .person-icon-btn {
-  background: var(--action-view-bg, #EFF6FF);
+  background: var(--action-view-bg, #eef3fa);
   border: 1px solid var(--action-view-border, #DCE7F6);
   padding: 3px;
   margin: 0;
@@ -1542,7 +1542,7 @@ function closeLearnerModal() {
 /* 9. Action Button: View Details */
 .btn-view-details {
   background: transparent;
-  color: #1d4ed8;
+  color: #103C78;
   border: 1px solid #93c5fd;
   border-radius: 4px;
   padding: 3px 8px;
@@ -1553,9 +1553,9 @@ function closeLearnerModal() {
 }
 
 .btn-view-details:hover {
-  background: #eff6ff;
-  border-color: var(--btn-primary-hover, #1e40af);
-  color: #1e40af;
+  background: #eef3fa;
+  border-color: var(--btn-primary-hover, #0D3163);
+  color: #0D3163;
 }
 
 /* 12. Scroll Down Indicator */
@@ -1574,26 +1574,26 @@ function closeLearnerModal() {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background-color: #2563eb; /* Blue circular icon */
+  background-color: #103C78; /* Blue circular icon */
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 0.35rem;
-  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.3);
+  box-shadow: 0 2px 5px rgba(16, 60, 120, 0.3);
   transition: transform 0.2s, background-color 0.2s;
   animation: bounce 2s infinite;
 }
 
 .scroll-down-container:hover .scroll-down-circle {
-  background-color: #1d4ed8;
+  background-color: #103C78;
   transform: translateY(2px);
 }
 
 .scroll-down-label {
   font-size: 0.8125rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #103C78;
   letter-spacing: 0.02em;
 }
 
@@ -1609,7 +1609,7 @@ function closeLearnerModal() {
 .btn-generate-pdf {
   height: 48px;
   padding: 0 2.25rem;
-  background-color: var(--btn-primary-bg, #1d4ed8); /* Blue ALS LMS button style */
+  background-color: var(--btn-primary-bg, #103C78); /* Blue ALS LMS button style */
   color: #ffffff;
   border: none;
   border-radius: 24px; /* Rounded corners */
@@ -1619,12 +1619,12 @@ function closeLearnerModal() {
   align-items: center;
   gap: 0.65rem;
   cursor: pointer;
-  box-shadow: 0 4px 10px rgba(29, 78, 216, 0.35);
+  box-shadow: 0 4px 10px rgba(16, 60, 120, 0.35);
   transition: all 0.2s;
 }
 
 .btn-generate-pdf:hover:not(:disabled) {
-  background-color: var(--btn-primary-hover, #1e40af);
+  background-color: var(--btn-primary-hover, #0D3163);
   /* standardized without glow */
   transform: translateY(-1px);
 }
@@ -1653,7 +1653,7 @@ function closeLearnerModal() {
 .btn-print-report:hover {
   background-color: #f1f5f9;
   border-color: #94a3b8;
-  color: #0f172a;
+  color: #092440;
 }
 
 .btn-spinner-white {
@@ -1670,7 +1670,6 @@ function closeLearnerModal() {
   position: fixed;
   inset: 0;
   background-color: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(3px);
   z-index: 1050;
   display: flex;
   align-items: center;
@@ -1701,7 +1700,7 @@ function closeLearnerModal() {
 .modal-title-group h3 {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -1725,7 +1724,7 @@ function closeLearnerModal() {
 
 .btn-close-modal:hover {
   background: #f1f5f9;
-  color: #0f172a;
+  color: #092440;
 }
 
 .modal-body {
@@ -1758,7 +1757,7 @@ function closeLearnerModal() {
 /* Card 1: Green Accent for Recorded */
 .card-recorded {
   border-top: 3.5px solid #16a34a;
-  background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 42%);
+  background: #ffffff;
 }
 
 .card-recorded .card-category-label {
@@ -1767,18 +1766,18 @@ function closeLearnerModal() {
 
 /* Card 2: Blue Accent for Pending */
 .card-pending {
-  border-top: 3.5px solid #2563eb;
-  background: linear-gradient(180deg, #eff6ff 0%, #ffffff 42%);
+  border-top: 3.5px solid #103C78;
+  background: #ffffff;
 }
 
 .card-pending .card-category-label {
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 /* Card 3: Neutral System Accent for Totals & Progress */
 .card-totals {
   border-top: 3.5px solid #475569;
-  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 42%);
+  background: #ffffff;
 }
 
 .card-totals .card-category-label {
@@ -1807,7 +1806,7 @@ function closeLearnerModal() {
 .card-total-num {
   font-size: 1.35rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #092440;
   line-height: 1.2;
 }
 
@@ -1841,7 +1840,7 @@ function closeLearnerModal() {
 
 .sub-item-count {
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .card-dual-section {
@@ -1903,7 +1902,7 @@ function closeLearnerModal() {
   border: 1.5px solid #93c5fd;
   border-radius: 12px;
   padding: 1.15rem 1.25rem;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 2px 8px rgba(16, 60, 120, 0.08);
 }
 
 .tr-card-header {
@@ -1912,7 +1911,7 @@ function closeLearnerModal() {
   justify-content: space-between;
   margin-bottom: 0.85rem;
   padding-bottom: 0.65rem;
-  border-bottom: 1px solid #dbeafe;
+  border-bottom: 1px solid #dce6f5;
 }
 
 .tr-card-title-group {
@@ -1929,14 +1928,14 @@ function closeLearnerModal() {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 .tr-module-title {
   margin: 0;
   font-size: 1.1rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .badge-lg {
@@ -1980,11 +1979,11 @@ function closeLearnerModal() {
   align-items: flex-start;
   gap: 0.5rem;
   background: #ffffff;
-  border: 1px solid #bfdbfe;
+  border: 1px solid #bfd2ec;
   border-radius: 8px;
   padding: 0.65rem 0.85rem;
   font-size: 0.85rem;
-  color: #1e3a8a;
+  color: #092440;
   line-height: 1.45;
 }
 
@@ -2001,7 +2000,7 @@ function closeLearnerModal() {
 
 .target-row-badge {
   display: inline-block;
-  background: #2563eb;
+  background: #103C78;
   color: #ffffff;
   font-size: 0.65rem;
   font-weight: 700;
@@ -2012,10 +2011,10 @@ function closeLearnerModal() {
 }
 
 .modal-detail-table tr.row-targeted-record td {
-  background: #eff6ff !important;
+  background: #eef3fa !important;
   border-top: 1px solid #93c5fd;
   border-bottom: 1.5px solid #93c5fd;
-  color: #1e40af;
+  color: #0D3163;
 }
 
 .modal-detail-table tr.cursor-pointer {
@@ -2075,15 +2074,15 @@ function closeLearnerModal() {
 
 .badge-green { background: #dcfce7; color: #15803d; }
 .badge-amber { background: #fef3c7; color: #b45309; }
-.badge-blue { background: #dbeafe; color: #1d4ed8; }
+.badge-blue { background: #dce6f5; color: #103C78; }
 .badge-red { background: #fee2e2; color: #b91c1c; }
 .badge-gray { background: #f1f5f9; color: #475569; }
 
 .text-green-bold { color: #15803d; font-weight: 700; }
 .text-amber-bold { color: #b45309; font-weight: 700; }
-.text-blue-bold { color: #1d4ed8; font-weight: 700; }
+.text-blue-bold { color: #103C78; font-weight: 700; }
 .text-red-bold { color: #dc2626; font-weight: 700; }
-.text-primary-bold { color: #2563eb; font-weight: 800; }
+.text-primary-bold { color: #103C78; font-weight: 800; }
 .text-xs { font-size: 0.725rem; }
 .text-sm { font-size: 0.8125rem; }
 .text-muted { color: #64748b; }
@@ -2102,7 +2101,6 @@ function closeLearnerModal() {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2149,7 +2147,7 @@ function closeLearnerModal() {
 
 .modal-close-btn:hover {
   background: #f1f5f9;
-  color: #0f172a;
+  color: #092440;
 }
 
 .modal-body-scrollable {

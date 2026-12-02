@@ -80,6 +80,28 @@
         role="listbox"
         aria-label="Search suggestions"
       >
+        <!-- Category Filter Chips (Matches Admin Portal Global Search) -->
+        <div
+          v-if="hasSearched && !isLoading"
+          class="search-filter-bar"
+          role="tablist"
+          aria-label="Filter search results by category"
+        >
+          <button
+            v-for="tab in filterTabs"
+            :key="tab.value"
+            type="button"
+            role="tab"
+            class="search-filter-chip"
+            :class="{ active: selectedCategoryFilter === tab.value }"
+            :aria-selected="selectedCategoryFilter === tab.value ? 'true' : 'false'"
+            @mousedown.prevent="setCategoryFilter(tab.value)"
+          >
+            <span>{{ tab.label }}</span>
+            <span class="search-filter-count">{{ tab.count }}</span>
+          </button>
+        </div>
+
         <!-- Loading State -->
         <div v-if="isLoading && categories.length === 0" class="search-state-box">
           <span class="search-spinner-inline"></span>
@@ -87,9 +109,9 @@
         </div>
 
         <!-- Categorized Results -->
-        <div v-else-if="categories.length > 0" class="search-results-scroll">
+        <div v-else-if="filteredCategories.length > 0" class="search-results-scroll">
           <div
-            v-for="group in categories"
+            v-for="group in filteredCategories"
             :key="group.category"
             class="search-category-group"
           >
@@ -181,7 +203,13 @@
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
-          <p class="empty-state-text">No matching results found.</p>
+          <p class="empty-state-text">
+            {{
+              selectedCategoryFilter === 'ALL'
+                ? 'No results found.'
+                : `No results found in ${activeFilterLabel}.`
+            }}
+          </p>
         </div>
       </div>
     </transition>
@@ -216,6 +244,50 @@ const mobileOpen = ref(false);
 const categories = ref([]);
 const flatResults = ref([]);
 const highlightedIndex = ref(-1);
+const selectedCategoryFilter = ref('ALL');
+
+const TEACHER_FILTER_DEFINITIONS = [
+  { label: 'All', value: 'ALL' },
+  { label: 'Learners', value: 'learner' },
+  { label: 'Learning Centers', value: 'learning_center' },
+  { label: 'Modules', value: 'module' },
+  { label: 'Records', value: 'record' },
+  { label: 'Announcements', value: 'announcement' },
+  { label: 'Schedules', value: 'schedule' },
+];
+
+const filterTabs = computed(() => {
+  const countsByType = new Map();
+  for (const group of categories.value) {
+    if (group && group.type) {
+      countsByType.set(group.type, Array.isArray(group.items) ? group.items.length : 0);
+    }
+  }
+  return TEACHER_FILTER_DEFINITIONS.map((def) => ({
+    ...def,
+    count: def.value === 'ALL' ? flatResults.value.length : (countsByType.get(def.value) || 0),
+  }));
+});
+
+const activeFilterLabel = computed(() => {
+  const found = TEACHER_FILTER_DEFINITIONS.find((d) => d.value === selectedCategoryFilter.value);
+  return found ? found.label : 'All';
+});
+
+const filteredCategories = computed(() => {
+  if (selectedCategoryFilter.value === 'ALL') return categories.value;
+  return categories.value.filter((g) => g.type === selectedCategoryFilter.value);
+});
+
+const filteredFlatResults = computed(() => {
+  if (selectedCategoryFilter.value === 'ALL') return flatResults.value;
+  return filteredCategories.value.flatMap((g) => g.items || []);
+});
+
+function setCategoryFilter(val) {
+  selectedCategoryFilter.value = val;
+  highlightedIndex.value = filteredFlatResults.value.length > 0 ? 0 : -1;
+}
 
 let debounceTimer = null;
 let latestRequestId = 0;
@@ -265,7 +337,7 @@ function triggerDebouncedSearch(trimmedQuery) {
       categories.value = Array.isArray(data?.categories) ? data.categories : [];
       flatResults.value = Array.isArray(data?.results) ? data.results : [];
       hasSearched.value = true;
-      highlightedIndex.value = flatResults.value.length > 0 ? 0 : -1;
+      highlightedIndex.value = filteredFlatResults.value.length > 0 ? 0 : -1;
     } catch (err) {
       if (reqId !== latestRequestId) return;
       console.error('Teacher global search error:', err);
@@ -317,15 +389,15 @@ function closeMobileSearch() {
 }
 
 function isItemHighlighted(item) {
-  if (highlightedIndex.value < 0 || highlightedIndex.value >= flatResults.value.length) {
+  if (highlightedIndex.value < 0 || highlightedIndex.value >= filteredFlatResults.value.length) {
     return false;
   }
-  const current = flatResults.value[highlightedIndex.value];
+  const current = filteredFlatResults.value[highlightedIndex.value];
   return current && current.type === item.type && current.id === item.id;
 }
 
 function setHighlightedItem(item) {
-  const idx = flatResults.value.findIndex(
+  const idx = filteredFlatResults.value.findIndex(
     (r) => r.type === item.type && r.id === item.id
   );
   if (idx !== -1) {
@@ -334,8 +406,8 @@ function setHighlightedItem(item) {
 }
 
 function moveHighlight(step) {
-  if (!showDropdown.value || flatResults.value.length === 0) return;
-  const total = flatResults.value.length;
+  if (!showDropdown.value || filteredFlatResults.value.length === 0) return;
+  const total = filteredFlatResults.value.length;
   if (highlightedIndex.value === -1) {
     highlightedIndex.value = 0;
   } else {
@@ -344,11 +416,11 @@ function moveHighlight(step) {
 }
 
 function handleEnterKey() {
-  if (flatResults.value.length === 0) return;
+  if (filteredFlatResults.value.length === 0) return;
   const target =
-    highlightedIndex.value >= 0 && highlightedIndex.value < flatResults.value.length
-      ? flatResults.value[highlightedIndex.value]
-      : flatResults.value[0];
+    highlightedIndex.value >= 0 && highlightedIndex.value < filteredFlatResults.value.length
+      ? filteredFlatResults.value[highlightedIndex.value]
+      : filteredFlatResults.value[0];
   if (target) {
     selectResult(target);
   }
@@ -404,7 +476,7 @@ onBeforeUnmount(() => {
 
 .mobile-search-trigger:hover {
   background: #e2e8f0;
-  color: #0f172a;
+  color: #092440;
 }
 
 .global-search-box {
@@ -427,8 +499,8 @@ onBeforeUnmount(() => {
 
 .global-search-box.focused {
   background: #ffffff;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  border-color: var(--color-primary, #103C78);
+  box-shadow: 0 0 0 3px var(--color-primary-ring, rgba(16, 60, 120, 0.16));
 }
 
 .search-icon-left {
@@ -443,7 +515,7 @@ onBeforeUnmount(() => {
 }
 
 .global-search-box.focused .search-icon-left {
-  color: #2563eb;
+  color: var(--color-primary, #103C78);
 }
 
 .global-search-input {
@@ -452,7 +524,7 @@ onBeforeUnmount(() => {
   border: none;
   background: transparent;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   outline: none;
 }
 
@@ -478,7 +550,7 @@ onBeforeUnmount(() => {
 
 .search-clear-btn:hover {
   background: #cbd5e1;
-  color: #0f172a;
+  color: #092440;
 }
 
 .search-spinner,
@@ -486,7 +558,7 @@ onBeforeUnmount(() => {
   width: 15px;
   height: 15px;
   border: 2px solid #cbd5e1;
-  border-top-color: #2563eb;
+  border-top-color: var(--color-primary, #103C78);
   border-radius: 50%;
   animation: globalSearchSpin 0.65s linear infinite;
   flex-shrink: 0;
@@ -503,7 +575,7 @@ onBeforeUnmount(() => {
   display: none;
   border: none;
   background: transparent;
-  color: #2563eb;
+  color: var(--color-primary, #103C78);
   font-size: 0.8125rem;
   font-weight: 600;
   margin-left: 0.5rem;
@@ -523,8 +595,8 @@ onBeforeUnmount(() => {
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  box-shadow: 0 14px 30px -6px rgba(15, 23, 42, 0.16), 0 4px 10px -3px rgba(15, 23, 42, 0.08);
-  z-index: 120;
+  box-shadow: 0 14px 30px -6px rgba(9, 36, 64, 0.16), 0 4px 10px -3px rgba(9, 36, 64, 0.08);
+  z-index: 1200;
   overflow: hidden;
 }
 
@@ -582,7 +654,7 @@ onBeforeUnmount(() => {
 
 .search-result-item:hover,
 .search-result-item.highlighted {
-  background: #eff6ff;
+  background: var(--color-primary-50, #eef3fa);
 }
 
 .result-icon-badge {
@@ -593,13 +665,13 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--color-blue-bg, #eef3fa);
+  color: var(--color-blue-text, #103C78);
 }
 
 .result-icon-badge.icon-learner {
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--color-blue-bg, #eef3fa);
+  color: var(--color-blue-text, #103C78);
 }
 
 .result-icon-badge.icon-module {
@@ -642,7 +714,7 @@ onBeforeUnmount(() => {
 .result-title {
   font-size: 0.85rem;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--color-navy, #092440);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -651,8 +723,8 @@ onBeforeUnmount(() => {
 .result-category-tag {
   font-size: 0.675rem;
   font-weight: 600;
-  color: #1d4ed8;
-  background: #dbeafe;
+  color: var(--color-primary, #103C78);
+  background: var(--color-primary-100, #dce6f5);
   padding: 0.1rem 0.45rem;
   border-radius: 9999px;
   white-space: nowrap;
@@ -676,7 +748,7 @@ onBeforeUnmount(() => {
 }
 
 .search-result-item.highlighted .result-arrow {
-  color: #2563eb;
+  color: var(--color-primary, #103C78);
 }
 
 .search-state-box {
@@ -770,6 +842,61 @@ onBeforeUnmount(() => {
     min-width: 0;
     max-width: none;
   }
+}
+
+.search-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.search-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.search-filter-chip:hover {
+  border-color: var(--color-primary, #103C78);
+  color: var(--color-primary, #103C78);
+  background: var(--color-primary-50, #eef3fa);
+}
+
+.search-filter-chip.active {
+  background: var(--color-primary, #103C78);
+  border-color: var(--color-primary, #103C78);
+  color: #ffffff;
+}
+
+.search-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+}
+
+.search-filter-chip.active .search-filter-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 </style>
 

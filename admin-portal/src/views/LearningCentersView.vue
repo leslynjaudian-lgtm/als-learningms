@@ -301,6 +301,7 @@
 import { ref, reactive, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
+import { useToast } from '../composables/useToast.js';
 import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
 import {
   getLearningCenters,
@@ -342,19 +343,7 @@ const form = reactive({
 });
 
 const toasts = ref([]);
-let toastId = 0;
-
-function showToast(message, type = 'success') {
-  const id = ++toastId;
-  toasts.value.push({ id, message, type, exiting: false });
-  setTimeout(() => {
-    const toast = toasts.value.find((t) => t.id === id);
-    if (toast) toast.exiting = true;
-    setTimeout(() => {
-      toasts.value = toasts.value.filter((t) => t.id !== id);
-    }, 200);
-  }, 3000);
-}
+const { showToast } = useToast();
 
 const filteredCenters = computed(() => {
   return centers.value.filter((c) => {
@@ -516,7 +505,7 @@ onMounted(async () => {
 .modal-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   line-height: 1.25;
   margin: 0;
 }
@@ -548,7 +537,7 @@ onMounted(async () => {
 
 .modal-close-btn:hover {
   background: #f1f5f9;
-  color: #0f172a;
+  color: #092440;
 }
 
 .modal-form-custom {
@@ -582,7 +571,7 @@ onMounted(async () => {
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   font-size: 0.9375rem;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
   outline: none;
@@ -591,8 +580,8 @@ onMounted(async () => {
 
 .form-input-custom:focus,
 .form-select-custom:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .form-input-custom::placeholder {
@@ -636,7 +625,7 @@ onMounted(async () => {
 
 .btn-cancel-custom:hover:not(:disabled) {
   background: #e2e8f0;
-  color: #0f172a;
+  color: #092440;
 }
 
 .btn-cancel-custom:disabled {
@@ -645,8 +634,8 @@ onMounted(async () => {
 }
 
 .btn-submit-custom {
-  background: var(--btn-primary-bg, #1d4ed8);
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
+  border: 1px solid var(--btn-primary-border, #103C78);
   color: #ffffff;
   border-radius: 8px;
   padding: 0.625rem 1.35rem;
@@ -657,8 +646,8 @@ onMounted(async () => {
 }
 
 .btn-submit-custom:hover:not(:disabled) {
-  background: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
 }
 
 .btn-submit-custom:disabled {
@@ -712,7 +701,7 @@ onMounted(async () => {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background-color: #ffffff;
   box-sizing: border-box;
 }

@@ -89,7 +89,7 @@
         </div>
 
         <!-- Error Banner -->
-        <div v-if="loginError" class="login-error-message">
+        <div v-if="loginError" class="login-error-message" role="alert">
           {{ loginError }}
         </div>
 
@@ -227,25 +227,40 @@ async function handleLogin() {
 }
 
 .teacher-login-heading {
-  margin-bottom: 0;
+  margin: 0;
 }
 
 .login-subtitle {
   margin: 0.35rem 0 0;
   font-size: 0.85rem;
-  color: #64748b;
+  color: #475569;
   line-height: 1.4;
 }
 
 .login-error-message {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #b91c1c;
+  background: #FDF2F2;
+  border: 1px solid rgba(198, 40, 40, 0.28);
+  color: #C62828;
   font-size: 0.8125rem;
+  font-weight: 500;
   padding: 0.6rem 0.85rem;
-  border-radius: 6px;
+  border-radius: 8px;
   text-align: center;
   margin-top: 0.25rem;
+  line-height: 1.4;
+}
+
+.login-success-message {
+  background: #F0F9F3;
+  border: 1px solid rgba(33, 139, 66, 0.28);
+  color: #218B42;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 0.6rem 0.85rem;
+  border-radius: 8px;
+  text-align: center;
+  margin-top: 0.25rem;
+  line-height: 1.4;
 }
 
 .forgot-modal-overlay {
@@ -255,13 +270,13 @@ async function handleLogin() {
 .forgot-modal-card {
   max-width: 480px;
   width: 94%;
-  background: #ffffff;
+  background: #FFFFFF;
   border-radius: 14px;
   overflow: hidden;
 }
 
 .forgot-modal-header {
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #E2E8F0;
   padding: 1.15rem 1.5rem;
 }
 
@@ -277,9 +292,9 @@ async function handleLogin() {
 }
 
 .forgot-security-note {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  color: #334155;
+  background: #F5F7FA;
+  border: 1px solid #D8E0EA;
+  color: #092440;
   border-radius: 8px;
   padding: 0.7rem 0.9rem;
   font-size: 0.82rem;

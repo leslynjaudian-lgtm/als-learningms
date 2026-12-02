@@ -505,15 +505,15 @@
           <div v-else-if="viewingLearner" class="details-grid">
             <div class="detail-item">
               <span class="detail-label">Last Name</span>
-              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #2563eb);">{{ viewingLearner?.lastName || '—' }}</span>
+              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #103C78);">{{ viewingLearner?.lastName || '—' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">First Name</span>
-              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #2563eb);">{{ viewingLearner?.firstName || '—' }}</span>
+              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #103C78);">{{ viewingLearner?.firstName || '—' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Middle Name</span>
-              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #2563eb);">{{ viewingLearner?.middleName || '—' }}</span>
+              <span class="detail-value" style="font-weight: 600; color: var(--color-primary, #103C78);">{{ viewingLearner?.middleName || '—' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">LRN</span>
@@ -529,7 +529,7 @@
             </div>
             <div class="detail-item">
               <span class="detail-label">Assigned Teacher</span>
-              <span class="detail-value" style="font-weight: 600; color: #1e40af;">{{ viewingLearner?.assignedTeacher || viewingLearner?.teacher || viewingLearner?.teacherName || '—' }}</span>
+              <span class="detail-value" style="font-weight: 600; color: #103C78;">{{ viewingLearner?.assignedTeacher || viewingLearner?.teacher || viewingLearner?.teacherName || '—' }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Status</span>
@@ -1079,7 +1079,7 @@ function printReportDirectly() {
 }
 
 .text-blue {
-  color: var(--color-blue-text, #1d4ed8) !important;
+  color: var(--color-blue-text, #103C78) !important;
 }
 
 /* Stats Cards */
@@ -1126,8 +1126,8 @@ function printReportDirectly() {
 }
 
 .stat-icon-blue {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
 }
 
 .stat-icon-purple {
@@ -1155,7 +1155,7 @@ function printReportDirectly() {
 .report-card-value {
   font-size: 1.625rem;
   font-weight: 800;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
   line-height: 1.2;
   margin-bottom: 0.25rem;
 }
@@ -1240,7 +1240,7 @@ function printReportDirectly() {
   width: 100%;
   padding: 0 0.85rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background-color: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
@@ -1269,8 +1269,8 @@ function printReportDirectly() {
 
 .filter-select:focus,
 .filter-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
   background-color: #ffffff;
 }
 
@@ -1281,9 +1281,9 @@ function printReportDirectly() {
   font-size: 0.875rem;
   font-weight: 600;
   border-radius: 8px;
-  background-color: var(--btn-primary-bg, #1d4ed8);
+  background-color: var(--btn-primary-bg, #103C78);
   color: #ffffff;
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #103C78);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1292,12 +1292,12 @@ function printReportDirectly() {
   white-space: nowrap;
   box-sizing: border-box;
   transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.2);
+  box-shadow: 0 1px 2px rgba(16, 60, 120, 0.2);
 }
 
 .generate-report-btn:hover:not(:disabled) {
-  background-color: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background-color: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
   /* standardized without glow */
 }
 
@@ -1555,7 +1555,7 @@ function printReportDirectly() {
 /* Action Button: View Details */
 .btn-view-details {
   background: transparent;
-  color: #1d4ed8;
+  color: #103C78;
   border: 1px solid #93c5fd;
   border-radius: 4px;
   padding: 3px 8px;
@@ -1570,9 +1570,9 @@ function printReportDirectly() {
 }
 
 .btn-view-details:hover {
-  background: #eff6ff;
-  border-color: var(--btn-primary-hover, #1e40af);
-  color: #1e40af;
+  background: #eef3fa;
+  border-color: var(--btn-primary-hover, #0D3163);
+  color: #0D3163;
 }
 
 /* Learner Name with Functional Person Icon */
@@ -1584,7 +1584,7 @@ function printReportDirectly() {
 
 .person-icon-btn,
 .btn-learner-person-icon {
-  background: var(--action-view-bg, #EFF6FF);
+  background: var(--action-view-bg, #eef3fa);
   border: 1px solid var(--action-view-border, #DCE7F6);
   padding: 3px;
   margin: 0;
@@ -1629,7 +1629,6 @@ function printReportDirectly() {
   align-items: center;
   justify-content: center;
   z-index: 1000;
-  backdrop-filter: blur(2px);
 }
 
 .modal-card {
@@ -1656,7 +1655,7 @@ function printReportDirectly() {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 700;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
 }
 
 .modal-subtitle {
@@ -1699,7 +1698,7 @@ function printReportDirectly() {
 .modal-mini-stat .val {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .modal-footer {
@@ -1737,7 +1736,7 @@ function printReportDirectly() {
 
 .detail-value {
   font-size: 0.925rem;
-  color: #0f172a;
+  color: #092440;
 }
 
 .badge-green {
@@ -1759,7 +1758,7 @@ function printReportDirectly() {
   width: 28px;
   height: 28px;
   border: 3px solid #e2e8f0;
-  border-top-color: #2563eb;
+  border-top-color: #103C78;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -1796,7 +1795,7 @@ function printReportDirectly() {
 .btn-print-report:hover {
   background-color: #f1f5f9;
   border-color: #94a3b8;
-  color: #0f172a;
+  color: #092440;
 }
 
 .btn-print-report:active {

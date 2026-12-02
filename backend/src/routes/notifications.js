@@ -34,6 +34,11 @@ function readAf2Records() {
 const router = Router();
 
 export async function resolveUserContext(req) {
+  const rawUserId = req.query?.userId ?? req.body?.userId;
+  const rawLearnerId = req.query?.learnerId ?? req.body?.learnerId;
+  const rawTeacherId = req.query?.teacherId ?? req.body?.teacherId;
+  const rawRole = String(req.query?.role ?? req.body?.role ?? '').trim().toUpperCase();
+
   // 1. Bearer Token Verification (Enforced when Authorization header is sent)
   const authHeader = req.headers?.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -50,7 +55,23 @@ export async function resolveUserContext(req) {
               learnerProfile: true,
             },
           });
-          if (user && user.status === 'ACTIVE') return user;
+          if (user && user.status === 'ACTIVE') {
+            // Verify authenticated user is not requesting another user's notifications
+            if (rawUserId && !isNaN(Number(rawUserId)) && Number(rawUserId) !== user.id) {
+              return { forbidden: true, error: 'You are not authorized to access another user\'s notifications.' };
+            }
+            if (user.role === 'TEACHER' && rawTeacherId && !isNaN(Number(rawTeacherId))) {
+              if (!user.teacherProfile || user.teacherProfile.id !== Number(rawTeacherId)) {
+                return { forbidden: true, error: 'You are not authorized to access another teacher\'s notifications.' };
+              }
+            }
+            if (user.role === 'LEARNER' && rawLearnerId && !isNaN(Number(rawLearnerId))) {
+              if (!user.learnerProfile || user.learnerProfile.id !== Number(rawLearnerId)) {
+                return { forbidden: true, error: 'You are not authorized to access another learner\'s notifications.' };
+              }
+            }
+            return user;
+          }
         }
       } catch (_err) {
         // Token was provided but invalid/expired -> strictly reject, do not fall back to query spoofing
@@ -70,15 +91,10 @@ export async function resolveUserContext(req) {
         learnerProfile: true,
       },
     });
-    if (user) return user;
+    if (user && user.status === 'ACTIVE') return user;
   }
 
-  // 3. Fallback for client requests providing user identity (with strict existence validation)
-  const rawUserId = req.query?.userId ?? req.body?.userId;
-  const rawLearnerId = req.query?.learnerId ?? req.body?.learnerId;
-  const rawTeacherId = req.query?.teacherId ?? req.body?.teacherId;
-  const rawRole = String(req.query?.role ?? req.body?.role ?? '').trim().toUpperCase();
-
+  // 3. Fallback for client requests providing user identity (with strict existence & relationship validation)
   if (rawUserId && !isNaN(Number(rawUserId))) {
     const user = await prisma.user.findUnique({
       where: { id: Number(rawUserId) },
@@ -88,7 +104,15 @@ export async function resolveUserContext(req) {
         learnerProfile: true,
       },
     });
-    if (user && (!rawRole || user.role === rawRole)) return user;
+    if (user && user.status === 'ACTIVE' && (!rawRole || user.role === rawRole)) {
+      if (rawRole === 'TEACHER' && rawTeacherId && !isNaN(Number(rawTeacherId))) {
+        if (user.teacherProfile && user.teacherProfile.id === Number(rawTeacherId)) {
+          return user;
+        }
+        return null;
+      }
+      return user;
+    }
 
     // Fallback: if caller passed learner profile ID in userId parameter
     if (!rawLearnerId && rawRole === 'LEARNER') {
@@ -96,7 +120,7 @@ export async function resolveUserContext(req) {
         where: { id: Number(rawUserId) },
         include: { user: true },
       });
-      if (learner?.user) {
+      if (learner?.user && learner.user.status === 'ACTIVE') {
         return {
           ...learner.user,
           learnerProfile: learner,
@@ -110,7 +134,7 @@ export async function resolveUserContext(req) {
       where: { id: Number(rawTeacherId) },
       include: { user: true },
     });
-    if (teacher?.user) {
+    if (teacher?.user && teacher.user.status === 'ACTIVE') {
       return {
         ...teacher.user,
         teacherProfile: teacher,
@@ -123,7 +147,7 @@ export async function resolveUserContext(req) {
       where: { id: Number(rawLearnerId) },
       include: { user: true },
     });
-    if (learner?.user) {
+    if (learner?.user && learner.user.status === 'ACTIVE') {
       return {
         ...learner.user,
         learnerProfile: learner,
@@ -146,25 +170,53 @@ export async function resolveUserContext(req) {
  * Build recipient-specific notifications for the authenticated user (Read-Only query)
  */
 export async function buildUserNotifications(user) {
-  const userId = Number(user.id);
-  const role = user.role;
+  const userId = Number(user?.id);
+  const role = user?.role;
+  if (!userId || !role) {
+    return {
+      userId: null,
+      role: null,
+      unreadCount: 0,
+      eligibleUnreadCount: 0,
+      shouldAnimateBell: false,
+      notifications: [],
+    };
+  }
 
   // 1. Fetch read statuses for this recipient
-  const reads = await prisma.notificationRead.findMany({
-    where: { userId },
-    select: { notificationKey: true, readAt: true },
-  });
+  let reads = [];
+  try {
+    reads = await prisma.notificationRead.findMany({
+      where: { userId },
+      select: { notificationKey: true, readAt: true },
+    });
+  } catch (err) {
+    console.warn('[Notifications] Could not fetch notification reads:', err.message);
+  }
   const readMap = new Map(reads.map((r) => [r.notificationKey, r.readAt]));
 
   // 2. Query role-based and recipient-specific notifications from MySQL
-  const rawNotifications = await prisma.notification.findMany({
-    where: {
-      targetUserId: userId,
-      targetRole: role,
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 100,
-  });
+  let rawNotifications = [];
+  try {
+    rawNotifications = await prisma.notification.findMany({
+      where: {
+        targetUserId: userId,
+        targetRole: role,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  } catch (err) {
+    console.warn('[Notifications] Could not fetch notifications:', err.message);
+    return {
+      userId,
+      role,
+      unreadCount: 0,
+      eligibleUnreadCount: 0,
+      shouldAnimateBell: false,
+      notifications: [],
+    };
+  }
 
   // 3. Deduplicate and filter out stale legacy placeholder records
   const seenSources = new Set();
@@ -289,7 +341,9 @@ export async function buildUserNotifications(user) {
 
   // 5. Format notification records with actual metadata
   const formatted = [];
+  const staleNotificationIds = [];
   const now = new Date();
+  let cachedAf2Records = null;
 
   for (const n of uniqueNotifications) {
     let title = n.title;
@@ -310,13 +364,13 @@ export async function buildUserNotifications(user) {
       }
 
       if (!sId || !scheduleMap.has(sId)) {
-        await prisma.notification.delete({ where: { id: n.id } }).catch(() => {});
+        staleNotificationIds.push(n.id);
         continue;
       }
 
       const sched = scheduleMap.get(sId);
       if (sched.status === 'Cancelled') {
-        await prisma.notification.delete({ where: { id: n.id } }).catch(() => {});
+        staleNotificationIds.push(n.id);
         continue;
       }
 
@@ -326,7 +380,7 @@ export async function buildUserNotifications(user) {
           (!sched.teacherId && !sched.createdByUserId) ||
           (sched.createdByUserId === userId && sched.createdByRole === 'ADMIN');
         if (!isAdminRelevant) {
-          await prisma.notification.delete({ where: { id: n.id } }).catch(() => {});
+          staleNotificationIds.push(n.id);
           continue;
         }
       } else if (role === 'TEACHER') {
@@ -334,7 +388,7 @@ export async function buildUserNotifications(user) {
           sched.teacherId === user.teacherProfile?.id ||
           sched.createdByUserId === userId;
         if (!isTeacherRelevant) {
-          await prisma.notification.delete({ where: { id: n.id } }).catch(() => {});
+          staleNotificationIds.push(n.id);
           continue;
         }
       }
@@ -356,13 +410,13 @@ export async function buildUserNotifications(user) {
       }
 
       if (!aId || !announcementMap.has(aId)) {
-        await prisma.notification.delete({ where: { id: n.id } }).catch(() => {});
+        staleNotificationIds.push(n.id);
         continue;
       }
 
       ann = announcementMap.get(aId);
       if (ann.status !== 'PUBLISHED') {
-        await prisma.notification.delete({ where: { id: n.id } }).catch(() => {});
+        staleNotificationIds.push(n.id);
         continue;
       }
       if (ann.scheduledAt && new Date(ann.scheduledAt) > now) continue;
@@ -382,7 +436,7 @@ export async function buildUserNotifications(user) {
     else if (n.sourceType === 'module') {
       const mId = Number(n.sourceId);
       if (!mId || !moduleMap.has(mId) || moduleMap.get(mId).status === 'ARCHIVED') {
-        await prisma.notification.delete({ where: { id: n.id } }).catch(() => {});
+        staleNotificationIds.push(n.id);
         continue;
       }
     }
@@ -391,7 +445,7 @@ export async function buildUserNotifications(user) {
     else if (n.sourceType === 'submission') {
       const subId = Number(n.sourceId);
       if (!subId || !submissionMap.has(subId)) {
-        await prisma.notification.delete({ where: { id: n.id } }).catch(() => {});
+        staleNotificationIds.push(n.id);
         continue;
       }
     }
@@ -408,7 +462,10 @@ export async function buildUserNotifications(user) {
         recId = String(n.sourceId);
       }
 
-      const allAf2 = readAf2Records();
+      if (cachedAf2Records === null) {
+        cachedAf2Records = readAf2Records();
+      }
+      const allAf2 = cachedAf2Records;
       let matchedRecord = null;
       if (recId) {
         matchedRecord = allAf2.find((r) => String(r.id) === String(recId));
@@ -472,9 +529,12 @@ export async function buildUserNotifications(user) {
       }
     }
 
-    const resolvedIso = resolvedTimestamp instanceof Date
-      ? resolvedTimestamp.toISOString()
-      : (resolvedTimestamp ? new Date(resolvedTimestamp).toISOString() : new Date().toISOString());
+    const parsedDate = resolvedTimestamp instanceof Date
+      ? resolvedTimestamp
+      : (resolvedTimestamp ? new Date(resolvedTimestamp) : new Date());
+    const resolvedIso = !isNaN(parsedDate.getTime())
+      ? parsedDate.toISOString()
+      : new Date().toISOString();
 
     const key = n.notificationKey || `notif:${n.id}`;
     const isRead = readMap.has(key);
@@ -496,6 +556,13 @@ export async function buildUserNotifications(user) {
       relativeTime: formatRelativeTime(resolvedTimestamp, n.updatedAt || ann?.updatedAt),
       createdAt: resolvedIso,
     });
+  }
+
+  // Batch clean up stale notifications in the background without blocking or throwing
+  if (staleNotificationIds.length > 0) {
+    prisma.notification
+      .deleteMany({ where: { id: { in: staleNotificationIds } } })
+      .catch(() => {});
   }
 
   // 6. For learners, include any published announcements matching their audience not yet in notifications
@@ -616,18 +683,12 @@ export async function buildUserNotifications(user) {
 // GET /api/notifications
 // Retrieve recipient-scoped notifications
 // ---------------------
-let hasRunStartupCleanup = false;
-
 router.get('/', async (req, res, next) => {
   try {
-    if (!hasRunStartupCleanup) {
-      hasRunStartupCleanup = true;
-      cleanupLegacyNotificationDuplicates().catch((err) =>
-        console.error('[NotificationCleanup] background cleanup error:', err)
-      );
-    }
-
     const user = await resolveUserContext(req);
+    if (user?.forbidden) {
+      return res.status(403).json({ error: user.error || 'Access denied.' });
+    }
     if (!user) {
       return res.json({
         userId: null,
@@ -642,7 +703,15 @@ router.get('/', async (req, res, next) => {
     const result = await buildUserNotifications(user);
     res.json(result);
   } catch (err) {
-    next(err);
+    console.error('[Notifications] GET /api/notifications error:', err);
+    return res.json({
+      userId: null,
+      role: null,
+      unreadCount: 0,
+      eligibleUnreadCount: 0,
+      shouldAnimateBell: false,
+      notifications: [],
+    });
   }
 });
 

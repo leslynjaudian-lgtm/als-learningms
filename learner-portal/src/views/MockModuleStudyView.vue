@@ -535,7 +535,7 @@
       <!-- No Pre-Test Questions Configured -->
       <div v-if="preTestQuestions.length === 0" class="score-summary-box">
         <div class="score-icon-badge">
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#165dfc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
             <polyline points="22 4 12 14.01 9 11.01"/>
           </svg>
@@ -958,21 +958,10 @@
           </p>
         </div>
 
-        <!-- Toast Feedback Alert -->
-        <transition name="fade">
-          <div v-if="toastMessage" class="files-toast-alert" role="status">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-              <polyline points="22 4 12 14.01 9 11.01"/>
-            </svg>
-            <span>{{ toastMessage }}</span>
-          </div>
-        </transition>
-
         <!-- Finalized Notice if Teacher checked work -->
         <div v-if="isReviewFinalized" class="review-finalized-banner">
           <div class="banner-icon-col">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#165dfc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10"/>
               <line x1="12" y1="16" x2="12" y2="12"/>
               <line x1="12" y1="8" x2="12.01" y2="8"/>
@@ -1035,7 +1024,7 @@
           />
 
           <div class="dropzone-icon">
-            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#165dfc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="17 8 12 3 7 8"/>
               <line x1="12" y1="3" x2="12" y2="15"/>
@@ -1082,7 +1071,7 @@
                     class="file-img-preview"
                   />
                   <div v-else class="file-pdf-thumb">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                       <polyline points="14 2 14 8 20 8"/>
                     </svg>
@@ -1183,8 +1172,18 @@
     </template>
 
     <!-- Warning Modal: No File Attached -->
-    <div v-if="showNoFileWarningModal" class="custom-modal-overlay" @click.self="showNoFileWarningModal = false">
-      <div class="custom-modal-box no-file-modal-box" role="alertdialog" aria-modal="true" aria-labelledby="no-file-modal-title">
+    <ConfirmModal
+      :open="showNoFileWarningModal"
+      title="No File Attached"
+      message="Wala pa kay na-upload nga file. I-upload una ang picture o file sa imong activity before mag-submit."
+      confirm-text="OK"
+      role="alertdialog"
+      title-id="no-file-modal-title"
+      :single-action="true"
+      @confirm="showNoFileWarningModal = false"
+      @cancel="showNoFileWarningModal = false"
+    >
+      <template #icon>
         <div class="warning-icon-circle" aria-hidden="true">
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
@@ -1192,125 +1191,61 @@
             <line x1="12" y1="17" x2="12.01" y2="17"/>
           </svg>
         </div>
-        <h3 id="no-file-modal-title" class="custom-modal-title">No File Attached</h3>
-        <p class="custom-modal-text">
-          Wala pa kay na-upload nga file. I-upload una ang picture o file sa imong activity before mag-submit.
-        </p>
-        <div class="custom-modal-actions no-file-modal-actions">
-          <button
-            type="button"
-            class="modal-btn modal-primary-btn"
-            @click="showNoFileWarningModal = false"
-          >
-            OK
-          </button>
-        </div>
-      </div>
-    </div>
+      </template>
+    </ConfirmModal>
 
     <!-- Confirmation Modal: Submit Activity -->
-    <div v-if="showSubmitConfirmModal" class="custom-modal-overlay" @click.self="!isSubmittingActivity && (showSubmitConfirmModal = false)">
-      <div class="custom-modal-box" role="dialog" aria-modal="true" aria-labelledby="submit-modal-title">
-        <h3 id="submit-modal-title" class="custom-modal-title">Submit Activity?</h3>
-        <p class="custom-modal-text">Ready na ba imong activity? Ma-send na kini sa imong teacher.</p>
-        <div class="custom-modal-actions centered-modal-actions">
-          <button
-            type="button"
-            class="modal-btn modal-cancel-btn"
-            :disabled="isSubmittingActivity"
-            @click="showSubmitConfirmModal = false"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="modal-btn modal-primary-btn"
-            :disabled="isSubmittingActivity"
-            @click="confirmSubmitActivities"
-          >
-            <span>{{ isSubmittingActivity ? 'Submitting...' : 'I-submit' }}</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmModal
+      :open="showSubmitConfirmModal"
+      title="Submit Activity?"
+      message="Ready na ba imong activity? Ma-send na kini sa imong teacher."
+      cancel-text="Cancel"
+      :confirm-text="isSubmittingActivity ? 'Submitting...' : 'I-submit'"
+      title-id="submit-modal-title"
+      :loading="isSubmittingActivity"
+      @cancel="showSubmitConfirmModal = false"
+      @confirm="confirmSubmitActivities"
+    />
 
     <!-- Confirmation Modal: Unsubmit Activity -->
-    <div v-if="showUnsubmitConfirmModal" class="custom-modal-overlay" @click.self="!isUnsubmitting && (showUnsubmitConfirmModal = false)">
-      <div class="custom-modal-box" role="dialog" aria-modal="true" aria-labelledby="unsubmit-modal-title">
-        <h3 id="unsubmit-modal-title" class="custom-modal-title">Unsubmit Activity?</h3>
-        <p class="custom-modal-text">Pwede na nimo i-edit imong files. Ayaw kalimot og submit balik.</p>
-        <div class="custom-modal-actions centered-modal-actions">
-          <button
-            type="button"
-            class="modal-btn modal-cancel-btn"
-            :disabled="isUnsubmitting"
-            @click="showUnsubmitConfirmModal = false"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="modal-btn modal-primary-btn"
-            :disabled="isUnsubmitting"
-            @click="confirmUnsubmitActivity"
-          >
-            <span>{{ isUnsubmitting ? 'Updating...' : 'I-Unsubmit' }}</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmModal
+      :open="showUnsubmitConfirmModal"
+      title="Unsubmit Activity?"
+      message="Pwede na nimo i-edit imong files. Ayaw kalimot og submit balik."
+      cancel-text="Cancel"
+      :confirm-text="isUnsubmitting ? 'Updating...' : 'I-Unsubmit'"
+      title-id="unsubmit-modal-title"
+      :loading="isUnsubmitting"
+      @cancel="showUnsubmitConfirmModal = false"
+      @confirm="confirmUnsubmitActivity"
+    />
 
     <!-- Confirmation Modal: Delete File -->
-    <div v-if="fileToRemove !== null" class="custom-modal-overlay" @click.self="cancelRemoveFile">
-      <div class="custom-modal-box delete-confirm-modal-box" role="dialog" aria-modal="true" aria-labelledby="remove-modal-title">
-        <h3 id="remove-modal-title" class="custom-modal-title">Delete File?</h3>
-        <p class="custom-modal-text">Sure ka nga gusto nimo i-delete kini nga file?</p>
-        <div class="custom-modal-actions">
-          <button
-            type="button"
-            class="modal-btn modal-cancel-btn"
-            :disabled="isUpdatingFiles"
-            @click="cancelRemoveFile"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="modal-btn modal-danger-btn"
-            :disabled="isUpdatingFiles"
-            @click="confirmRemoveFile"
-          >
-            <span>{{ isUpdatingFiles ? 'Deleting...' : 'Delete' }}</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmModal
+      :open="fileToRemove !== null"
+      title="Delete File?"
+      message="Sure ka nga gusto nimo i-delete kini nga file?"
+      cancel-text="Cancel"
+      :confirm-text="isUpdatingFiles ? 'Deleting...' : 'Delete'"
+      variant="danger"
+      title-id="remove-modal-title"
+      :loading="isUpdatingFiles"
+      @cancel="cancelRemoveFile"
+      @confirm="confirmRemoveFile"
+    />
 
     <!-- Confirmation Modal: Unsaved Files Before Leaving Module -->
-    <div v-if="showUnsavedLeaveModal" class="custom-modal-overlay" @click.self="cancelLeaveModule">
-      <div class="custom-modal-box" role="dialog" aria-modal="true" aria-labelledby="unsaved-modal-title">
-        <h3 id="unsaved-modal-title" class="custom-modal-title">Ibilin ang mga Wala pa Mapasa nga File?</h3>
-        <p class="custom-modal-text">
-          Naa kay napili nga file nga wala pa mapasa. Kon mobiya ka karon, mawala kini.
-        </p>
-        <div class="custom-modal-actions">
-          <button
-            type="button"
-            class="modal-btn modal-cancel-btn"
-            @click="cancelLeaveModule"
-          >
-            Pabilin
-          </button>
-          <button
-            type="button"
-            class="modal-btn modal-danger-btn"
-            @click="confirmLeaveModule"
-          >
-            Biyai
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmModal
+      :open="showUnsavedLeaveModal"
+      title="Ibilin ang mga Wala pa Mapasa nga File?"
+      message="Naa kay napili nga file nga wala pa mapasa. Kon mobiya ka karon, mawala kini."
+      cancel-text="Pabilin"
+      confirm-text="Biyai"
+      variant="danger"
+      title-id="unsaved-modal-title"
+      @cancel="cancelLeaveModule"
+      @confirm="confirmLeaveModule"
+    />
 
     <!-- PDF Viewer Overlay for Uploaded PDFs -->
     <div v-if="previewingFile && isPdfFile(previewingFile)" class="pdf-preview-fullscreen-overlay" role="dialog" aria-modal="true">
@@ -1326,63 +1261,65 @@
     </div>
 
     <!-- Preview Modal: View Image or Other File -->
-    <div v-else-if="previewingFile" class="custom-modal-overlay" @click.self="closeFilePreview">
-      <div class="preview-modal-box" role="dialog" aria-modal="true">
-        <div class="preview-modal-header">
-          <span class="preview-file-title" :title="previewingFile.name">{{ previewingFile.name }}</span>
-          <button
-            type="button"
-            class="preview-close-btn"
-            @click="closeFilePreview"
-            aria-label="Sirado ang preview"
-          >
-            &times;
-          </button>
-        </div>
-        <div class="preview-modal-body">
-          <img
-            v-if="isImageFile(previewingFile)"
-            :src="previewingFile.previewUrl || resolveFileUrl(previewingFile.fileUrl)"
-            :alt="previewingFile.name"
-            class="preview-img-full"
-          />
-          <div v-else class="preview-doc-box">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/>
-            </svg>
-            <p class="preview-doc-name">{{ previewingFile.name }}</p>
-            <p class="preview-doc-sub">{{ formatFileSize(previewingFile.size) }}</p>
+    <Teleport to="body">
+      <div v-if="previewingFile && !isPdfFile(previewingFile)" class="custom-modal-overlay" @click.self="closeFilePreview">
+        <div class="preview-modal-box" role="dialog" aria-modal="true">
+          <div class="preview-modal-header">
+            <span class="preview-file-title" :title="previewingFile.name">{{ previewingFile.name }}</span>
+            <button
+              type="button"
+              class="preview-close-btn"
+              @click="closeFilePreview"
+              aria-label="Close preview"
+            >
+              &times;
+            </button>
+          </div>
+          <div class="preview-modal-body">
+            <img
+              v-if="isImageFile(previewingFile)"
+              :src="previewingFile.previewUrl || resolveFileUrl(previewingFile.fileUrl)"
+              :alt="previewingFile.name"
+              class="preview-img-full"
+            />
+            <div v-else class="preview-doc-box">
+              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+              </svg>
+              <p class="preview-doc-name">{{ previewingFile.name }}</p>
+              <p class="preview-doc-sub">{{ formatFileSize(previewingFile.size) }}</p>
+              <a
+                v-if="previewingFile.fileUrl || previewingFile.previewUrl"
+                :href="previewingFile.previewUrl || resolveFileUrl(previewingFile.fileUrl)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-primary open-in-tab-btn"
+              >
+                Ablihi ang File
+              </a>
+            </div>
+          </div>
+          <div class="preview-modal-footer">
             <a
               v-if="previewingFile.fileUrl || previewingFile.previewUrl"
               :href="previewingFile.previewUrl || resolveFileUrl(previewingFile.fileUrl)"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="btn-primary open-in-tab-btn"
+              :download="previewingFile.name"
+              class="modal-btn modal-download-btn"
             >
-              Ablihi ang File
+              I-download
             </a>
+            <button
+              type="button"
+              class="modal-btn modal-cancel-btn"
+              @click="closeFilePreview"
+            >
+              Close
+            </button>
           </div>
         </div>
-        <div class="preview-modal-footer">
-          <a
-            v-if="previewingFile.fileUrl || previewingFile.previewUrl"
-            :href="previewingFile.previewUrl || resolveFileUrl(previewingFile.fileUrl)"
-            :download="previewingFile.name"
-            class="modal-btn modal-download-btn"
-          >
-            I-download
-          </a>
-          <button
-            type="button"
-            class="modal-btn modal-cancel-btn"
-            @click="closeFilePreview"
-          >
-            Sirado
-          </button>
-        </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -1391,7 +1328,9 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
 import api from '../api/axios';
 import MockPdfViewer from '../components/MockPdfViewer.vue';
+import { useToast } from '../composables/useToast.js';
 import AssessmentResultsReview from '../components/AssessmentResultsReview.vue';
+import ConfirmModal from '../components/ConfirmModal.vue';
 import {
   calculateReadingProgressPercent,
   isReadingStepCompleted,
@@ -1420,6 +1359,7 @@ import { useBisayaTranslation } from '../composables/useBisayaTranslation.js';
 
 const {
   getEntry: getTranslation,
+  prefetchModuleTranslations,
   toggleTextTranslation,
   toggleQuestionTranslation,
 } = useBisayaTranslation();
@@ -1958,19 +1898,14 @@ function evaluateDeadlinePassed(rawDeadline) {
   return false;
 }
 
-let toastTimer = null;
+const { showToast: triggerPortalToast } = useToast();
 
-function showToast(msg, duration = 3000) {
-  if (toastTimer) {
-    clearTimeout(toastTimer);
+function showToast(msg, durationOrType = 3500) {
+  if (typeof durationOrType === 'string') {
+    triggerPortalToast(msg, durationOrType);
+  } else {
+    triggerPortalToast(msg, 'success', durationOrType || 3500);
   }
-  toastMessage.value = msg;
-  toastTimer = setTimeout(() => {
-    if (toastMessage.value === msg) {
-      toastMessage.value = '';
-    }
-    toastTimer = null;
-  }, duration);
 }
 
 const showUnsavedLeaveModal = ref(false);
@@ -3262,6 +3197,9 @@ async function fetchModuleData() {
     }
     const mod = res.data?.data || res.data;
     moduleData.value = mod;
+    if (mod?.id) {
+      prefetchModuleTranslations(mod.id);
+    }
 
     // Load strictly learner-scoped local progress (for in-progress quiz selections/view preferences only)
     const local = loadProgress();
@@ -3610,7 +3548,7 @@ onUnmounted(() => {
 .error-msg {
   font-size: 0.95rem;
   font-weight: 600;
-  color: #dc2626;
+  color: #ef4444;
   max-width: 380px;
   margin: 0;
 }
@@ -3639,7 +3577,7 @@ onUnmounted(() => {
   font-family: inherit;
   font-size: 0.875rem;
   font-weight: 700;
-  color: #2563eb;
+  color: #165dfc;
   background: none;
   border: none;
   padding: 0.45rem 0.6rem 0.45rem 0;
@@ -3652,7 +3590,7 @@ onUnmounted(() => {
 }
 
 .module-back-btn:hover {
-  color: #1d4ed8;
+  color: #165dfc;
 }
 
 .module-back-btn:active {
@@ -3696,7 +3634,7 @@ onUnmounted(() => {
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.05em;
-  color: #2563eb;
+  color: #165dfc;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
   padding: 0.15rem 0.5rem;
@@ -4384,7 +4322,7 @@ onUnmounted(() => {
 .pdf-tag {
   font-size: 0.6rem;
   font-weight: 800;
-  color: #dc2626;
+  color: #ef4444;
   line-height: 1;
 }
 
@@ -4550,7 +4488,7 @@ onUnmounted(() => {
   border-radius: 10px;
   background: #fef2f2;
   border: 1px solid #fecaca;
-  color: #dc2626;
+  color: #ef4444;
   cursor: pointer;
   flex-shrink: 0;
   padding: 0;
@@ -4570,7 +4508,7 @@ onUnmounted(() => {
 }
 
 .file-delete-x-btn:focus-visible {
-  outline: 2px solid #dc2626;
+  outline: 2px solid #ef4444;
   outline-offset: 2px;
 }
 
@@ -4620,7 +4558,7 @@ onUnmounted(() => {
   font-size: 0.875rem;
   font-weight: 600;
   border-radius: 8px;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
   border: none;
   cursor: pointer;
@@ -4706,13 +4644,20 @@ onUnmounted(() => {
 .custom-modal-overlay {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
   background: rgba(15, 23, 42, 0.6);
   backdrop-filter: blur(2px);
-  z-index: 1000;
+  -webkit-backdrop-filter: blur(2px);
+  z-index: 10000;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
 }
 
 .custom-modal-box {
@@ -4772,7 +4717,7 @@ onUnmounted(() => {
 }
 
 .modal-danger-btn {
-  background: #dc2626;
+  background: #ef4444;
   color: #ffffff;
 }
 
@@ -5018,7 +4963,7 @@ onUnmounted(() => {
   padding: 0.15rem 0.5rem;
   border-radius: 9999px;
   background: #eff6ff;
-  color: #1d4ed8;
+  color: #165dfc;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -5127,7 +5072,7 @@ onUnmounted(() => {
 
 .module-deadline-status.tone-expired .module-deadline-main,
 .module-deadline-status.tone-expired .module-deadline-extra {
-  color: #dc2626;
+  color: #ef4444;
 }
 
 .module-instructions-inline {
@@ -5226,7 +5171,7 @@ onUnmounted(() => {
 .header-progress-percent {
   font-size: 0.825rem;
   font-weight: 700;
-  color: #2563eb;
+  color: #165dfc;
 }
 
 .header-progress-track {
@@ -5239,7 +5184,7 @@ onUnmounted(() => {
 
 .header-progress-fill {
   height: 100%;
-  background: #2563eb;
+  background: #165dfc;
   border-radius: 9999px;
   transition: width 0.3s ease;
 }
@@ -5271,7 +5216,7 @@ onUnmounted(() => {
   height: 28px;
   border-radius: 6px;
   background: #eff6ff;
-  color: #2563eb;
+  color: #165dfc;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5332,11 +5277,11 @@ onUnmounted(() => {
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.04);
+  box-shadow: 0 1px 2px rgba(22, 93, 252, 0.04);
 }
 
 .activities-info-icon-wrap {
-  color: #2563eb;
+  color: #165dfc;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5401,8 +5346,8 @@ onUnmounted(() => {
 
 /* Highlight only the current available step with subtle blue border */
 .activity-card.is-active-step {
-  border: 2px solid #2563eb;
-  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.08);
+  border: 2px solid #165dfc;
+  box-shadow: 0 1px 4px rgba(22, 93, 252, 0.08);
 }
 
 /* Completed step: light gray border (NO green border or green background!) */
@@ -5442,7 +5387,7 @@ onUnmounted(() => {
 
 .card-icon-badge.badge-active {
   background: #eff6ff;
-  color: #2563eb;
+  color: #165dfc;
 }
 
 /* Small green check icon on completed */
@@ -5517,7 +5462,7 @@ onUnmounted(() => {
 
 .card-status-pill.status-in-progress {
   background: #eff6ff;
-  color: #2563eb;
+  color: #165dfc;
   border: 1px solid #bfdbfe;
 }
 
@@ -5578,7 +5523,7 @@ onUnmounted(() => {
 .card-reading-progress {
   font-size: 0.775rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #165dfc;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
   padding: 0.2rem 0.5rem;
@@ -5619,9 +5564,9 @@ onUnmounted(() => {
 }
 
 .activity-btn.btn-primary {
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
-  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
+  border: 1.5px solid var(--btn-primary-border, #165dfc);
 }
 
 .activity-btn.btn-primary:hover:not(:disabled) {
@@ -5649,7 +5594,7 @@ onUnmounted(() => {
 }
 
 .btn-primary {
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
   border: none;
 }
@@ -5661,7 +5606,7 @@ onUnmounted(() => {
 .btn-outline {
   background: #ffffff;
   color: #165dfc;
-  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
+  border: 1.5px solid var(--btn-primary-border, #165dfc);
 }
 
 .btn-outline:hover:not(:disabled) {
@@ -5820,14 +5765,14 @@ onUnmounted(() => {
 .results-score-val {
   font-size: 1.25rem;
   font-weight: 800;
-  color: #1d4ed8;
+  color: #165dfc;
   line-height: 1;
 }
 
 .results-score-percent {
   font-size: 0.85rem;
   font-weight: 700;
-  color: #2563eb;
+  color: #165dfc;
 }
 
 .results-score-confirm {
@@ -6134,7 +6079,7 @@ onUnmounted(() => {
 
 .review-opt-item.chosen-wrong .review-opt-circle {
   background: #fee2e2;
-  border-color: #dc2626;
+  border-color: #ef4444;
 }
 
 .review-opt-text {
@@ -6150,7 +6095,7 @@ onUnmounted(() => {
 .review-feedback-card {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-left: 3px solid #2563eb;
+  border-left: 3px solid #165dfc;
   border-radius: 6px;
   padding: 0.65rem 0.85rem;
   font-size: 0.825rem;
@@ -6546,7 +6491,7 @@ onUnmounted(() => {
   padding: 0.15rem 0.5rem;
   border-radius: 9999px;
   background: #eff6ff;
-  color: #1d4ed8;
+  color: #165dfc;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -6655,7 +6600,7 @@ onUnmounted(() => {
 
 .module-deadline-status.tone-expired .module-deadline-main,
 .module-deadline-status.tone-expired .module-deadline-extra {
-  color: #dc2626;
+  color: #ef4444;
 }
 
 .module-instructions-inline {
@@ -6737,7 +6682,7 @@ onUnmounted(() => {
 .header-progress-percent {
   font-size: 0.825rem;
   font-weight: 700;
-  color: #2563eb;
+  color: #165dfc;
 }
 
 .header-progress-track {
@@ -6750,7 +6695,7 @@ onUnmounted(() => {
 
 .header-progress-fill {
   height: 100%;
-  background: #2563eb;
+  background: #165dfc;
   border-radius: 9999px;
   transition: width 0.3s ease;
 }
@@ -6780,7 +6725,7 @@ onUnmounted(() => {
 }
 
 .activities-info-icon-wrap {
-  color: #2563eb;
+  color: #165dfc;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6842,7 +6787,7 @@ onUnmounted(() => {
 }
 
 .activity-card.is-active-step {
-  border: 2px solid #2563eb;
+  border: 2px solid #165dfc;
 }
 
 .activity-card.is-completed {
@@ -6879,7 +6824,7 @@ onUnmounted(() => {
 
 .card-icon-badge.badge-active {
   background: #eff6ff;
-  color: #2563eb;
+  color: #165dfc;
 }
 
 .card-icon-badge.badge-completed {
@@ -6953,7 +6898,7 @@ onUnmounted(() => {
 
 .card-status-pill.status-in-progress {
   background: #eff6ff;
-  color: #2563eb;
+  color: #165dfc;
   border: 1px solid #bfdbfe;
 }
 
@@ -7017,7 +6962,7 @@ onUnmounted(() => {
 .card-reading-progress {
   font-size: 0.775rem;
   font-weight: 600;
-  color: #2563eb;
+  color: #165dfc;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
   padding: 0.2rem 0.5rem;
@@ -7043,14 +6988,14 @@ onUnmounted(() => {
 
 .card-review-pill.is-reviewed {
   background: #eff6ff;
-  color: #1d4ed8;
+  color: #165dfc;
   border-color: #bfdbfe;
 }
 
 .card-deadline-closed {
   font-size: 0.72rem;
   font-weight: 700;
-  color: #dc2626;
+  color: #ef4444;
 }
 
 .card-deadline-date {
@@ -7085,9 +7030,9 @@ onUnmounted(() => {
 }
 
 .activity-btn.btn-primary {
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
-  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
+  border: 1.5px solid var(--btn-primary-border, #165dfc);
 }
 
 .activity-btn.btn-primary:hover:not(:disabled) {
@@ -7196,7 +7141,7 @@ onUnmounted(() => {
   padding: 0.75rem 1.25rem;
   background: #ffffff;
   color: #165dfc;
-  border: 1.5px solid var(--btn-primary-border, #1d4ed8);
+  border: 1.5px solid var(--btn-primary-border, #165dfc);
   border-radius: 12px;
   font-size: 0.95rem;
   font-weight: 700;
@@ -7243,7 +7188,7 @@ onUnmounted(() => {
 }
 
 .modal-primary-btn {
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
   border: none;
 }
@@ -7283,7 +7228,7 @@ onUnmounted(() => {
 .opt-bisaya-sub {
   font-size: 0.84rem;
   font-weight: 600;
-  color: #1d4ed8;
+  color: #165dfc;
   background: #eff6ff;
   border-radius: 6px;
   padding: 0.2rem 0.5rem;

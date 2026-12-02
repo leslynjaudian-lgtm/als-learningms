@@ -401,7 +401,7 @@ onMounted(() => {
 }
 
 .breadcrumb-link {
-  color: #2563eb;
+  color: #103C78;
   text-decoration: none;
   font-weight: 500;
 }
@@ -415,7 +415,7 @@ onMounted(() => {
 }
 
 .breadcrumb-current {
-  color: #0f172a;
+  color: #092440;
   font-weight: 600;
 }
 
@@ -449,8 +449,8 @@ onMounted(() => {
   width: 48px;
   height: 48px;
   border-radius: 10px;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -459,7 +459,7 @@ onMounted(() => {
 .center-title {
   font-size: 1.5rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -491,7 +491,7 @@ onMounted(() => {
 .btn-back-outline:hover {
   background: #f8fafc;
   border-color: #94a3b8;
-  color: #0f172a;
+  color: #092440;
 }
 
 /* Detail Metrics Grid */
@@ -519,7 +519,7 @@ onMounted(() => {
 .metric-value {
   font-size: 0.95rem;
   line-height: 1.4;
-  color: #0f172a;
+  color: #092440;
   word-break: break-word;
 }
 
@@ -532,7 +532,7 @@ onMounted(() => {
 }
 
 .text-blue {
-  color: #2563eb;
+  color: #103C78;
 }
 
 @media (max-width: 768px) {
@@ -563,7 +563,7 @@ onMounted(() => {
 .card-title {
   font-size: 1.125rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.25rem;
 }
 
@@ -575,8 +575,8 @@ onMounted(() => {
 
 .count-pill {
   padding: 0.25rem 0.65rem;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #eef3fa;
+  color: #103C78;
   border-radius: 9999px;
   font-size: 0.75rem;
   font-weight: 600;
@@ -627,7 +627,7 @@ onMounted(() => {
 }
 
 .col-name {
-  color: #0f172a;
+  color: #092440;
 }
 
 .text-muted {
@@ -669,7 +669,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--action-view-border, #DCE7F6);
-  background: var(--action-view-bg, #EFF6FF);
+  background: var(--action-view-bg, #eef3fa);
   border-radius: 6px;
   color: var(--action-view-color, #4169A8);
   text-decoration: none;
@@ -705,11 +705,11 @@ onMounted(() => {
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: #eff6ff;
+  background: #eef3fa;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #2563eb;
+  color: #103C78;
   margin-bottom: 1rem;
 }
 
@@ -729,7 +729,7 @@ onMounted(() => {
 .state-title {
   font-size: 1.1rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.35rem;
 }
 
@@ -747,7 +747,7 @@ onMounted(() => {
 .empty-title {
   font-size: 1.125rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.35rem;
 }
 
@@ -771,7 +771,7 @@ onMounted(() => {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: #eff6ff;
+  background: #eef3fa;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -781,7 +781,7 @@ onMounted(() => {
 .learners-empty-state h3 {
   font-size: 1rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.25rem;
 }
 
@@ -794,7 +794,7 @@ onMounted(() => {
 .btn-primary {
   display: inline-block;
   padding: 0.5rem 1rem;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   border-radius: 6px;
   font-weight: 600;
@@ -803,6 +803,6 @@ onMounted(() => {
 }
 
 .btn-primary:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
 }
 </style>

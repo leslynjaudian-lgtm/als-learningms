@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
 }
 
 .rte-wrapper.is-focused {
-  border-color: #2563eb;
+  border-color: #103C78;
   background: #ffffff;
 }
 
@@ -214,7 +214,7 @@ onBeforeUnmount(() => {
   font-size: 0.875rem;
   font-family: inherit;
   line-height: 1.55;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
   outline: none;
   box-sizing: border-box;
@@ -288,12 +288,12 @@ onBeforeUnmount(() => {
 
 .rte-tool-btn:hover {
   background: #e2e8f0;
-  color: #0f172a;
+  color: #092440;
 }
 
 .rte-tool-btn.is-active {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #dce6f5;
+  color: #103C78;
 }
 
 .rte-toolbar-sep {

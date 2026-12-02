@@ -289,11 +289,11 @@ model Module {
   updatedAt        DateTime        @updatedAt @map("updated_at")
 
   // Relations
-  pages           ModulePage[]
-  assessments     Assessment[]
-  learnerProgress LearnerProgress[]
-  assignments     ModuleAssignment[]
-  submissions     Submission[]
+  pages                ModulePage[]
+  assessments          Assessment[]
+  learnerProgress      LearnerProgress[]
+  assignments          ModuleAssignment[]
+  submissions          Submission[]
 
   @@map("modules")
 }
@@ -691,6 +691,7 @@ model LearnerSchoolYearAssignment {
   teacherAssignmentId Int?                         @map("teacher_assignment_id")
   teacherAssignment   TeacherSchoolYearAssignment? @relation(fields: [teacherAssignmentId], references: [id], onDelete: SetNull)
   level               AlsLevel                     @default(JUNIOR)
+  enrollmentStatus    String                       @default("Active") @map("enrollment_status") @db.VarChar(50)
   continuationStatus  ContinuationStatus           @default(CONTINUING) @map("continuation_status")
   remarks             String?                      @db.VarChar(255)
   createdAt           DateTime                     @default(now()) @map("created_at")
@@ -701,4 +702,48 @@ model LearnerSchoolYearAssignment {
   @@index([learningCenterId])
   @@index([teacherId])
   @@map("learner_school_year_assignments")
+}
+
+model TranslationCache {
+  id                     Int      @id @default(autoincrement())
+  cacheKey               String   @unique @map("cache_key") @db.VarChar(64)
+  sourceHash             String   @map("source_hash") @db.VarChar(64)
+  sourceLanguage         String   @default("auto") @map("source_language") @db.VarChar(20)
+  targetLanguage         String   @default("ceb_Latn") @map("target_language") @db.VarChar(20)
+  originalText           String   @map("original_text") @db.Text
+  translatedText         String   @map("translated_text") @db.Text
+  detectedSourceLanguage String?  @map("detected_source_language") @db.VarChar(20)
+  alreadyTargetLanguage  Boolean  @default(false) @map("already_target_language")
+  moduleId               Int?     @map("module_id")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  @@index([moduleId])
+  @@index([sourceHash])
+  @@map("translation_cache")
+}
+
+// ==========================================
+// 17. MULTILINGUAL WORD DEFINITION CACHE
+// ==========================================
+
+model WordDefinitionCache {
+  id                Int      @id @default(autoincrement())
+  word              String   @db.VarChar(100)
+  displayWord       String   @map("display_word") @db.VarChar(100)
+  language          String   @db.VarChar(20)
+  partOfSpeech      String?  @map("part_of_speech") @db.VarChar(50)
+  definition        String   @db.Text
+  bisayaMeaning     String?  @map("bisaya_meaning") @db.Text
+  englishEquivalent String?  @map("english_equivalent") @db.VarChar(255)
+  example           String?  @db.Text
+  sensesJson        String?  @map("senses_json") @db.LongText
+  source            String   @db.VarChar(120)
+  retrievedAt       DateTime @default(now()) @map("retrieved_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([word, language])
+  @@index([word])
+  @@map("word_definition_cache")
 }

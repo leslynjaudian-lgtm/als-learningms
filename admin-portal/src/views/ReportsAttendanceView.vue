@@ -174,7 +174,7 @@ onMounted(loadCenters);
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background-color: #ffffff;
   box-sizing: border-box;
 }

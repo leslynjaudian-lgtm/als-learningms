@@ -7,6 +7,10 @@ import { handleModuleFileUpload } from '../middleware/uploadMiddleware.js';
 import { calculateModuleProgress, syncLearnerModuleProgress } from '../utils/progressCalculator.js';
 import { getLearnerPagesRead, saveLearnerPagesRead, setLearnerPagesRead, getLearnerReadingState, saveLearnerReadingState } from '../utils/readingPagesStore.js';
 import { notifyModulePublished } from '../services/notificationService.js';
+import {
+  invalidateModuleTranslationCache,
+  scheduleModulePretranslation,
+} from '../services/translationService.js';
 import { parseManilaDeadline, isSubmissionDeadlinePassed } from '../utils/dateUtils.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import { formatLearningArea, normalizeLearningAreaStatus } from './learningAreas.js';
@@ -19,6 +23,20 @@ import {
 } from '../utils/schoolYearHelper.js';
 
 const router = Router();
+
+// Idempotency cache for POST /api/modules to prevent duplicate modules on client timeout/retry
+// Key: `${teacherId}:${clientRequestId}` -> { expiresAt, inFlightPromise?, moduleId? }
+const recentModuleCreationCache = new Map();
+const MODULE_IDEMPOTENCY_TTL_MS = 15 * 60 * 1000;
+
+function pruneExpiredModuleCreationCache() {
+  const now = Date.now();
+  for (const [k, entry] of recentModuleCreationCache.entries()) {
+    if (!entry.inFlightPromise && entry.expiresAt <= now) {
+      recentModuleCreationCache.delete(k);
+    }
+  }
+}
 
 // Build a clean, readable filename for downloaded PDF modules (e.g. Science_LS2.pdf)
 function buildReadablePdfFilename(m) {
@@ -1200,8 +1218,10 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
       postTestInstructions,
       teacherId: explicitTeacherId,
       isAllLearners,
+      targetLearnerIds,
       assignedLearnerIds,
       sourceArchivedModuleId,
+      clientRequestId,
     } = req.body;
 
     const activeSy = await getActiveSchoolYear();
@@ -1321,115 +1341,214 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
     // Official Module Code comes directly from the validated LearningArea record
     const finalModuleCode = officialCode;
 
-    // Create the Module record (sanitize rich-text instructions)
-    const resolvedInstructions = sanitizeInstructionsHtml(instructions !== undefined ? instructions : description);
-    const newModule = await prisma.module.create({
-      data: {
-        title: title.trim(),
-        code: finalModuleCode,
-        description: resolvedInstructions,
-        instructions: resolvedInstructions,
-        activitiesRelated: activitiesRelated?.trim() || null,
-        dateStarted: dateStarted ? new Date(dateStarted) : null,
-        dateEnded: dateEnded ? new Date(dateEnded) : null,
-        learningAreaId: resolvedAreaId,
-        teacherId: resolvedTeacherId,
-        learningCenterId: resolvedCenterId,
-        schoolYearId: activeSy?.id || null,
-        targetLevel: alsLevel,
-        fileUrl: resolvedFileUrl,
-        coverImageUrl: coverImageUrl?.trim() || null,
-        status: status || 'PUBLISHED',
-      },
-    });
+    // Idempotency check: prevent duplicate modules if the teacher retries after a network/client timeout
+    const rawIdempotencyKey = String(
+      clientRequestId || req.headers['x-idempotency-key'] || ''
+    ).trim();
+    const idempotencyCacheKey = rawIdempotencyKey
+      ? `${resolvedTeacherId}:${rawIdempotencyKey}`
+      : null;
 
-    // 1. Save Learning Material / Notes (ModulePage)
-    const resolvedReadingInstructions = (readingInstructions !== undefined ? readingInstructions : learningNotes)?.trim() || '';
-    if (resolvedReadingInstructions) {
-      await prisma.modulePage.create({
-        data: {
-          moduleId: newModule.id,
-          pageNumber: 1,
-          title: `${title.trim()} - Notes`,
-          content: resolvedReadingInstructions,
-          mediaUrl: fileUrl?.trim() || null,
-        },
-      });
-    }
-
-    // 2. Save Pre-Test Questions & Options
-    if (normalizedPreQuestions.length > 0) {
-      await syncModuleAssessment({
-        moduleId: newModule.id,
-        teacherId: resolvedTeacherId,
-        moduleTitle: title.trim(),
-        type: 'PRE_TEST',
-        questions: normalizedPreQuestions,
-        instructions: preTestInstructions,
-      });
-    }
-
-    // 3. Save Post-Test Questions & Options
-    if (normalizedPostQuestions.length > 0) {
-      await syncModuleAssessment({
-        moduleId: newModule.id,
-        teacherId: resolvedTeacherId,
-        moduleTitle: title.trim(),
-        type: 'POST_TEST',
-        questions: normalizedPostQuestions,
-        instructions: postTestInstructions,
-      });
-    }
-
-    // 4. Save Learner Assignment Recipients
-    const shouldAssignToAll = isAllLearners === true || isAllLearners === 'true';
-    if (!shouldAssignToAll && Array.isArray(assignedLearnerIds) && assignedLearnerIds.length > 0) {
-      try {
-        await prisma.$executeRawUnsafe('UPDATE modules SET assigned_to_all = 0 WHERE id = ?', newModule.id);
-      } catch (e) {
-        // ignore
-      }
-      const uniqueLIds = [...new Set(assignedLearnerIds.map((x) => parseInt(x, 10)).filter((x) => !isNaN(x)))];
-      for (const lId of uniqueLIds) {
-        await prisma.moduleAssignment.create({
-          data: {
-            moduleId: newModule.id,
-            learnerId: lId,
-            schoolYearId: activeSy?.id || null,
+    if (idempotencyCacheKey) {
+      pruneExpiredModuleCreationCache();
+      const existingEntry = recentModuleCreationCache.get(idempotencyCacheKey);
+      if (existingEntry?.inFlightPromise) {
+        try {
+          const inflightModule = await existingEntry.inFlightPromise;
+          if (inflightModule) {
+            return res.status(200).json(formatModule(inflightModule, req.user));
+          }
+        } catch (_err) {
+          // Previous attempt failed; allow this retry to proceed cleanly
+        }
+      } else if (existingEntry?.moduleId) {
+        const alreadyCreated = await prisma.module.findUnique({
+          where: { id: existingEntry.moduleId },
+          include: {
+            learningArea: true,
+            teacher: { select: { id: true, fullName: true } },
+            learningCenter: { select: { id: true, name: true } },
+            pages: { select: { id: true, pageNumber: true, content: true } },
+            assessments: {
+              include: {
+                questions: { include: { options: true } },
+              },
+            },
+            assignments: true,
+            _count: { select: { pages: true, assessments: true, assignments: true } },
           },
         });
-      }
-    } else {
-      try {
-        await prisma.$executeRawUnsafe('UPDATE modules SET assigned_to_all = 1 WHERE id = ?', newModule.id);
-      } catch (e) {
-        // ignore
+        if (alreadyCreated) {
+          return res.status(200).json(formatModule(alreadyCreated, req.user));
+        }
       }
     }
 
-    // Fetch full module with all relations to return
-    const completeModule = await prisma.module.findUnique({
-      where: { id: newModule.id },
-      include: {
-        learningArea: true,
-        teacher: { select: { id: true, fullName: true } },
-        learningCenter: { select: { id: true, name: true } },
-        pages: true,
-        assessments: {
-          include: {
-            questions: {
-              include: { options: true },
+    // Create the Module and all child relations in batched nested writes for fast response
+    const resolvedInstructions = sanitizeInstructionsHtml(instructions !== undefined ? instructions : description);
+    const resolvedReadingInstructions = (readingInstructions !== undefined ? readingInstructions : learningNotes)?.trim() || '';
+
+    const assessmentsToCreate = [];
+    if (normalizedPreQuestions.length > 0) {
+      const preDesc = preTestInstructions != null && String(preTestInstructions).trim()
+        ? String(preTestInstructions).trim()
+        : null;
+      assessmentsToCreate.push({
+        teacherId: resolvedTeacherId,
+        title: `${title.trim()} - Pre-Test`,
+        type: 'PRE_TEST',
+        description: preDesc,
+        questions: {
+          create: normalizedPreQuestions.map((q, i) => ({
+            questionText: q.questionText,
+            questionType: 'MULTIPLE_CHOICE',
+            points: 1,
+            explanation: q.explanation || null,
+            correctFeedback: q.correctFeedback || null,
+            incorrectFeedback: q.incorrectFeedback || null,
+            sortOrder: i + 1,
+            options: {
+              create: q.options.map((opt, j) => ({
+                optionText: opt.optionText,
+                isCorrect: Boolean(opt.isCorrect),
+                sortOrder: j + 1,
+              })),
+            },
+          })),
+        },
+      });
+    }
+
+    if (normalizedPostQuestions.length > 0) {
+      const postDesc = postTestInstructions != null && String(postTestInstructions).trim()
+        ? String(postTestInstructions).trim()
+        : null;
+      assessmentsToCreate.push({
+        teacherId: resolvedTeacherId,
+        title: `${title.trim()} - Post-Test`,
+        type: 'POST_TEST',
+        description: postDesc,
+        questions: {
+          create: normalizedPostQuestions.map((q, i) => ({
+            questionText: q.questionText,
+            questionType: 'MULTIPLE_CHOICE',
+            points: 1,
+            explanation: q.explanation || null,
+            correctFeedback: q.correctFeedback || null,
+            incorrectFeedback: q.incorrectFeedback || null,
+            sortOrder: i + 1,
+            options: {
+              create: q.options.map((opt, j) => ({
+                optionText: opt.optionText,
+                isCorrect: Boolean(opt.isCorrect),
+                sortOrder: j + 1,
+              })),
+            },
+          })),
+        },
+      });
+    }
+
+    const shouldAssignToAll = isAllLearners === true || isAllLearners === 'true';
+    const uniqueLearnerIds = !shouldAssignToAll && Array.isArray(assignedLearnerIds)
+      ? [...new Set(assignedLearnerIds.map((x) => parseInt(x, 10)).filter((x) => !isNaN(x)))]
+      : [];
+
+    const creationPromise = (async () => {
+      const created = await prisma.module.create({
+        data: {
+          title: title.trim(),
+          code: finalModuleCode,
+          description: resolvedInstructions,
+          instructions: resolvedInstructions,
+          activitiesRelated: activitiesRelated?.trim() || null,
+          dateStarted: dateStarted ? new Date(dateStarted) : null,
+          dateEnded: dateEnded ? new Date(dateEnded) : null,
+          learningAreaId: resolvedAreaId,
+          teacherId: resolvedTeacherId,
+          learningCenterId: resolvedCenterId,
+          schoolYearId: activeSy?.id || null,
+          targetLevel: alsLevel,
+          fileUrl: resolvedFileUrl,
+          coverImageUrl: coverImageUrl?.trim() || null,
+          status: status || 'PUBLISHED',
+          ...(resolvedReadingInstructions
+            ? {
+                pages: {
+                  create: {
+                    pageNumber: 1,
+                    title: `${title.trim()} - Notes`,
+                    content: resolvedReadingInstructions,
+                    mediaUrl: fileUrl?.trim() || null,
+                  },
+                },
+              }
+            : {}),
+          ...(assessmentsToCreate.length > 0
+            ? { assessments: { create: assessmentsToCreate } }
+            : {}),
+          ...(uniqueLearnerIds.length > 0
+            ? {
+                assignments: {
+                  create: uniqueLearnerIds.map((lId) => ({
+                    learnerId: lId,
+                    schoolYearId: activeSy?.id || null,
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: {
+          learningArea: true,
+          teacher: { select: { id: true, fullName: true } },
+          learningCenter: { select: { id: true, name: true } },
+          pages: { select: { id: true, pageNumber: true, content: true } },
+          assessments: {
+            include: {
+              questions: {
+                include: { options: true },
+              },
             },
           },
+          assignments: true,
+          _count: { select: { pages: true, assessments: true, assignments: true } },
         },
-        assignments: true,
-        pages: { select: { id: true, pageNumber: true, content: true } },
-        _count: { select: { pages: true, assessments: true, assignments: true } },
-      },
-    });
+      });
+
+      const assignedFlag = uniqueLearnerIds.length > 0 ? 0 : 1;
+      await prisma
+        .$executeRawUnsafe('UPDATE modules SET assigned_to_all = ? WHERE id = ?', assignedFlag, created.id)
+        .catch(() => {});
+
+      return created;
+    })();
+
+    if (idempotencyCacheKey) {
+      recentModuleCreationCache.set(idempotencyCacheKey, {
+        inFlightPromise: creationPromise,
+        expiresAt: Date.now() + MODULE_IDEMPOTENCY_TTL_MS,
+      });
+    }
+
+    let completeModule;
+    try {
+      completeModule = await creationPromise;
+      if (idempotencyCacheKey) {
+        recentModuleCreationCache.set(idempotencyCacheKey, {
+          moduleId: completeModule.id,
+          expiresAt: Date.now() + MODULE_IDEMPOTENCY_TTL_MS,
+        });
+      }
+    } catch (creationErr) {
+      if (idempotencyCacheKey) {
+        recentModuleCreationCache.delete(idempotencyCacheKey);
+      }
+      throw creationErr;
+    }
 
     if (completeModule.status === 'PUBLISHED') {
       notifyModulePublished(completeModule.id).catch((e) => console.error('[Modules] notifyModulePublished error:', e));
+      scheduleModulePretranslation(completeModule.id);
     }
 
     if (resolvedTeacherId) {
@@ -1842,6 +1961,13 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
 
     if (updatedModule.status === 'PUBLISHED') {
       notifyModulePublished(updatedModule.id).catch((e) => console.error('[Modules] notifyModulePublished error:', e));
+      invalidateModuleTranslationCache(updatedModule.id)
+        .then(() => scheduleModulePretranslation(updatedModule.id))
+        .catch((e) => console.error('[Modules] translation cache refresh error:', e));
+    } else {
+      invalidateModuleTranslationCache(updatedModule.id).catch((e) =>
+        console.error('[Modules] translation cache invalidation error:', e)
+      );
     }
 
     if (updatedModule.teacherId) {

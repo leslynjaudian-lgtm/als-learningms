@@ -1,17 +1,5 @@
 <template>
   <div class="page-container settings-page">
-    <!-- Toast notifications -->
-    <div class="toast-container" v-if="toasts.length > 0">
-      <div
-        v-for="toast in toasts"
-        :key="toast.id"
-        class="toast"
-        :class="[`toast-${toast.type}`, { 'toast-exit': toast.exiting }]"
-      >
-        {{ toast.message }}
-      </div>
-    </div>
-
     <!-- Standardized Page Header -->
     <PageHeader
       title="Settings"
@@ -180,9 +168,6 @@
           <h3 class="subsection-title">Change Password</h3>
         </div>
 
-        <div v-if="passwordSuccessMessage" class="password-alert password-alert-success" role="status">
-          {{ passwordSuccessMessage }}
-        </div>
         <div v-if="passwordErrors.general" class="password-alert password-alert-error" role="alert">
           {{ passwordErrors.general }}
         </div>
@@ -252,12 +237,15 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
 import api from '../api/axios.js';
 import { useAdminSession } from '../composables/useAdminSession.js';
+import { useToast } from '../composables/useToast.js';
 import PasswordInputField from '../components/PasswordInputField.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 
+const router = useRouter();
 const activeSection = ref('profile');
 
 function resetAllPasswordVisibility() {
@@ -278,19 +266,8 @@ watch(activeSection, () => {
   resetAllPasswordVisibility();
 });
 
-// --- Toast Feedback ---
-const toasts = ref([]);
-function showToast(message, type = 'success') {
-  const id = Date.now() + Math.random();
-  const toastObj = { id, message, type, exiting: false };
-  toasts.value.push(toastObj);
-  setTimeout(() => {
-    toastObj.exiting = true;
-    setTimeout(() => {
-      toasts.value = toasts.value.filter((t) => t.id !== id);
-    }, 250);
-  }, 3200);
-}
+// --- Toast Feedback (shared portal toast) ---
+const { showToast } = useToast();
 
 // --- My Profile State ---
 
@@ -656,8 +633,20 @@ async function updatePassword() {
     resetAllPasswordVisibility();
     resetPasswordErrors();
 
-    passwordSuccessMessage.value = 'Password updated successfully.';
-    showToast('Password updated successfully.');
+    passwordSuccessMessage.value =
+      'Password updated successfully. Signing you out so you can log in with your new password...';
+    showToast('Password updated successfully. Redirecting to sign in...');
+
+    setTimeout(() => {
+      try {
+        localStorage.removeItem('als_admin_token');
+        localStorage.removeItem('als_admin_authenticated');
+        localStorage.removeItem('als_admin_user');
+      } catch {
+        // ignore storage errors
+      }
+      router.replace('/');
+    }, 1800);
   } catch (err) {
     const backendError =
       err.response?.data?.error ||
@@ -741,14 +730,14 @@ onMounted(() => {
 }
 
 .tab-btn:hover {
-  color: var(--color-primary, #1e40af);
+  color: var(--color-primary, #0D3163);
   background: none;
 }
 
 .tab-btn.active {
-  color: var(--color-primary, #1e40af);
+  color: var(--color-primary, #0D3163);
   font-weight: 600;
-  border-bottom-color: var(--color-primary, #1e40af);
+  border-bottom-color: var(--color-primary, #0D3163);
   background: none;
 }
 
@@ -803,7 +792,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0f172a;
+  background: #092440;
 }
 
 .avatar-photo-img {
@@ -818,7 +807,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0f172a;
+  background: #092440;
   color: #ffffff;
 }
 
@@ -834,7 +823,7 @@ onMounted(() => {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--color-primary);
-  background: var(--color-primary-50, #eff6ff);
+  background: var(--color-primary-50, #eef3fa);
   padding: 0.2rem 0.65rem;
   border-radius: var(--radius-full);
   margin-bottom: 1.25rem;
@@ -1020,12 +1009,12 @@ onMounted(() => {
   }
 }
 
-/* Toast styling */
+/* Toast styling (positioned below sticky header; global styles in main.css handle teleported container) */
 .toast-container {
   position: fixed;
-  top: 1.25rem;
+  top: calc(var(--header-height, 64px) + 0.875rem);
   right: 1.5rem;
-  z-index: 2500;
+  z-index: 9999;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;

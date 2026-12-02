@@ -46,7 +46,6 @@ defineEmits(['confirm', 'cancel']);
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(4px);
   z-index: 9999;
   display: flex;
   align-items: center;
@@ -103,7 +102,7 @@ defineEmits(['confirm', 'cancel']);
 .signout-title {
   font-size: 1.3rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.35rem 0;
 }
 
@@ -150,6 +149,6 @@ defineEmits(['confirm', 'cancel']);
 }
 
 .btn-signout-cancel:hover {
-  color: #0f172a;
+  color: #092440;
 }
 </style>

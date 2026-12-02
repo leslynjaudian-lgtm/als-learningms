@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import prisma from '../config/prisma.js';
-import { optionalAuth } from '../middleware/authMiddleware.js';
+import { optionalAuth, authenticate } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
@@ -360,37 +360,30 @@ router.get('/admin', optionalAuth, async (req, res, next) => {
 // - Announcements
 // - Learner Records
 // -------------------------------------------------------------
-router.get('/teacher', optionalAuth, async (req, res, next) => {
+router.get('/teacher', authenticate, async (req, res, next) => {
   try {
-    const { teacherId: queryTeacherId = '' } = req.query;
+    const { teacherId: queryTeacherId = '', category: requestedCategory = '' } = req.query;
 
-    // 1. Strict Teacher Authentication & Data Isolation
+    // 1. Strict Teacher Authentication & Data Isolation (backend enforced)
     let resolvedTeacherId = null;
 
-    if (req.user) {
-      if (req.user.role === 'TEACHER') {
-        const parsedQueryTid = queryTeacherId ? parseInt(String(queryTeacherId), 10) : null;
-        if (parsedQueryTid && !isNaN(parsedQueryTid) && parsedQueryTid !== req.user.profileId) {
-          return res.status(403).json({
-            error: 'Access denied. You cannot search records belonging to another teacher.',
-          });
-        }
-        resolvedTeacherId = req.user.profileId;
-      } else if (req.user.role === 'ADMIN' && queryTeacherId) {
-        const parsedQueryTid = parseInt(String(queryTeacherId), 10);
-        if (!isNaN(parsedQueryTid)) {
-          resolvedTeacherId = parsedQueryTid;
-        }
-      } else {
+    if (req.user.role === 'TEACHER') {
+      const parsedQueryTid = queryTeacherId ? parseInt(String(queryTeacherId), 10) : null;
+      if (parsedQueryTid && !isNaN(parsedQueryTid) && parsedQueryTid !== req.user.profileId) {
         return res.status(403).json({
-          error: 'Access denied. This search endpoint is restricted to ALS Teachers.',
+          error: 'Access denied. You cannot search records belonging to another teacher.',
         });
       }
-    } else if (queryTeacherId) {
+      resolvedTeacherId = req.user.profileId;
+    } else if (req.user.role === 'ADMIN' && queryTeacherId) {
       const parsedQueryTid = parseInt(String(queryTeacherId), 10);
       if (!isNaN(parsedQueryTid)) {
         resolvedTeacherId = parsedQueryTid;
       }
+    } else {
+      return res.status(403).json({
+        error: 'Access denied. This search endpoint is restricted to ALS Teachers.',
+      });
     }
 
     if (!resolvedTeacherId) {
@@ -669,14 +662,27 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
         };
       });
 
-    const categories = [
+    const normalizedCategory = String(requestedCategory || '').trim().toLowerCase();
+    const allCategories = [
       { category: 'My Learners', type: 'learner', items: matchedLearners },
-      { category: 'Modules', type: 'module', items: matchedModules },
       { category: 'Learning Centers', type: 'learning_center', items: matchedCenters },
-      { category: 'Schedules', type: 'schedule', items: matchedSchedules },
-      { category: 'Announcements', type: 'announcement', items: matchedAnnouncements },
+      { category: 'Modules', type: 'module', items: matchedModules },
       { category: 'Learner Records', type: 'record', items: matchedRecords },
-    ].filter((group) => group.items.length > 0);
+      { category: 'Announcements', type: 'announcement', items: matchedAnnouncements },
+      { category: 'Schedules', type: 'schedule', items: matchedSchedules },
+    ];
+
+    const categories = allCategories
+      .filter((group) => {
+        if (group.items.length === 0) return false;
+        if (normalizedCategory && normalizedCategory !== 'all') {
+          return (
+            group.type === normalizedCategory ||
+            group.category.toLowerCase() === normalizedCategory
+          );
+        }
+        return true;
+      });
 
     const flatResults = categories.flatMap((group) => group.items);
 

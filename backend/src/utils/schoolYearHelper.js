@@ -128,3 +128,44 @@ export async function canTeacherAccessLearnerInSchoolYear(teacherId, learnerId, 
   });
   return Boolean(direct);
 }
+
+/**
+ * Checks whether a record belongs to the target schoolYear.
+ * - If record.schoolYearId is set: strictly requires exact ID match.
+ * - If record.schoolYearId is null (legacy record): only matches if dateValue falls
+ *   within [schoolYear.startDate, schoolYear.endDate] (and when an archived school year
+ *   exists, never matches dates before schoolYear.startDate).
+ */
+export function belongsToSchoolYear(record, schoolYear, dateValue = null, hasArchivedSchoolYears = false) {
+  if (!schoolYear) return true;
+  if (record && record.schoolYearId != null && record.schoolYearId !== '') {
+    return Number(record.schoolYearId) === Number(schoolYear.id);
+  }
+  if (!dateValue) {
+    return !hasArchivedSchoolYears;
+  }
+  const ts = new Date(dateValue).getTime();
+  if (isNaN(ts)) return !hasArchivedSchoolYears;
+
+  const startTs = schoolYear.startDate ? new Date(schoolYear.startDate).getTime() : null;
+  const endTs = schoolYear.endDate ? new Date(schoolYear.endDate).getTime() + 86400000 - 1 : null;
+
+  if (startTs != null && ts < startTs) return false;
+  if (endTs != null && ts > endTs) return false;
+  return true;
+}
+
+/**
+ * Returns the earliest timestamp (ms) for activity/announcement logs belonging to schoolYear.
+ * When archived school years exist, uses activatedAt (if available) or startDate so historical
+ * registrations and announcements from prior school years do not appear as new SY activities.
+ */
+export function getSchoolYearActivityBoundary(schoolYear, hasArchivedSchoolYears = false) {
+  if (!schoolYear) return 0;
+  const startTs = schoolYear.startDate ? new Date(schoolYear.startDate).getTime() : 0;
+  const activatedTs = schoolYear.activatedAt ? new Date(schoolYear.activatedAt).getTime() : 0;
+  if (hasArchivedSchoolYears && activatedTs > 0) {
+    return activatedTs;
+  }
+  return startTs || activatedTs || 0;
+}

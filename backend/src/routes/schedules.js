@@ -8,6 +8,7 @@ import {
   notifyScheduleCanceled,
 } from '../services/notificationService.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
+import { getActiveSchoolYear } from '../utils/schoolYearHelper.js';
 
 const router = Router();
 
@@ -428,6 +429,7 @@ router.post('/', authenticate, async (req, res, next) => {
       endTime
     );
 
+    const activeSy = await getActiveSchoolYear();
     const newSchedule = await prisma.schedule.create({
       data: {
         title: String(title).trim(),
@@ -438,6 +440,7 @@ router.post('/', authenticate, async (req, res, next) => {
         endTime: normalizeTime(endTime),
         learningCenterId: parsedCenterId,
         teacherId,
+        schoolYearId: activeSy?.id || null,
         createdByUserId,
         createdByRole,
         description: descText,

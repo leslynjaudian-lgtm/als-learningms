@@ -165,7 +165,7 @@
                 <span class="badge badge-info">{{ l.modulesCompleted }} / {{ l.totalModules }} Done</span>
               </td>
               <td>
-                <span style="color: #1d4ed8; font-weight: 400;">{{ l.onlineAvg }}%</span>
+                <span style="color: #103C78; font-weight: 400;">{{ l.onlineAvg }}%</span>
               </td>
               <td>
                 <span style="color: #15803d; font-weight: 400;">{{ l.f2fAvg }}%</span>

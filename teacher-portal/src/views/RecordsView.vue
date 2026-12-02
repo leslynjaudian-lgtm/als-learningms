@@ -228,18 +228,6 @@
         </div>
       </div>
 
-      <!-- Success Banner for Learner Records -->
-      <div v-if="recordsSuccessMessage" class="records-success-banner" role="status">
-        <div class="records-success-content">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-            <polyline points="22 4 12 14.01 9 11.01" />
-          </svg>
-          <span>{{ recordsSuccessMessage }}</span>
-        </div>
-        <button type="button" class="btn-dismiss-banner" @click="recordsSuccessMessage = ''">&times;</button>
-      </div>
-
       <!-- Error Banner for Learner Records -->
       <div v-if="recordsError" class="records-error-banner" role="alert">
         <span>{{ recordsError }}</span>
@@ -480,7 +468,7 @@
             <h4 class="section-h4">Uploaded Outputs</h4>
             <div v-if="viewingRecord.uploadedOutputs" class="output-preview-card">
               <div class="output-preview-icon">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#103C78" stroke-width="2">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
                   <polyline points="14 2 14 8 20 8"/>
                 </svg>
@@ -717,6 +705,16 @@
       @save="saveNewRecord"
       @clear-error="addFormError = ''"
     />
+    <!-- Delete Learner Record Confirmation Card -->
+    <DeleteConfirmModal
+      :show="showDeleteRecordModal"
+      title="Delete Learner Record"
+      :message="deleteRecordConfirmMessage"
+      confirm-text="Delete Record"
+      :loading="deletingRecordBusy"
+      @confirm="executeDeleteRecord"
+      @cancel="cancelDeleteRecord"
+    />
   </div>
 </template>
 
@@ -725,10 +723,12 @@ import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { useClcData } from '../composables/useClcData.js';
+import { useToast } from '../composables/useToast.js';
 import PageHeader from '../components/PageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import AddLearnerRecordModal from '../components/AddLearnerRecordModal.vue';
+import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
 import { getAssignedLearners } from '../api/learners.js';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { getRecords, getRecordContext, createRecord, updateRecord, deleteRecord } from '../api/records.js';
@@ -736,6 +736,7 @@ import { getRecords, getRecordContext, createRecord, updateRecord, deleteRecord 
 const route = useRoute();
 const router = useRouter();
 const { teacherId, assignedCenters, assignedLevelOptions } = useTeacherSession();
+const { showToast } = useToast();
 
 // Reactive Filter States (Preserved when navigating into and back from Learner Records)
 const filterLearningCenter = ref('');
@@ -959,15 +960,9 @@ const editingRecord = ref(null);
 const savingRecord = ref(false);
 const addFormError = ref('');
 const editFormError = ref('');
-const recordsSuccessMessage = ref('');
-let successBannerTimer = null;
 
 function showRecordsSuccessBanner(msg) {
-  recordsSuccessMessage.value = msg;
-  if (successBannerTimer) clearTimeout(successBannerTimer);
-  successBannerTimer = setTimeout(() => {
-    recordsSuccessMessage.value = '';
-  }, 5500);
+  showToast(msg, 'success');
 }
 
 function formatScoreDisplay(score, total) {
@@ -1073,24 +1068,55 @@ async function saveEditedRecord() {
 
   editingRecord.value = null;
   await fetchRecordsForSelectedLearner();
-  showRecordsSuccessBanner('Learner record saved successfully.');
+  showToast('Learner record updated successfully.', 'success');
 }
 
-async function confirmDeleteRecord(record) {
+const showDeleteRecordModal = ref(false);
+const deletingRecordTarget = ref(null);
+const deletingRecordBusy = ref(false);
+
+const deleteRecordConfirmMessage = computed(() => {
+  const rec = deletingRecordTarget.value;
+  if (!rec) return 'Are you sure you want to delete this learner record? This action cannot be undone.';
+  const learner = rec.learnerName || selectedLearner.value?.name || 'this learner';
+  const mod = rec.moduleTitle || 'module';
+  return `Are you sure you want to delete the record for ${learner} (${mod})? This action cannot be undone.`;
+});
+
+function confirmDeleteRecord(record) {
   if (!record) return;
-  const learner = record.learnerName || selectedLearner.value?.name || 'this learner';
-  const mod = record.moduleTitle || 'module';
-  if (confirm(`Are you sure you want to delete the record for ${learner} (${mod})?`)) {
-    try {
-      await deleteRecord(record.id);
-    } catch (err) {
-      console.warn('API delete failed, updating local clcData:', err);
-    }
+  deletingRecordTarget.value = record;
+  showDeleteRecordModal.value = true;
+}
+
+function cancelDeleteRecord() {
+  if (deletingRecordBusy.value) return;
+  showDeleteRecordModal.value = false;
+  deletingRecordTarget.value = null;
+}
+
+async function executeDeleteRecord() {
+  const record = deletingRecordTarget.value;
+  if (!record || deletingRecordBusy.value) return;
+  deletingRecordBusy.value = true;
+  try {
+    await deleteRecord(record.id);
     const clcData = findClcDataForRecord(record.id);
     if (clcData) {
       clcData.deleteRecord(record.id);
     }
+    showDeleteRecordModal.value = false;
+    deletingRecordTarget.value = null;
     await fetchRecordsForSelectedLearner();
+    showToast('Learner record deleted successfully.', 'success');
+  } catch (err) {
+    console.warn('API delete failed:', err);
+    showToast(
+      err?.response?.data?.error || 'Failed to delete learner record. Please try again.',
+      'error'
+    );
+  } finally {
+    deletingRecordBusy.value = false;
   }
 }
 
@@ -1560,7 +1586,7 @@ async function saveNewRecord() {
   isAddingRecord.value = false;
   clearReviewQueryParams();
   await fetchRecordsForSelectedLearner();
-  showRecordsSuccessBanner('Learner record saved successfully.');
+  showToast('Learner record added successfully.', 'success');
 }
 </script>
 
@@ -1635,7 +1661,7 @@ async function saveNewRecord() {
   padding: 0 2.25rem 0 0.85rem;
   font-size: 0.875rem;
   font-weight: 400;
-  color: #0f172a;
+  color: #092440;
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
   appearance: none;
@@ -1650,8 +1676,8 @@ async function saveNewRecord() {
 
 .filter-select:focus {
   background-color: #ffffff;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .select-chevron {
@@ -1713,7 +1739,7 @@ async function saveNewRecord() {
 .records-card-title {
   font-size: 1.1rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -1799,7 +1825,7 @@ async function saveNewRecord() {
   border-radius: 8px;
   padding: 0 0.85rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   background: #ffffff;
   outline: none;
   width: 260px;
@@ -1814,8 +1840,8 @@ async function saveNewRecord() {
 }
 
 .records-search-input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .records-search-input.records-search-input-full {
@@ -2014,9 +2040,9 @@ async function saveNewRecord() {
 .learner-avatar-circle.lg {
   width: 44px;
   height: 44px;
-  background: #eff6ff;
-  border-color: #dbeafe;
-  color: #2563eb;
+  background: #eef3fa;
+  border-color: #dce6f5;
+  color: #103C78;
 }
 
 .learner-avatar-img {
@@ -2027,7 +2053,7 @@ async function saveNewRecord() {
 
 .learner-name-text {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .col-center-text {
@@ -2051,9 +2077,9 @@ async function saveNewRecord() {
 
 .learner-selectable-row:hover .btn-chevron-action,
 .btn-chevron-action:hover {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #2563eb;
+  background: #eef3fa;
+  border-color: #bfd2ec;
+  color: #103C78;
 }
 
 /* ============================================================ */
@@ -2087,7 +2113,7 @@ async function saveNewRecord() {
 }
 
 .breadcrumb-link-btn:hover {
-  color: #2563eb;
+  color: #103C78;
   text-decoration: underline;
 }
 
@@ -2097,7 +2123,7 @@ async function saveNewRecord() {
 
 .breadcrumb-current {
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .records-topbar-actions {
@@ -2125,7 +2151,7 @@ async function saveNewRecord() {
 .btn-back-to-records:hover {
   background: #f8fafc;
   border-color: #94a3b8;
-  color: #0f172a;
+  color: #092440;
 }
 
 .learner-info-header-card {
@@ -2159,7 +2185,7 @@ async function saveNewRecord() {
 .selected-learner-title {
   font-size: 1.3rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.15rem;
 }
 
@@ -2208,7 +2234,7 @@ async function saveNewRecord() {
   font-family: inherit;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   background: transparent;
   border: none;
   padding: 0;
@@ -2220,7 +2246,7 @@ async function saveNewRecord() {
 
 .meta-item-value.strong {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 /* Shared Table Cells */
@@ -2231,7 +2257,7 @@ async function saveNewRecord() {
 
 .col-learner-name {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .col-lrn-text {
@@ -2241,7 +2267,7 @@ async function saveNewRecord() {
 
 .col-mod-code {
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
   white-space: nowrap;
 }
 
@@ -2329,7 +2355,7 @@ async function saveNewRecord() {
 }
 
 .record-icon-btn.btn-view-act {
-  background: var(--action-view-bg, #EFF6FF) !important;
+  background: var(--action-view-bg, #eef3fa) !important;
   color: var(--action-view-color, #4169A8) !important;
   border: 1px solid var(--action-view-border, #DCE7F6) !important;
 }
@@ -2410,7 +2436,6 @@ async function saveNewRecord() {
   position: fixed;
   inset: 0;
   background-color: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(2px);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -2525,7 +2550,7 @@ async function saveNewRecord() {
 .modal-title-text {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0;
 }
 
@@ -2582,7 +2607,7 @@ async function saveNewRecord() {
 
 .summary-value {
   font-size: 0.92rem;
-  color: #0f172a;
+  color: #092440;
 }
 
 .scores-highlight-grid {
@@ -2640,7 +2665,7 @@ async function saveNewRecord() {
 .output-name {
   font-size: 0.9rem;
   font-weight: 600;
-  color: #0f172a;
+  color: #092440;
 }
 
 .output-sub {
@@ -2659,12 +2684,12 @@ async function saveNewRecord() {
 }
 
 .remarks-display-bubble {
-  background: #eff6ff;
-  border-left: 3.5px solid #2563eb;
+  background: #eef3fa;
+  border-left: 3.5px solid #103C78;
   padding: 0.85rem 1.15rem;
   border-radius: 0 8px 8px 0;
   font-size: 0.9rem;
-  color: #1e3a8a;
+  color: #092440;
   line-height: 1.5;
 }
 
@@ -2732,8 +2757,8 @@ async function saveNewRecord() {
 .form-input:focus,
 .form-select:focus,
 .form-textarea:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .form-select:disabled {
@@ -2745,7 +2770,7 @@ async function saveNewRecord() {
 .form-input.is-readonly-field {
   background-color: #f8fafc;
   border-color: #cbd5e1;
-  color: #0f172a;
+  color: #092440;
   font-weight: 500;
   cursor: default;
 }
@@ -2901,7 +2926,7 @@ async function saveNewRecord() {
 .assessment-card-title {
   font-size: 0.92rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .assessment-card-desc {
@@ -2934,34 +2959,34 @@ async function saveNewRecord() {
 }
 
 .btn-primary {
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
 }
 
 .btn-primary:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
 }
 
 .btn-add-record {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background-color: var(--btn-primary-bg, #1d4ed8);
+  background-color: var(--btn-primary-bg, #103C78);
   color: #ffffff;
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #103C78);
   padding: 0.55rem 1.15rem;
   border-radius: 8px;
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.18);
+  box-shadow: 0 1px 3px rgba(16, 60, 120, 0.18);
   transition: all 0.15s ease-in-out;
   white-space: nowrap;
 }
 
 .btn-add-record:hover {
-  background-color: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background-color: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
   transform: translateY(-1px);
   /* standardized without glow */
 }

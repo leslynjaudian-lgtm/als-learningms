@@ -264,7 +264,7 @@ defineExpose({
   display: block;
   font-size: 0.825rem;
   font-weight: 600;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
   margin-bottom: 0.4rem;
 }
 
@@ -285,7 +285,7 @@ defineExpose({
   padding: 0.55rem 2.85rem 0.55rem 0.85rem;
   font-size: 0.875rem;
   line-height: 1.4;
-  color: var(--color-text, #0f172a);
+  color: var(--color-text, #092440);
   background: #ffffff;
   border: 1px solid var(--color-border, #e2e8f0);
   border-radius: var(--radius-md, 8px);
@@ -320,8 +320,8 @@ defineExpose({
 
 .password-field-input:focus {
   outline: none;
-  border-color: var(--color-primary, #1d4ed8);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: var(--color-primary, #103C78);
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 .password-field-input.input-error {
@@ -370,14 +370,14 @@ defineExpose({
 }
 
 .password-toggle-btn:hover:not(:disabled) {
-  color: #0f172a;
+  color: #092440;
   background-color: #f1f5f9;
 }
 
 .password-toggle-btn:focus-visible {
-  outline: 2px solid var(--color-primary, #1d4ed8);
+  outline: 2px solid var(--color-primary, #103C78);
   outline-offset: 1px;
-  color: #0f172a;
+  color: #092440;
 }
 
 .password-toggle-btn:disabled {

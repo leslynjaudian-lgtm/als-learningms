@@ -1421,7 +1421,7 @@ watch(
 }
 
 .breadcrumb-link:hover {
-  color: #2563eb;
+  color: #103C78;
 }
 
 .breadcrumb-separator {
@@ -1445,7 +1445,7 @@ watch(
 .page-title {
   font-size: 1.625rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   letter-spacing: -0.02em;
   margin: 0 0 0.25rem;
 }
@@ -1460,7 +1460,7 @@ watch(
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
   border: none;
   padding: 0.625rem 1.125rem;
@@ -1468,12 +1468,12 @@ watch(
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 1px 3px rgba(16, 60, 120, 0.2);
   transition: all 0.15s ease;
 }
 
 .btn-encode-record:hover {
-  background: var(--btn-primary-hover, #1e40af);
+  background: var(--btn-primary-hover, #0D3163);
   /* standardized without glow */
   transform: translateY(-1px);
 }
@@ -1573,7 +1573,7 @@ watch(
   border-radius: 8px;
   padding: 0 0.85rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   outline: none;
   box-sizing: border-box;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -1582,9 +1582,9 @@ watch(
 
 .filter-select:focus,
 .filter-date-input:focus {
-  border-color: #2563eb;
+  border-color: #103C78;
   background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.15);
 }
 
 .filter-select:disabled {
@@ -1613,23 +1613,23 @@ watch(
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background-color: var(--btn-primary-bg, #1d4ed8);
+  background-color: var(--btn-primary-bg, #103C78);
   color: #ffffff;
-  border: 1px solid var(--btn-primary-border, #1d4ed8);
+  border: 1px solid var(--btn-primary-border, #103C78);
   font-size: 0.875rem;
   font-weight: 600;
   padding: 0 1.35rem;
   border-radius: 8px;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(29, 78, 216, 0.2);
+  box-shadow: 0 1px 3px rgba(16, 60, 120, 0.2);
   transition: all 0.15s ease;
   box-sizing: border-box;
   white-space: nowrap;
 }
 
 .btn-generate-report:hover:not(:disabled) {
-  background-color: var(--btn-primary-hover, #1e40af);
-  border-color: var(--btn-primary-hover, #1e40af);
+  background-color: var(--btn-primary-hover, #0D3163);
+  border-color: var(--btn-primary-hover, #0D3163);
   /* standardized without glow */
 }
 
@@ -1708,7 +1708,7 @@ watch(
   width: 32px;
   height: 32px;
   border: 3px solid #e2e8f0;
-  border-top-color: #2563eb;
+  border-top-color: #103C78;
   border-radius: 50%;
   margin: 0 auto 1rem;
   animation: spin 0.8s linear infinite;
@@ -1842,9 +1842,9 @@ watch(
   align-items: center;
   gap: 0.45rem;
   align-self: flex-start;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1e40af;
+  background: #eef3fa;
+  border: 1px solid #bfd2ec;
+  color: #0D3163;
   padding: 0.25rem 0.75rem;
   border-radius: 6px;
   font-size: 0.8125rem;
@@ -1858,7 +1858,7 @@ watch(
 
 .month-bar-page {
   font-weight: 600;
-  color: #1d4ed8;
+  color: #103C78;
 }
 
 /* Scroll Wrapper so Desktop & Mobile preserve exact A4 Landscape aspect ratio */
@@ -2461,7 +2461,7 @@ watch(
 .btn-print-report:hover:not(:disabled) {
   background-color: #f1f5f9;
   border-color: #94a3b8;
-  color: #0f172a;
+  color: #092440;
 }
 
 .btn-print-report:active:not(:disabled) {
@@ -2508,7 +2508,7 @@ watch(
 .modal-title-text {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
   margin: 0 0 0.25rem;
 }
 
@@ -2557,16 +2557,16 @@ watch(
   border-radius: 6px;
   padding: 0.5rem 0.75rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #092440;
   outline: none;
 }
 
 .form-input:focus,
 .form-select:focus,
 .form-textarea:focus {
-  border-color: #2563eb;
+  border-color: #103C78;
   background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.15);
 }
 
 .form-grid-2 {
@@ -2610,8 +2610,8 @@ watch(
 }
 
 .assessment-card.is-selected {
-  border-color: #2563eb;
-  background: #eff6ff;
+  border-color: #103C78;
+  background: #eef3fa;
 }
 
 .assessment-radio-circle {
@@ -2627,14 +2627,14 @@ watch(
 }
 
 .assessment-card.is-selected .assessment-radio-circle {
-  border-color: #2563eb;
+  border-color: #103C78;
 }
 
 .radio-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #2563eb;
+  background: #103C78;
 }
 
 .assessment-card-info {
@@ -2645,7 +2645,7 @@ watch(
 .assessment-card-title {
   font-size: 0.875rem;
   font-weight: 700;
-  color: #0f172a;
+  color: #092440;
 }
 
 .assessment-card-desc {
@@ -2675,7 +2675,7 @@ watch(
 }
 
 .btn-submit-record {
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #103C78);
   border: none;
   color: #ffffff;
   padding: 0.5rem 1.25rem;

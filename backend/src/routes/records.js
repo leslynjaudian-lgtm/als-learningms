@@ -810,10 +810,14 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
     const resolvedModuleId = matchedModule ? matchedModule.id : parsedModuleId;
     const af2Records = readAf2Records();
 
+    let finalLearnerName =
+      learnerName && String(learnerName).trim()
+        ? String(learnerName).trim()
+        : authoritativeLearnerName;
     let finalModuleTitle = moduleTitle ? String(moduleTitle).trim() : '';
     let finalStrandName = strandName ? String(strandName).trim() : '';
-    let finalDateStarted = dateStarted || '';
-    let finalDateFinished = dateFinished || '';
+    let finalDateStarted = dateStarted ? String(dateStarted).trim() : '';
+    let finalDateFinished = dateFinished ? String(dateFinished).trim() : '';
     let finalPreScore = preTestScore != null && preTestScore !== '' ? Number(preTestScore) : null;
     let finalPreTotal = preTestTotal != null && preTestTotal !== '' ? Number(preTestTotal) : null;
     let finalPostScore = postTestScore != null && postTestScore !== '' ? Number(postTestScore) : null;
@@ -839,92 +843,113 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
       const preAttempt = preAss?.attempts?.[0] || null;
       const postAttempt = postAss?.attempts?.[0] || null;
 
-      // Enforce authoritative submission-derived fields from the database
-      finalModuleTitle = matchedModule.title;
-      finalStrandName = matchedModule.learningArea?.name || existingAf?.strandName || '';
-      finalDateStarted =
-        existingAf?.dateStarted ||
-        (matchedModule.dateStarted
-          ? matchedModule.dateStarted.toISOString().split('T')[0]
-          : prog?.createdAt
-            ? prog.createdAt.toISOString().split('T')[0]
-            : '');
-      finalDateFinished =
-        existingAf?.dateFinished ||
-        existingAf?.dateCompleted ||
-        (matchedModule.dateEnded
-          ? matchedModule.dateEnded.toISOString().split('T')[0]
-          : latestSub?.submittedAt
-            ? latestSub.submittedAt.toISOString().split('T')[0]
-            : prog?.completedAt
-              ? prog.completedAt.toISOString().split('T')[0]
-              : '');
-
-      finalPreTotal = preAss?._count?.questions || preAttempt?.maxScore || existingAf?.preTestTotal || null;
-      finalPostTotal = postAss?._count?.questions || postAttempt?.maxScore || existingAf?.postTestTotal || null;
-      finalPreScore =
-        preAttempt?.score != null
-          ? preAttempt.score
-          : prog?.preTestScore != null
-            ? prog.preTestScore
-            : existingAf?.preTestScore != null
-              ? Number(existingAf.preTestScore)
-              : null;
-      finalPostScore =
-        postAttempt?.score != null
-          ? postAttempt.score
-          : prog?.postTestScore != null
-            ? prog.postTestScore
-            : existingAf?.postTestScore != null
-              ? Number(existingAf.postTestScore)
-              : null;
-    } else {
-      // Manual mode validation
+      // Use teacher-submitted values when provided; fall back to submission/database defaults
       if (!finalModuleTitle) {
-        return res.status(400).json({ error: 'moduleTitle is required' });
+        finalModuleTitle = matchedModule.title || existingAf?.moduleTitle || '';
       }
       if (!finalStrandName) {
-        finalStrandName = matchedModule?.learningArea?.name || '';
+        finalStrandName = matchedModule.learningArea?.name || existingAf?.strandName || '';
       }
-      if (!finalStrandName) {
-        return res.status(400).json({ error: 'Learning Strand is required' });
+      if (!finalDateStarted) {
+        finalDateStarted =
+          existingAf?.dateStarted ||
+          (matchedModule.dateStarted
+            ? matchedModule.dateStarted.toISOString().split('T')[0]
+            : prog?.createdAt
+              ? prog.createdAt.toISOString().split('T')[0]
+              : '');
       }
+      if (!finalDateFinished) {
+        finalDateFinished =
+          existingAf?.dateFinished ||
+          existingAf?.dateCompleted ||
+          (matchedModule.dateEnded
+            ? matchedModule.dateEnded.toISOString().split('T')[0]
+            : latestSub?.submittedAt
+              ? latestSub.submittedAt.toISOString().split('T')[0]
+              : prog?.completedAt
+                ? prog.completedAt.toISOString().split('T')[0]
+                : '');
+      }
+
+      if (finalPreTotal === null && (finalPreScore !== null || preAttempt?.score != null || prog?.preTestScore != null)) {
+        finalPreTotal = preAss?._count?.questions || preAttempt?.maxScore || existingAf?.preTestTotal || null;
+      }
+      if (finalPostTotal === null && (finalPostScore !== null || postAttempt?.score != null || prog?.postTestScore != null)) {
+        finalPostTotal = postAss?._count?.questions || postAttempt?.maxScore || existingAf?.postTestTotal || null;
+      }
+      if (finalPreScore === null && preTestScore === undefined) {
+        finalPreScore =
+          preAttempt?.score != null
+            ? preAttempt.score
+            : prog?.preTestScore != null
+              ? prog.preTestScore
+              : existingAf?.preTestScore != null
+                ? Number(existingAf.preTestScore)
+                : null;
+      }
+      if (finalPostScore === null && postTestScore === undefined) {
+        finalPostScore =
+          postAttempt?.score != null
+            ? postAttempt.score
+            : prog?.postTestScore != null
+              ? prog.postTestScore
+              : existingAf?.postTestScore != null
+                ? Number(existingAf.postTestScore)
+                : null;
+      }
+    }
+
+    // Shared field validation for both manual and submission modes
+    if (!finalModuleTitle) {
+      return res.status(400).json({ error: 'moduleTitle is required' });
+    }
+    if (!finalStrandName) {
+      finalStrandName = matchedModule?.learningArea?.name || '';
+    }
+    if (!finalStrandName) {
+      return res.status(400).json({ error: 'Learning Strand is required' });
+    }
+    if (!isSubmissionMode) {
       if (!finalDateStarted) {
         return res.status(400).json({ error: 'Date Started is required' });
       }
       if (!finalDateFinished) {
         return res.status(400).json({ error: 'Date Finished is required' });
       }
-      if (new Date(finalDateFinished) < new Date(finalDateStarted)) {
-        return res.status(400).json({ error: 'Date Finished cannot be earlier than Date Started' });
-      }
+    }
+    if (finalDateStarted && finalDateFinished && new Date(finalDateFinished) < new Date(finalDateStarted)) {
+      return res.status(400).json({ error: 'Date Finished cannot be earlier than Date Started' });
+    }
 
-      if (finalPreScore !== null || finalPreTotal !== null) {
-        if (
-          finalPreScore === null ||
-          finalPreTotal === null ||
-          isNaN(finalPreScore) ||
-          isNaN(finalPreTotal) ||
-          finalPreScore < 0 ||
-          finalPreTotal < 1 ||
-          finalPreScore > finalPreTotal
-        ) {
-          return res.status(400).json({ error: 'Invalid Pre-Test score or total items' });
-        }
+    if (finalPreScore !== null) {
+      if (
+        isNaN(finalPreScore) ||
+        finalPreScore < 0 ||
+        finalPreTotal === null ||
+        isNaN(finalPreTotal) ||
+        finalPreTotal < 1 ||
+        finalPreScore > finalPreTotal
+      ) {
+        return res.status(400).json({ error: 'Invalid Pre-Test score or total items' });
       }
-      if (finalPostScore !== null || finalPostTotal !== null) {
-        if (
-          finalPostScore === null ||
-          finalPostTotal === null ||
-          isNaN(finalPostScore) ||
-          isNaN(finalPostTotal) ||
-          finalPostScore < 0 ||
-          finalPostTotal < 1 ||
-          finalPostScore > finalPostTotal
-        ) {
-          return res.status(400).json({ error: 'Invalid Post-Test score or total items' });
-        }
+    } else if (finalPreTotal !== null && (isNaN(finalPreTotal) || finalPreTotal < 1)) {
+      return res.status(400).json({ error: 'Invalid Pre-Test total items' });
+    }
+
+    if (finalPostScore !== null) {
+      if (
+        isNaN(finalPostScore) ||
+        finalPostScore < 0 ||
+        finalPostTotal === null ||
+        isNaN(finalPostTotal) ||
+        finalPostTotal < 1 ||
+        finalPostScore > finalPostTotal
+      ) {
+        return res.status(400).json({ error: 'Invalid Post-Test score or total items' });
       }
+    } else if (finalPostTotal !== null && (isNaN(finalPostTotal) || finalPostTotal < 1)) {
+      return res.status(400).json({ error: 'Invalid Post-Test total items' });
     }
 
     const finalAssessment = rawAssessment;
@@ -986,6 +1011,11 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
       }
     }
 
+    const resolvedRecordSchoolYearId =
+      req.body.schoolYearId != null && req.body.schoolYearId !== ''
+        ? Number(req.body.schoolYearId)
+        : matchedModule?.schoolYearId || learner.schoolYearId || (await getActiveSchoolYear())?.id || null;
+
     let savedAf2 = null;
     if (existingAfIdx !== -1) {
       const existing = af2Records[existingAfIdx];
@@ -993,9 +1023,10 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
         ...existing,
         mode: isSubmissionMode ? 'submission' : 'manual',
         submissionId: parsedSubmissionId || existing.submissionId || null,
+        schoolYearId: existing.schoolYearId || resolvedRecordSchoolYearId,
         teacherId: teacherId || existing.teacherId,
         learnerId: parsedLearnerId,
-        learnerName: authoritativeLearnerName,
+        learnerName: finalLearnerName,
         lrn: authoritativeLrn,
         level: authoritativeLevel,
         learningCenterId: authoritativeCenterId,
@@ -1026,9 +1057,10 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
         id: newRecordId,
         mode: isSubmissionMode ? 'submission' : 'manual',
         submissionId: parsedSubmissionId || null,
+        schoolYearId: resolvedRecordSchoolYearId,
         teacherId,
         learnerId: parsedLearnerId,
-        learnerName: authoritativeLearnerName,
+        learnerName: finalLearnerName,
         lrn: authoritativeLrn,
         level: authoritativeLevel,
         learningCenterId: authoritativeCenterId,
@@ -1059,6 +1091,7 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
     writeAf2Records(af2Records);
 
     // 2. Sync to database LearnerProgress and Submission if matching module exists
+    // In submission mode, preserve original LearnerProgress preTestScore/postTestScore
     if (resolvedModuleId) {
       try {
         await prisma.learnerProgress.upsert({
@@ -1071,15 +1104,15 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
           create: {
             learnerId: parsedLearnerId,
             moduleId: resolvedModuleId,
-            preTestScore: finalPreScore,
-            postTestScore: finalPostScore,
+            preTestScore: isSubmissionMode ? null : finalPreScore,
+            postTestScore: isSubmissionMode ? null : finalPostScore,
             status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
             masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
             completedAt: finalDateFinished ? new Date(finalDateFinished) : null,
           },
           update: {
-            ...(finalPreScore !== null ? { preTestScore: finalPreScore } : {}),
-            ...(finalPostScore !== null ? { postTestScore: finalPostScore } : {}),
+            ...(!isSubmissionMode && finalPreScore !== null ? { preTestScore: finalPreScore } : {}),
+            ...(!isSubmissionMode && finalPostScore !== null ? { postTestScore: finalPostScore } : {}),
             status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
             masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
             ...(finalDateFinished ? { completedAt: new Date(finalDateFinished) } : {}),

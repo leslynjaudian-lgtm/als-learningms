@@ -88,14 +88,29 @@ app.use(errorHandler);
 // Start Server with EADDRINUSE Recovery & Graceful Shutdown
 // ---------------------
 let activeServer = null;
+let backgroundServicesStarted = false;
+const IS_NODEMON =
+  process.env.npm_lifecycle_event === 'dev' ||
+  Boolean(process.env.NODEMON) ||
+  process.argv.some((arg) => arg.toLowerCase().includes('nodemon'));
 
-function startServer(port, retriesLeft = 15) {
+function startBackgroundServices() {
+  if (backgroundServicesStarted) return;
+  backgroundServicesStarted = true;
+  startNotificationScheduler();
+  ensureLocalTranslationServiceStarted().catch((err) => {
+    console.warn('[TranslationService] Background startup warning:', err.message);
+  });
+}
+
+function startServer(port, retriesLeft = 5) {
   const srv = app.listen(port, '0.0.0.0', () => {
     activeServer = srv;
     console.log(`[ALS Backend] Server running on port ${port}`);
+    startBackgroundServices();
   });
 
-  srv.on('error', (err) => {
+  srv.on('error', async (err) => {
     if (err.code === 'EADDRINUSE' && retriesLeft > 0) {
       console.warn(
         `[ALS Backend] Port ${port} temporarily in use, retrying in 400ms (${retriesLeft} attempts left)...`
@@ -103,19 +118,33 @@ function startServer(port, retriesLeft = 15) {
       setTimeout(() => {
         startServer(port, retriesLeft - 1);
       }, 400);
+    } else if (err.code === 'EADDRINUSE') {
+      console.error(
+        `[ALS Backend] Port ${port} is already in use. Another backend instance may already be running. Exiting without starting duplicate services.`
+      );
+      try {
+        await prisma.$disconnect();
+      } catch {}
+      process.exit(1);
     } else {
       console.error('[ALS Backend] Server listen error:', err);
+      try {
+        await prisma.$disconnect();
+      } catch {}
+      process.exit(1);
     }
   });
 }
 
 startServer(PORT);
-startNotificationScheduler();
-ensureLocalTranslationServiceStarted();
 
 async function gracefulShutdown(signal) {
   try {
-    stopLocalTranslationService();
+    // Keep the local NLLB-200 process warm across Nodemon restarts;
+    // nodemon.json "quit" hook cleans it up on Ctrl+C.
+    if (!IS_NODEMON && signal !== 'SIGUSR2') {
+      stopLocalTranslationService();
+    }
     if (activeServer) {
       await new Promise((resolve) => activeServer.close(() => resolve()));
     }

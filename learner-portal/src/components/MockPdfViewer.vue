@@ -4,7 +4,8 @@
     :class="{
       'controls-hidden': !controlsVisible,
       'is-fullscreen': isFullscreen,
-      'is-zoomed': zoomScale > 1.05,
+      'is-zoomed': zoomScale > 1.02,
+      'is-word-tap-mode': isWordDefinitionEnabled,
       'has-post-test-dock': controlsVisible && isPostTestButtonVisible,
       'has-thumbnail-dock': controlsVisible && thumbnailsOpen && !loading && !error && viewMode === 'wide'
     }"
@@ -19,6 +20,8 @@
       @pointermove="handlePointerMove"
       @pointerup="handlePointerUp"
       @pointercancel="handlePointerCancel"
+      @selectstart="handlePdfSelectStart"
+      @contextmenu="handlePdfContextMenu"
     >
       <!-- Loading State -->
       <div v-if="loading" class="pdf-loading-state">
@@ -55,14 +58,16 @@
           :data-page="pageNum"
         >
           <div
-            class="long-canvas-box"
-            :style="{
-              transform: zoomScale !== 1.0 ? `scale(${zoomScale})` : 'none',
-              transformOrigin: 'top center'
-            }"
+            class="long-page-stage"
+            :style="getLongPageStageStyle(pageNum)"
           >
-            <canvas :ref="el => setLongCanvasRef(el, pageNum)" class="pdf-canvas"></canvas>
-            <div :ref="el => setLongTextRef(el, pageNum)" class="textLayer"></div>
+            <div
+              class="long-canvas-box"
+              :style="getLongCanvasBoxStyle(pageNum)"
+            >
+              <canvas :ref="el => setLongCanvasRef(el, pageNum)" class="pdf-canvas"></canvas>
+              <div :ref="el => setLongTextRef(el, pageNum)" class="textLayer"></div>
+            </div>
           </div>
           <!-- Discreet Page Divider Tag -->
           <div class="page-divider-tag">
@@ -100,10 +105,7 @@
         <div class="wide-active-page-stage" ref="wideStageRef">
           <div
             class="wide-canvas-box"
-            :style="{
-              transform: zoomScale !== 1.0 || panX !== 0 || panY !== 0 ? `translate(${panX}px, ${panY}px) scale(${zoomScale})` : 'none',
-              transformOrigin: 'center center'
-            }"
+            :style="wideCanvasBoxStyle"
           >
             <canvas ref="wideCanvasRef" class="pdf-canvas"></canvas>
             <div ref="wideTextRef" class="textLayer"></div>
@@ -283,58 +285,6 @@
             <span class="mode-label-short">I-swipe Pakilid</span>
           </button>
         </div>
-
-        <!-- Center Page Badge Indicator -->
-        <div class="page-badge-pill">
-          <span class="page-badge-full">Pahina <strong>{{ currentPage }}</strong> sa {{ totalPages || 29 }}</span>
-          <span class="page-badge-short">Pahina <strong>{{ currentPage }}</strong> sa {{ totalPages || 29 }}</span>
-        </div>
-
-        <!-- Dugang nga Opsyon toggle (Mobile) -->
-        <button
-          type="button"
-          class="more-options-btn"
-          :class="{ active: showMoreOptions }"
-          @click="showMoreOptions = !showMoreOptions"
-          :aria-expanded="showMoreOptions"
-        >
-          <span>Dugang nga Opsyon</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline :points="showMoreOptions ? '18 15 12 9 6 15' : '6 9 12 15 18 9'" />
-          </svg>
-        </button>
-
-        <!-- Zoom Controls: − 100% + (Always visible on desktop, toggled via Dugang nga Opsyon on mobile) -->
-        <div class="zoom-controls" :class="{ 'is-mobile-open': showMoreOptions }">
-          <button
-            type="button"
-            class="zoom-btn"
-            @click="zoomOut"
-            :disabled="zoomScale <= 0.65"
-            title="Zoom Out"
-            aria-label="Zoom Out"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
-          </button>
-          <span class="zoom-level-text" @click="resetZoom" title="Tap to reset zoom to 100%">
-            {{ Math.round(zoomScale * 100) }}%
-          </span>
-          <button
-            type="button"
-            class="zoom-btn"
-            @click="zoomIn"
-            :disabled="zoomScale >= 2.5"
-            title="Zoom In"
-            aria-label="Zoom In"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19"/>
-              <line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
-          </button>
-        </div>
       </div>
 
       <!-- Download Error Alert Banner (When download fails) -->
@@ -358,21 +308,23 @@
       </div>
     </div>
 
-    <!-- 3. First-Use Instruction Hint (Auto-hides after ~4s, manual X dismiss) -->
+    <!-- 3. First-Use Gesture Guide (Auto-hides after 5s, manual X dismiss, non-blocking) -->
     <transition name="fade">
-      <div v-if="showTapHint && !loading && !error" class="tap-hint-pill" role="status" @click.stop>
-        <svg class="hint-hand-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v0"/>
-          <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/>
-          <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/>
-          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+      <div v-if="showPinchHint && !loading && !error" class="tap-hint-pill" role="status" @pointerdown.stop @click.stop>
+        <svg class="hint-hand-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#93c5fd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 3 21 3 21 9" />
+          <polyline points="9 21 3 21 3 15" />
+          <line x1="21" y1="3" x2="14" y2="10" />
+          <line x1="3" y1="21" x2="10" y2="14" />
         </svg>
-        <span class="hint-text">Pindota ang screen aron matago o makita ang mga button.</span>
+        <span class="hint-text">Gamita ang duha ka fingers para mag-zoom in or out.</span>
         <button
           type="button"
           class="hint-close-btn"
-          aria-label="Sirado"
-          @click.stop="dismissTapHint"
+          aria-label="Close gesture guide"
+          title="Close"
+          @pointerdown.stop
+          @click.stop="dismissPinchHint"
         >
           &times;
         </button>
@@ -473,9 +425,17 @@
     </div>
 
     <!-- 6. Confirmation Modal Before Proceeding to Post-Test -->
-    <div v-if="showConfirmModal" class="confirm-modal-backdrop" @click="showConfirmModal = false">
-      <div class="confirm-modal-box" @click.stop>
-        <div class="confirm-icon-circle">
+    <ConfirmModal
+      :open="showConfirmModal"
+      title="Nahuman na ka og basa?"
+      message="Nahuman na ba nimo ang pagbasa ug pagsulat sa imong mga tubag sa papel?"
+      cancel-text="Basaha Pag-usab"
+      confirm-text="Oo, Padayon"
+      @cancel="showConfirmModal = false"
+      @confirm="confirmProceedToPostTest"
+    >
+      <template #icon>
+        <div class="confirm-icon-circle" aria-hidden="true">
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#165dfc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
             <polyline points="14 2 14 8 20 8"/>
@@ -484,33 +444,13 @@
             <polyline points="10 9 9 9 8 9"/>
           </svg>
         </div>
-        <h3 class="confirm-title">Nahuman na ka og basa?</h3>
-        <p class="confirm-message">
-          Nahuman na ba nimo ang pagbasa ug pagsulat sa imong mga tubag sa papel?
-        </p>
-        <div class="confirm-actions">
-          <button
-            type="button"
-            class="btn-secondary modal-btn"
-            @click="showConfirmModal = false"
-          >
-            Basaha Pag-usab
-          </button>
-          <button
-            type="button"
-            class="btn-primary modal-btn"
-            @click="confirmProceedToPostTest"
-          >
-            Oo, Padayon
-          </button>
-        </div>
-      </div>
-    </div>
+      </template>
+    </ConfirmModal>
 
-    <!-- 7. Floating Text Selection Toolbar (Highlight Text & Explain with Google) -->
+    <!-- 7. Floating Text Selection Toolbar (Copy Selected Text - preview-only PDFs) -->
     <transition name="toolbar-pop">
       <div
-        v-if="isTextToolbarVisible"
+        v-if="isTextToolbarVisible && !isWordDefinitionEnabled"
         class="pdf-text-selection-toolbar"
         :style="{
           left: `${textToolbarPosition.left}px`,
@@ -540,27 +480,21 @@
           </svg>
           <span class="btn-text">{{ copySuccess ? 'Copied!' : 'Copy' }}</span>
         </button>
-
-        <!-- Vertical Divider -->
-        <div class="toolbar-divider" aria-hidden="true"></div>
-
-        <!-- Explain with Google Button -->
-        <button
-          type="button"
-          class="text-toolbar-btn explain-btn"
-          @click.stop="explainWithGoogle"
-          title="Search simple English explanation on Google"
-        >
-          <svg class="action-icon google-color-icon" width="16" height="16" viewBox="0 0 24 24">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-          </svg>
-          <span class="btn-text">Explain with Google</span>
-        </button>
       </div>
     </transition>
+
+    <!-- 8. Interactive Word Definition Popup / Mobile Bottom Sheet -->
+    <WordDefinitionPopup
+      v-if="isWordDefinitionEnabled"
+      :open="wordDefOpen"
+      :word="wordDefSelectedWord"
+      :loading="wordDefLoading"
+      :error="wordDefError"
+      :result="wordDefResult"
+      :anchor-rect="wordDefAnchorRect"
+      @close="closeWordDefinition"
+      @retry="retryWordDefinition"
+    />
   </div>
 </template>
 
@@ -568,6 +502,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, markRaw, watch } from 'vue';
 import * as pdfjsLib from 'pdfjs-dist';
 import api from '../api/axios';
+import ConfirmModal from './ConfirmModal.vue';
+import WordDefinitionPopup from './WordDefinitionPopup.vue';
 
 // Static worker in public/ directory
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
@@ -612,8 +548,16 @@ const props = defineProps({
   previewOnly: {
     type: Boolean,
     default: false
+  },
+  enableWordDefinitions: {
+    type: Boolean,
+    default: undefined
   }
 });
+
+const isWordDefinitionEnabled = computed(() =>
+  props.enableWordDefinitions !== undefined ? props.enableWordDefinitions : !props.previewOnly
+);
 
 const emit = defineEmits(['back', 'proceed-to-post-test', 'update-progress']);
 
@@ -633,12 +577,67 @@ const pdfDoc = shallowRef(null);
 const totalPages = ref(29);
 const currentPage = ref(props.initialPage || 1);
 const viewMode = ref(props.initialMode || 'long');
+const MIN_ZOOM = 0.8;
+const MAX_ZOOM = 2.5;
 const zoomScale = ref(1.0);
 const isFullscreen = ref(false);
-const showMoreOptions = ref(false);
 const isDownloading = ref(false);
 const downloadError = ref('');
 let downloadErrorTimer = null;
+
+// Dynamic Page Layout Dimensions (prevents page overlap & clipping at all zoom levels)
+const longPageBaseSizes = ref({}); // { [pageNum]: { width, height } } at zoom 1.0
+const longPageRenderedZoom = ref({}); // { [pageNum]: number } scale at which canvas+textLayer were rendered
+const wideBaseSize = ref({ width: 0, height: 0 }); // Wide Strip fitted page dimensions at zoom 1.0
+const wideRenderedZoom = ref(1.0);
+let zoomRerenderTimer = null;
+
+function getEstimatedLongBaseSize() {
+  const containerW = longStripContainerRef.value?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 375);
+  const width = Math.min(Math.max(240, containerW - 8), 768);
+  const height = Math.round(width * (pageAspectRatio.value || 1.414));
+  return { width, height };
+}
+
+function getLongPageStageStyle(pageNum) {
+  const base = longPageBaseSizes.value[pageNum] || getEstimatedLongBaseSize();
+  const z = zoomScale.value;
+  return {
+    width: `${Math.round(base.width * z)}px`,
+    height: `${Math.round(base.height * z)}px`,
+  };
+}
+
+function getLongCanvasBoxStyle(pageNum) {
+  const renderedZ = longPageRenderedZoom.value[pageNum] || 1.0;
+  const ratio = zoomScale.value / renderedZ;
+  if (Math.abs(ratio - 1.0) < 0.002) {
+    return {
+      transform: 'none',
+      transformOrigin: 'top left',
+    };
+  }
+  return {
+    transform: `scale(${ratio})`,
+    transformOrigin: 'top left',
+  };
+}
+
+const wideCanvasBoxStyle = computed(() => {
+  const ratio = zoomScale.value / (wideRenderedZoom.value || 1.0);
+  const hasScale = Math.abs(ratio - 1.0) >= 0.002;
+  const hasPan = Math.abs(panX.value) >= 0.5 || Math.abs(panY.value) >= 0.5;
+  if (!hasScale && !hasPan) {
+    return {
+      transform: 'none',
+      transformOrigin: 'center center',
+    };
+  }
+  return {
+    transform: `translate(${Math.round(panX.value)}px, ${Math.round(panY.value)}px) scale(${ratio})`,
+    transformOrigin: 'center center',
+  };
+});
 
 // Page layout & restoration state
 const pageAspectRatio = ref(1.414); // standard document ratio
@@ -732,13 +731,429 @@ const isMobileViewport = ref(typeof window !== 'undefined' && window.innerWidth 
 const thumbnailsOpen = ref(!isMobileViewport.value);
 const showConfirmModal = ref(false);
 
-// Floating Text Selection Toolbar State (Highlight Text & Explain with Google)
+// Floating Text Selection Toolbar State (Copy Selected Text)
 const isTextToolbarVisible = ref(false);
 const textToolbarPosition = ref({ left: 0, top: 0 });
 const currentSelectedText = ref('');
 const copySuccess = ref(false);
 let copyTimeout = null;
 let selectionCheckTimer = null;
+
+// Interactive Multilingual Word Definition State
+const wordDefOpen = ref(false);
+const wordDefSelectedWord = ref('');
+const wordDefContext = ref('');
+const wordDefLoading = ref(false);
+const wordDefError = ref('');
+const wordDefResult = ref(null);
+const wordDefAnchorRect = ref(null);
+let wordDefAbortController = null;
+let activeWordHighlightEls = [];
+const sessionWordCache = new Map();
+
+const WORD_TOKEN_RE = /[a-zA-Z\u00C0-\u024F\u1E00-\u1EFF]+(?:['-][a-zA-Z\u00C0-\u024F\u1E00-\u1EFF]+)*/g;
+const HAS_LETTERS_RE = /[a-zA-Z\u00C0-\u024F\u1E00-\u1EFF]{2,}/;
+
+function clearNativeTextSelection() {
+  try {
+    const sel = window.getSelection();
+    if (sel && (sel.rangeCount > 0 || !sel.isCollapsed)) {
+      sel.removeAllRanges();
+    }
+  } catch (e) {}
+}
+
+function handlePdfSelectStart(e) {
+  if (!isWordDefinitionEnabled.value) return;
+  const target = e.target;
+  if (target instanceof Element && target.closest('.word-def-surface')) return;
+  e.preventDefault();
+}
+
+function handlePdfContextMenu(e) {
+  if (!isWordDefinitionEnabled.value) return;
+  const target = e.target;
+  if (target instanceof Element && target.closest('.textLayer, .long-canvas-box, .wide-canvas-box')) {
+    e.preventDefault();
+  }
+}
+
+function clearWordHighlights() {
+  for (const el of activeWordHighlightEls) {
+    try {
+      if (el && el.parentNode) {
+        el.parentNode.removeChild(el);
+      }
+    } catch (e) {}
+  }
+  activeWordHighlightEls = [];
+}
+
+function cancelActiveWordSpeech() {
+  try {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  } catch (e) {}
+}
+
+function closeWordDefinition() {
+  cancelActiveWordSpeech();
+  if (wordDefAbortController) {
+    try {
+      wordDefAbortController.abort();
+    } catch (e) {}
+    wordDefAbortController = null;
+  }
+  clearWordHighlights();
+  wordDefOpen.value = false;
+  wordDefLoading.value = false;
+  wordDefError.value = '';
+  wordDefResult.value = null;
+  wordDefSelectedWord.value = '';
+  wordDefContext.value = '';
+  wordDefAnchorRect.value = null;
+}
+
+function extractSurroundingSentence(targetSpan, textLayerEl, clickedWord) {
+  if (!targetSpan || !textLayerEl) return clickedWord || '';
+  const spans = Array.from(textLayerEl.querySelectorAll('span')).filter(
+    (s) => !s.classList.contains('word-def-highlight') && !s.classList.contains('markedContent')
+  );
+  const idx = spans.indexOf(targetSpan);
+  if (idx === -1) {
+    return (targetSpan.textContent || '').trim().slice(0, 260);
+  }
+
+  const startIdx = Math.max(0, idx - 6);
+  const endIdx = Math.min(spans.length - 1, idx + 6);
+  const parts = [];
+  let targetOffset = 0;
+
+  for (let i = startIdx; i <= endIdx; i++) {
+    const txt = (spans[i].textContent || '').replace(/\s+/g, ' ').trim();
+    if (!txt) continue;
+    if (i === idx) {
+      targetOffset = parts.join(' ').length + (parts.length > 0 ? 1 : 0);
+    }
+    parts.push(txt);
+  }
+
+  const combined = parts.join(' ').trim();
+  if (!combined) return clickedWord || '';
+
+  const before = combined.slice(0, targetOffset);
+  const after = combined.slice(targetOffset);
+
+  const prevBoundary = Math.max(
+    before.lastIndexOf('. '),
+    before.lastIndexOf('! '),
+    before.lastIndexOf('? ')
+  );
+  const sentenceStart = prevBoundary >= 0 ? prevBoundary + 2 : Math.max(0, targetOffset - 120);
+
+  const nextMatch = after.match(/[.!?](\s|$)/);
+  const sentenceEnd = nextMatch
+    ? targetOffset + nextMatch.index + 1
+    : Math.min(combined.length, targetOffset + 140);
+
+  return combined.slice(sentenceStart, sentenceEnd).trim().slice(0, 280);
+}
+
+function findTextLayerAtPoint(clientX, clientY, eventTarget) {
+  if (eventTarget instanceof Element) {
+    const direct = eventTarget.closest('.textLayer');
+    if (direct && direct.dataset.hasTextLayer === 'true') {
+      return direct;
+    }
+  }
+  const root = bodyRef.value;
+  if (!root) return null;
+  const layers = root.querySelectorAll('.textLayer[data-has-text-layer="true"]');
+  for (const layer of layers) {
+    const rect = layer.getBoundingClientRect();
+    if (
+      rect.width > 0 &&
+      rect.height > 0 &&
+      clientX >= rect.left &&
+      clientX <= rect.right &&
+      clientY >= rect.top &&
+      clientY <= rect.bottom
+    ) {
+      return layer;
+    }
+  }
+  return null;
+}
+
+function pointToRectDistanceSq(x, y, rect) {
+  const dx = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+  const dy = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+  return dx * dx + dy * dy;
+}
+
+/**
+ * Coordinate-based single-tap word detection directly on PDF.js text layer spans.
+ * Works accurately at any zoom level with user-select: none (no native text selection,
+ * no Copy menu, and no Android Chrome Google Contextual Search).
+ */
+function extractWordAtPoint(clientX, clientY, eventTarget) {
+  const textLayerEl = findTextLayerAtPoint(clientX, clientY, eventTarget);
+  if (!textLayerEl) return null;
+
+  const spanHitPadX = 10;
+  const spanHitPadY = 12;
+  const candidateSpans = [];
+  const seenSpans = new Set();
+
+  // Fast path: check directly tapped span first
+  if (eventTarget instanceof Element) {
+    const directSpan = eventTarget.closest('.textLayer span');
+    if (
+      directSpan &&
+      directSpan.closest('.textLayer') === textLayerEl &&
+      !directSpan.classList.contains('word-def-highlight') &&
+      !directSpan.classList.contains('markedContent')
+    ) {
+      candidateSpans.push(directSpan);
+      seenSpans.add(directSpan);
+    }
+  }
+
+  // Scan nearby spans in the active text layer whose bounding box covers the tap point
+  const allSpans = textLayerEl.querySelectorAll('span');
+  for (const span of allSpans) {
+    if (seenSpans.has(span)) continue;
+    if (span.classList.contains('word-def-highlight') || span.classList.contains('markedContent')) continue;
+    if (!span.textContent || !span.textContent.trim()) continue;
+    const r = span.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    if (
+      clientX >= r.left - spanHitPadX &&
+      clientX <= r.right + spanHitPadX &&
+      clientY >= r.top - spanHitPadY &&
+      clientY <= r.bottom + spanHitPadY
+    ) {
+      candidateSpans.push(span);
+      seenSpans.add(span);
+    }
+  }
+
+  if (candidateSpans.length === 0) return null;
+
+  const wordHitPadX = 6;
+  const wordHitPadY = 8;
+  let bestHit = null;
+  let bestDistSq = Infinity;
+
+  const range = document.createRange();
+
+  for (const span of candidateSpans) {
+    const walker = document.createTreeWalker(span, NodeFilter.SHOW_TEXT);
+    let textNode;
+    while ((textNode = walker.nextNode())) {
+      const text = textNode.textContent || '';
+      if (!text.trim()) continue;
+
+      WORD_TOKEN_RE.lastIndex = 0;
+      let match;
+      while ((match = WORD_TOKEN_RE.exec(text)) !== null) {
+        const word = match[0];
+        if (word.length < 2 || word.length > 50 || !HAS_LETTERS_RE.test(word)) continue;
+
+        const start = match.index;
+        const end = start + word.length;
+        try {
+          range.setStart(textNode, start);
+          range.setEnd(textNode, end);
+        } catch {
+          continue;
+        }
+
+        const clientRects = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1);
+        if (clientRects.length === 0) continue;
+
+        for (const r of clientRects) {
+          const withinTolerance =
+            clientX >= r.left - wordHitPadX &&
+            clientX <= r.right + wordHitPadX &&
+            clientY >= r.top - wordHitPadY &&
+            clientY <= r.bottom + wordHitPadY;
+
+          if (!withinTolerance) continue;
+
+          const distSq = pointToRectDistanceSq(clientX, clientY, r);
+          if (distSq < bestDistSq) {
+            bestDistSq = distSq;
+            bestHit = {
+              word,
+              span,
+              clientRects,
+              boundingRect: range.getBoundingClientRect(),
+            };
+            if (distSq === 0) break;
+          }
+        }
+        if (bestDistSq === 0) break;
+      }
+      if (bestDistSq === 0) break;
+    }
+    if (bestDistSq === 0) break;
+  }
+
+  if (!bestHit) return null;
+
+  const context = extractSurroundingSentence(bestHit.span, textLayerEl, bestHit.word);
+  return {
+    word: bestHit.word,
+    context,
+    clientRects: bestHit.clientRects,
+    boundingRect: bestHit.boundingRect,
+    textLayerEl,
+  };
+}
+
+function renderSingleWordHighlight(textLayerEl, clientRects) {
+  clearWordHighlights();
+  if (!textLayerEl || !clientRects || clientRects.length === 0) return;
+
+  const layerRect = textLayerEl.getBoundingClientRect();
+  if (layerRect.width <= 0 || layerRect.height <= 0) return;
+
+  const scaleX = layerRect.width / (textLayerEl.offsetWidth || layerRect.width);
+  const scaleY = layerRect.height / (textLayerEl.offsetHeight || layerRect.height);
+
+  for (const r of clientRects) {
+    const padX = 2;
+    const padY = 1;
+    const relLeft = (r.left - layerRect.left) / scaleX - padX;
+    const relTop = (r.top - layerRect.top) / scaleY - padY;
+    const relW = r.width / scaleX + padX * 2;
+    const relH = r.height / scaleY + padY * 2;
+
+    const highlightEl = document.createElement('span');
+    highlightEl.className = 'word-def-highlight';
+    highlightEl.setAttribute('aria-hidden', 'true');
+    highlightEl.style.left = `${relLeft}px`;
+    highlightEl.style.top = `${relTop}px`;
+    highlightEl.style.width = `${relW}px`;
+    highlightEl.style.height = `${relH}px`;
+
+    textLayerEl.appendChild(highlightEl);
+    activeWordHighlightEls.push(highlightEl);
+  }
+}
+
+function computeAnchorRect(boundingRect) {
+  const viewerEl = viewerContainerRef.value;
+  if (!viewerEl || !boundingRect) return null;
+  const viewerRect = viewerEl.getBoundingClientRect();
+  return {
+    left: boundingRect.left - viewerRect.left,
+    top: boundingRect.top - viewerRect.top,
+    right: boundingRect.right - viewerRect.left,
+    bottom: boundingRect.bottom - viewerRect.top,
+    width: boundingRect.width,
+    height: boundingRect.height,
+    containerWidth: viewerRect.width,
+    containerHeight: viewerRect.height,
+  };
+}
+
+async function fetchWordDefinition(word, context) {
+  if (wordDefAbortController) {
+    try {
+      wordDefAbortController.abort();
+    } catch (e) {}
+    wordDefAbortController = null;
+  }
+
+  const cacheKey = `${word.toLowerCase()}|${(context || '').toLowerCase().slice(0, 80)}`;
+  if (sessionWordCache.has(cacheKey)) {
+    wordDefLoading.value = false;
+    wordDefError.value = '';
+    wordDefResult.value = sessionWordCache.get(cacheKey);
+    return;
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    wordDefLoading.value = false;
+    wordDefResult.value = null;
+    wordDefError.value = 'Check imong internet connection and try again.';
+    return;
+  }
+
+  wordDefLoading.value = true;
+  wordDefError.value = '';
+  wordDefResult.value = null;
+
+  const controller = new AbortController();
+  wordDefAbortController = controller;
+
+  try {
+    const res = await api.post(
+      '/dictionary/lookup',
+      { word, context },
+      { timeout: 9000, signal: controller.signal }
+    );
+    if (wordDefAbortController !== controller) return;
+
+    const data = res?.data;
+    if (data && typeof data === 'object') {
+      wordDefResult.value = data;
+      if (data.found) {
+        sessionWordCache.set(cacheKey, data);
+      }
+    } else {
+      wordDefResult.value = {
+        found: false,
+        word,
+        message: 'Wala pay meaning available ani nga word.',
+      };
+    }
+  } catch (err) {
+    if (err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED') {
+      return;
+    }
+    if (wordDefAbortController !== controller) return;
+
+    const status = err?.response?.status;
+    if (status === 400) {
+      wordDefResult.value = {
+        found: false,
+        word,
+        message: 'Wala pay meaning available ani nga word.',
+      };
+    } else if (status === 429) {
+      wordDefError.value = 'Too many requests right now. Please try again in a moment.';
+    } else {
+      wordDefError.value = 'Check imong internet connection and try again.';
+    }
+  } finally {
+    if (wordDefAbortController === controller) {
+      wordDefLoading.value = false;
+      wordDefAbortController = null;
+    }
+  }
+}
+
+function handleWordTap(hit) {
+  if (!hit || !hit.word) return;
+  cancelActiveWordSpeech();
+  clearNativeTextSelection();
+  hideTextToolbar();
+  wordDefSelectedWord.value = hit.word;
+  wordDefContext.value = hit.context || '';
+  wordDefAnchorRect.value = computeAnchorRect(hit.boundingRect);
+  renderSingleWordHighlight(hit.textLayerEl, hit.clientRects);
+  wordDefOpen.value = true;
+  fetchWordDefinition(hit.word, hit.context || '');
+}
+
+function retryWordDefinition() {
+  if (!wordDefSelectedWord.value) return;
+  fetchWordDefinition(wordDefSelectedWord.value, wordDefContext.value || '');
+}
 
 // Thumbnail Strip State & Pipeline
 const thumbCanvasRefs = new Map();
@@ -1004,34 +1419,34 @@ function resetPan() {
   panY.value = 0;
 }
 
-// First-use tap hint state
-const showTapHint = ref(false);
-let tapHintTimer = null;
+// First-use pinch-to-zoom gesture guide (auto-hides after 5 seconds)
+const showPinchHint = ref(false);
+let pinchHintTimer = null;
 try {
-  showTapHint.value = !localStorage.getItem('als_pdf_tap_hint_dismissed');
+  showPinchHint.value = !localStorage.getItem('als_pdf_pinch_hint_dismissed');
 } catch (e) {
-  showTapHint.value = true;
+  showPinchHint.value = true;
 }
 
-function startTapHintAutoHide() {
-  if (tapHintTimer) {
-    clearTimeout(tapHintTimer);
-    tapHintTimer = null;
+function startPinchHintAutoHide() {
+  if (pinchHintTimer) {
+    clearTimeout(pinchHintTimer);
+    pinchHintTimer = null;
   }
-  if (!showTapHint.value) return;
-  tapHintTimer = setTimeout(() => {
-    dismissTapHint();
-  }, 4000);
+  if (!showPinchHint.value) return;
+  pinchHintTimer = setTimeout(() => {
+    dismissPinchHint();
+  }, 5000);
 }
 
-function dismissTapHint() {
-  if (tapHintTimer) {
-    clearTimeout(tapHintTimer);
-    tapHintTimer = null;
+function dismissPinchHint() {
+  if (pinchHintTimer) {
+    clearTimeout(pinchHintTimer);
+    pinchHintTimer = null;
   }
-  showTapHint.value = false;
+  showPinchHint.value = false;
   try {
-    localStorage.setItem('als_pdf_tap_hint_dismissed', 'true');
+    localStorage.setItem('als_pdf_pinch_hint_dismissed', 'true');
   } catch (e) {}
 }
 
@@ -1082,8 +1497,8 @@ function toggleControls() {
     hideFloatingIndicator();
   }
 
-  if (showTapHint.value) {
-    dismissTapHint();
+  if (showPinchHint.value) {
+    dismissPinchHint();
   }
 
   // Restore exact scroll position if browser attempted any layout shift
@@ -1092,6 +1507,10 @@ function toggleControls() {
       if (longStripContainerRef.value && Math.abs(longStripContainerRef.value.scrollTop - savedScrollTop) > 1) {
         longStripContainerRef.value.scrollTop = savedScrollTop;
       }
+    });
+  } else if (viewMode.value === 'wide' && zoomScale.value <= 1.02) {
+    nextTick(() => {
+      renderWidePage(currentPage.value);
     });
   }
 }
@@ -1142,7 +1561,7 @@ let lastPointerPanY = 0;
 function isInteractiveElement(target) {
   if (!target || !(target instanceof Element)) return false;
   return Boolean(
-    target.closest('button, a, input, select, .wide-nav-arrow, .tap-hint-pill, .immersive-post-test-btn, .immersive-page-pill, .wide-thumbnail-dock, .viewer-controls-bar, .viewer-top-bar, .viewer-bottom-bar, .viewer-top-overlay, .viewer-bottom-overlay, .pdf-text-selection-toolbar')
+    target.closest('button, a, input, select, .wide-nav-arrow, .tap-hint-pill, .immersive-post-test-btn, .immersive-page-pill, .wide-thumbnail-dock, .viewer-controls-bar, .viewer-top-bar, .viewer-bottom-bar, .viewer-top-overlay, .viewer-bottom-overlay, .pdf-text-selection-toolbar, .word-def-surface')
   );
 }
 
@@ -1186,21 +1605,20 @@ function handlePointerMove(e) {
   if (!activePointers.has(e.pointerId)) return;
   activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-  if (isPinching && activePointers.size === 2) {
+    if (isPinching && activePointers.size === 2 && !isTouchPinching) {
     const pts = Array.from(activePointers.values());
     const currentDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    const midX = (pts[0].x + pts[1].x) / 2;
+    const midY = (pts[0].y + pts[1].y) / 2;
     if (initialPinchDistance > 0) {
       const factor = currentDist / initialPinchDistance;
-      const newScale = Math.min(2.5, Math.max(0.65, Math.round(initialPinchScale * factor * 100) / 100));
-      zoomScale.value = newScale;
-      if (newScale <= 1.05) {
-        resetPan();
-      }
+      const nextScale = clampZoom(initialPinchScale * factor);
+      applyZoomAtPoint(nextScale, midX, midY);
     }
     if (e.cancelable) {
       e.preventDefault();
     }
-  } else if (activePointers.size === 1 && !isMultiTouch) {
+  } else if (activePointers.size === 1 && !isMultiTouch && !isTouchPinching) {
     const currentX = e.clientX;
     const currentY = e.clientY;
     const dist = Math.hypot(currentX - pointerStartX, currentY - pointerStartY);
@@ -1219,17 +1637,15 @@ function handlePointerMove(e) {
     }
 
     // 1-finger panning support when zoomed in Wide Strip
-    if (viewMode.value === 'wide' && zoomScale.value > 1.05) {
+    if (viewMode.value === 'wide' && zoomScale.value > 1.02) {
       const dx = currentX - lastPointerPanX;
       const dy = currentY - lastPointerPanY;
       lastPointerPanX = currentX;
       lastPointerPanY = currentY;
 
-      const maxPanX = Math.max(60, (zoomScale.value - 1) * (window.innerWidth * 0.7));
-      const maxPanY = Math.max(60, (zoomScale.value - 1) * (window.innerHeight * 0.7));
-
-      panX.value = Math.max(-maxPanX, Math.min(maxPanX, panX.value + dx));
-      panY.value = Math.max(-maxPanY, Math.min(maxPanY, panY.value + dy));
+      const bounded = clampWidePan(panX.value + dx, panY.value + dy, zoomScale.value);
+      panX.value = bounded.x;
+      panY.value = bounded.y;
 
       if (e.cancelable) {
         e.preventDefault();
@@ -1246,7 +1662,12 @@ function handlePointerUp(e) {
     if (activePointers.size === 0) {
       isPinching = false;
       lastPinchEndTime = Date.now();
+      finalizeZoomGesture();
     }
+    return;
+  }
+
+  if (isTouchPinching) {
     return;
   }
 
@@ -1274,27 +1695,46 @@ function handlePointerUp(e) {
   const dist = Math.hypot(e.clientX - pointerStartX, e.clientY - pointerStartY);
   const maxTapDist = e.pointerType === 'mouse' ? 8 : 14;
 
-  // If text is currently selected, do not trigger tap toggle or swipe navigation
-  const currentSel = window.getSelection();
-  const hasTextSelected = currentSel && !currentSel.isCollapsed && currentSel.toString().trim().length > 0;
-  if (hasTextSelected) {
-    return;
-  }
+  // In interactive word-tap mode, always clear any stray native browser selection
+  // instead of blocking taps or allowing Chrome's Copy / Contextual Search menus.
+  if (isWordDefinitionEnabled.value) {
+    clearNativeTextSelection();
+  } else {
+    const currentSel = window.getSelection();
+    const hasTextSelected = currentSel && !currentSel.isCollapsed && currentSel.toString().trim().length > 0;
+    if (hasTextSelected) {
+      return;
+    }
 
-  // If text toolbar was visible and user tapped away, dismiss toolbar cleanly without toggling controls
-  if (isTextToolbarVisible.value) {
-    clearTextSelection();
-    return;
+    // If text toolbar was visible and user tapped away, dismiss toolbar cleanly without toggling controls
+    if (isTextToolbarVisible.value) {
+      clearTextSelection();
+      return;
+    }
   }
 
   // 1. Clean tap detection: moved within tap threshold and released under 450ms
   if (!pointerMoved && dist < maxTapDist && elapsed < 450) {
+    // Check if learner tapped an individual word inside the PDF text layer
+    if (isWordDefinitionEnabled.value) {
+      const wordHit = extractWordAtPoint(e.clientX, e.clientY, e.target);
+      if (wordHit) {
+        handleWordTap(wordHit);
+        return;
+      }
+      // If a definition popup is open and learner tapped an empty area, close it without toggling controls
+      if (wordDefOpen.value) {
+        closeWordDefinition();
+        return;
+      }
+    }
+
     toggleControls();
     return;
   }
 
   // 2. Wide Strip horizontal swipe when not zoomed in
-  if (viewMode.value === 'wide' && zoomScale.value <= 1.05 && activePointers.size === 0) {
+  if (viewMode.value === 'wide' && zoomScale.value <= 1.02 && activePointers.size === 0) {
     const deltaX = e.clientX - pointerStartX;
     const deltaY = e.clientY - pointerStartY;
 
@@ -1319,54 +1759,205 @@ function handlePointerCancel(e) {
 }
 
 // ============================================================
-// ZOOM CONTROLS
+// NATURAL PINCH-TO-ZOOM (TOUCHSCREEN + CTRL+WHEEL / TRACKPAD)
 // ============================================================
-function zoomIn() {
-  if (zoomScale.value < 2.5) {
-    zoomScale.value = Math.min(2.5, Math.round((zoomScale.value + 0.15) * 100) / 100);
+let isTouchPinching = false;
+let touchPinchStartDist = 0;
+let touchPinchStartScale = 1.0;
+
+function clampZoom(scale) {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(scale * 1000) / 1000));
+}
+
+function clampWidePan(nextPanX, nextPanY, scale) {
+  if (scale <= 1.02) {
+    return { x: 0, y: 0 };
   }
+  const viewW = bodyRef.value?.clientWidth || window.innerWidth;
+  const viewH = bodyRef.value?.clientHeight || window.innerHeight;
+  const baseW = wideBaseSize.value.width || viewW;
+  const baseH = wideBaseSize.value.height || viewH;
+  const scaledW = baseW * scale;
+  const scaledH = baseH * scale;
+  const maxPanX = Math.max(0, (scaledW - viewW) / 2);
+  const maxPanY = Math.max(0, (scaledH - viewH) / 2);
+  return {
+    x: Math.max(-maxPanX, Math.min(maxPanX, nextPanX)),
+    y: Math.max(-maxPanY, Math.min(maxPanY, nextPanY)),
+  };
 }
 
-function zoomOut() {
-  if (zoomScale.value > 0.65) {
-    zoomScale.value = Math.max(0.65, Math.round((zoomScale.value - 0.15) * 100) / 100);
+/**
+ * Smoothly update zoomScale while anchoring the midpoint (clientX, clientY)
+ * so the learner's reading position stays steady without jumping pages.
+ */
+function applyZoomAtPoint(nextScale, clientX, clientY) {
+  const prevScale = zoomScale.value;
+  const clamped = clampZoom(nextScale);
+  if (Math.abs(clamped - prevScale) < 0.002) return;
+
+  // Close open word popup/highlight while actively resizing
+  if (wordDefOpen.value) {
+    closeWordDefinition();
   }
-}
+  if (showPinchHint.value) {
+    dismissPinchHint();
+  }
 
-function resetZoom() {
-  zoomScale.value = 1.0;
-  resetPan();
-}
+  const ratio = clamped / prevScale;
 
-// ============================================================
-// TEXT SELECTION & EXPLAIN WITH GOOGLE TOOLBAR
-// ============================================================
-function buildGoogleSearchQuery(selectedText) {
-  if (!selectedText) return '';
-  const cleaned = selectedText.replace(/\s+/g, ' ').trim();
-  if (!cleaned) return '';
+  if (viewMode.value === 'long' && longStripContainerRef.value) {
+    const container = longStripContainerRef.value;
+    const rect = container.getBoundingClientRect();
+    const focalX = clientX - rect.left;
+    const focalY = clientY - rect.top;
+    const prevScrollLeft = container.scrollLeft;
+    const prevScrollTop = container.scrollTop;
 
-  const words = cleaned.split(/\s+/);
-  const isSentence = words.length > 7 || cleaned.length > 55 || /[.?!]$/.test(cleaned);
+    zoomScale.value = clamped;
 
-  let rawQuery = '';
-  if (isSentence) {
-    const truncated = cleaned.length > 200 ? cleaned.slice(0, 197) + '...' : cleaned;
-    rawQuery = `Explain this in simple English with easy examples: ${truncated}`;
+    // Immediately adjust scroll position after layout dimensions update so the midpoint stays anchored
+    requestAnimationFrame(() => {
+      if (!longStripContainerRef.value) return;
+      const targetScrollLeft = Math.max(0, (prevScrollLeft + focalX) * ratio - focalX);
+      const targetScrollTop = Math.max(0, (prevScrollTop + focalY) * ratio - focalY);
+      const prevBehavior = container.style.scrollBehavior;
+      container.style.scrollBehavior = 'auto';
+      container.scrollLeft = targetScrollLeft;
+      container.scrollTop = targetScrollTop;
+      container.style.scrollBehavior = prevBehavior;
+    });
+  } else if (viewMode.value === 'wide') {
+    const stage = wideStageRef.value || bodyRef.value;
+    if (stage) {
+      const rect = stage.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const offsetX = clientX - centerX;
+      const offsetY = clientY - centerY;
+
+      const nextPanX = panX.value * ratio - offsetX * (ratio - 1);
+      const nextPanY = panY.value * ratio - offsetY * (ratio - 1);
+      const bounded = clampWidePan(nextPanX, nextPanY, clamped);
+      panX.value = bounded.x;
+      panY.value = bounded.y;
+    }
+    zoomScale.value = clamped;
+    if (clamped <= 1.02) {
+      resetPan();
+    }
   } else {
-    rawQuery = `${cleaned} explained in simple English for beginners with easy examples`;
+    zoomScale.value = clamped;
   }
-  return encodeURIComponent(rawQuery);
 }
 
-function explainWithGoogle() {
-  if (!currentSelectedText.value) return;
-  const query = buildGoogleSearchQuery(currentSelectedText.value);
-  if (!query) return;
-  const url = `https://www.google.com/search?q=${query}`;
-  window.open(url, '_blank', 'noopener,noreferrer');
+function scheduleCrispZoomRerender(delayMs = 180) {
+  if (zoomRerenderTimer) {
+    clearTimeout(zoomRerenderTimer);
+    zoomRerenderTimer = null;
+  }
+  zoomRerenderTimer = setTimeout(() => {
+    zoomRerenderTimer = null;
+    if (loading.value || !pdfDoc.value || isPinching || isTouchPinching) return;
+
+    if (viewMode.value === 'long') {
+      const p = currentPage.value;
+      const pagesToRefresh = [p];
+      if (p > 1) pagesToRefresh.push(p - 1);
+      if (p < totalPages.value) pagesToRefresh.push(p + 1);
+
+      for (const pageNum of pagesToRefresh) {
+        const renderedZ = longPageRenderedZoom.value[pageNum] || 1.0;
+        if (Math.abs(renderedZ - zoomScale.value) >= 0.04) {
+          renderLongPage(pageNum, true);
+        }
+      }
+    } else if (viewMode.value === 'wide') {
+      if (Math.abs(wideRenderedZoom.value - zoomScale.value) >= 0.04) {
+        renderWidePage(currentPage.value);
+      }
+    }
+  }, delayMs);
 }
 
+function finalizeZoomGesture() {
+  // Gently snap back to exact 100% if very close to 1.0
+  if (Math.abs(zoomScale.value - 1.0) < 0.04) {
+    zoomScale.value = 1.0;
+    resetPan();
+    if (viewMode.value === 'wide') {
+      nextTick(() => renderWidePage(currentPage.value));
+      return;
+    }
+  }
+  scheduleCrispZoomRerender(120);
+}
+
+// Native Touch Pinch Handlers (works reliably on Android Chrome & iOS Safari)
+function handleTouchStart(e) {
+  if (!e.touches || e.touches.length !== 2) return;
+  if (isInteractiveElement(e.target)) return;
+
+  isTouchPinching = true;
+  isMultiTouch = true;
+  pointerMoved = true;
+
+  const t0 = e.touches[0];
+  const t1 = e.touches[1];
+  touchPinchStartDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+  touchPinchStartScale = zoomScale.value;
+
+  if (e.cancelable) {
+    e.preventDefault();
+  }
+}
+
+function handleTouchMove(e) {
+  if (!isTouchPinching || !e.touches || e.touches.length < 2) return;
+
+  const t0 = e.touches[0];
+  const t1 = e.touches[1];
+  const currentDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+  const midX = (t0.clientX + t1.clientX) / 2;
+  const midY = (t0.clientY + t1.clientY) / 2;
+
+  if (touchPinchStartDist > 0) {
+    const factor = currentDist / touchPinchStartDist;
+    applyZoomAtPoint(touchPinchStartScale * factor, midX, midY);
+  }
+
+  if (e.cancelable) {
+    e.preventDefault();
+  }
+}
+
+function handleTouchEnd(e) {
+  if (!isTouchPinching) return;
+  if (!e.touches || e.touches.length < 2) {
+    isTouchPinching = false;
+    lastPinchEndTime = Date.now();
+    pointerMoved = true;
+    finalizeZoomGesture();
+  }
+}
+
+// Desktop Ctrl + Mouse Wheel & Trackpad Pinch Support (scoped to PDF viewer)
+function handleViewerWheel(e) {
+  if (!e.ctrlKey && !e.metaKey) return;
+  if (loading.value || !!error.value || !pdfDoc.value) return;
+
+  e.preventDefault();
+
+  // Smooth exponential zoom delta so both mouse wheel notches and trackpad pinch feel natural
+  const delta = -e.deltaY;
+  const zoomFactor = Math.exp(delta * 0.0022);
+  applyZoomAtPoint(zoomScale.value * zoomFactor, e.clientX, e.clientY);
+  scheduleCrispZoomRerender(200);
+}
+
+// ============================================================
+// TEXT SELECTION & COPY TOOLBAR
+// ============================================================
 async function copySelectedText() {
   if (!currentSelectedText.value) return;
   try {
@@ -1394,7 +1985,7 @@ async function copySelectedText() {
 }
 
 function updateTextSelectionToolbar() {
-  if (loading.value || !!error.value || !pdfDoc.value) {
+  if (isWordDefinitionEnabled.value || loading.value || !!error.value || !pdfDoc.value) {
     hideTextToolbar();
     return;
   }
@@ -1445,8 +2036,8 @@ function updateTextSelectionToolbar() {
   }
 
   const toolbarEl = document.querySelector('.pdf-text-selection-toolbar');
-  const toolbarWidth = toolbarEl ? toolbarEl.offsetWidth : 245;
-  const toolbarHeight = toolbarEl ? toolbarEl.offsetHeight : 42;
+  const toolbarWidth = toolbarEl ? toolbarEl.offsetWidth : 96;
+  const toolbarHeight = toolbarEl ? toolbarEl.offsetHeight : 38;
 
   // Horizontal position: Center relative to the first selected line or selection bounding rect
   const targetCenterX = (primaryRect.left + primaryRect.right) / 2;
@@ -1695,10 +2286,16 @@ async function handleDownloadPdf() {
 async function loadPdfDocument() {
   if (!props.pdfUrl) return;
 
+  closeWordDefinition();
   loading.value = true;
   error.value = null;
   renderedPages.clear();
   renderingPages.clear();
+  longPageBaseSizes.value = {};
+  longPageRenderedZoom.value = {};
+  wideRenderedZoom.value = 1.0;
+  zoomScale.value = 1.0;
+  resetPan();
 
   // Cancel prior thumbnail rendering and clear state
   cancelAllThumbnailRenders();
@@ -1898,6 +2495,11 @@ async function renderPageToCanvas(pageNumber, canvas, textContainer = null, targ
         textContainer.style.top = `${canvas.offsetTop || 0}px`;
 
         const textContent = await page.getTextContent();
+        const hasReadableText = Array.isArray(textContent?.items) && textContent.items.some(
+          (item) => typeof item?.str === 'string' && HAS_LETTERS_RE.test(item.str)
+        );
+        textContainer.dataset.hasTextLayer = hasReadableText ? 'true' : 'false';
+
         const textLayerTask = pdfjsLib.renderTextLayer({
           textContentSource: textContent,
           container: textContainer,
@@ -1935,10 +2537,12 @@ async function renderPageToCanvas(pageNumber, canvas, textContainer = null, targ
   }
 }
 
-// Long Strip Rendering: Maximizes mobile width while preserving aspect ratio
+// Long Strip Rendering: Dynamically scales canvas + text layer to active zoom while preserving exact layout dimensions
 async function renderLongPage(pageNumber, force = false) {
   if (pageNumber < 1 || pageNumber > totalPages.value) return;
-  if (!force && (renderedPages.has(pageNumber) || renderingPages.has(pageNumber))) {
+  const activeZoom = zoomScale.value || 1.0;
+  const alreadyAtZoom = Math.abs((longPageRenderedZoom.value[pageNumber] || 1.0) - activeZoom) < 0.04;
+  if (!force && ((renderedPages.has(pageNumber) && alreadyAtZoom) || renderingPages.has(pageNumber))) {
     return;
   }
   const canvas = longCanvasRefs.get(pageNumber);
@@ -1952,12 +2556,26 @@ async function renderLongPage(pageNumber, force = false) {
     const unscaledViewport = page.getViewport({ scale: 1.0 });
 
     const containerW = longStripContainerRef.value?.clientWidth || window.innerWidth;
-    // Fit edge-to-edge on mobile with minimal padding; cap at 768px on wider desktop viewports
-    const targetDisplayWidth = Math.min(Math.max(240, containerW - 8), 768);
-    const scale = targetDisplayWidth / unscaledViewport.width;
+    // Fit edge-to-edge on mobile with minimal padding; cap base 100% width at 768px on desktop
+    const targetBaseWidth = Math.min(Math.max(240, containerW - 8), 768);
+    const baseScale = targetBaseWidth / unscaledViewport.width;
+    const baseViewport = page.getViewport({ scale: baseScale });
 
-    await renderPageToCanvas(pageNumber, canvas, textContainer, scale, page);
+    longPageBaseSizes.value = {
+      ...longPageBaseSizes.value,
+      [pageNumber]: {
+        width: Math.floor(baseViewport.width),
+        height: Math.floor(baseViewport.height),
+      },
+    };
+
+    const renderScale = baseScale * activeZoom;
+    await renderPageToCanvas(pageNumber, canvas, textContainer, renderScale, page);
     renderedPages.add(pageNumber);
+    longPageRenderedZoom.value = {
+      ...longPageRenderedZoom.value,
+      [pageNumber]: activeZoom,
+    };
   } catch (err) {
     if (err?.name !== 'RenderingCancelledException') {
       console.error(`Error rendering long page ${pageNumber}:`, err);
@@ -2003,9 +2621,9 @@ let readingObserver = null;
 const visiblePageDwellTimers = new Map();
 
 function initReadingObserver() {
-  if (tapHintTimer) {
-    clearTimeout(tapHintTimer);
-    tapHintTimer = null;
+  if (pinchHintTimer) {
+    clearTimeout(pinchHintTimer);
+    pinchHintTimer = null;
   }
   hideFloatingIndicator();
   if (readingObserver) {
@@ -2231,19 +2849,40 @@ async function renderWidePage(pageNumber) {
     const page = await pdfDoc.value.getPage(pageNumber);
     const unscaledViewport = page.getViewport({ scale: 1.0 });
 
-    const stageW = wideStageRef.value?.clientWidth || bodyRef.value?.clientWidth || window.innerWidth;
-    const stageH = wideStageRef.value?.clientHeight || (bodyRef.value ? bodyRef.value.clientHeight - 192 : window.innerHeight - 192);
+    const bodyW = bodyRef.value?.clientWidth || window.innerWidth;
+    const bodyH = bodyRef.value?.clientHeight || window.innerHeight;
+    const activeZoom = zoomScale.value || 1.0;
 
-    // Available viewing area inside stage with comfortable breathing margin
-    const availableW = Math.max(240, stageW - 8);
-    const availableH = Math.max(240, stageH - 8);
+    // When controls are hidden or zoomed in, measure against the full viewport
+    // so the enlarged page is never trapped inside top/bottom dark padding.
+    const useFullViewport = !controlsVisible.value || activeZoom > 1.02;
+    const stageW = useFullViewport ? bodyW : (wideStageRef.value?.clientWidth || bodyW);
+    const stageH = useFullViewport ? bodyH : (wideStageRef.value?.clientHeight || Math.max(240, bodyH - 192));
+
+    const availableW = Math.max(240, useFullViewport ? stageW : stageW - 8);
+    const availableH = Math.max(240, useFullViewport ? stageH : stageH - 8);
 
     const scaleW = availableW / unscaledViewport.width;
     const scaleH = availableH / unscaledViewport.height;
-    const fitScale = Math.min(scaleW, scaleH);
-    const scale = Math.max(0.35, fitScale);
+    const fitScale = Math.max(0.35, Math.min(scaleW, scaleH));
 
+    // Store fitted 100% page dimensions for accurate pan bounds and zoom scaling
+    wideBaseSize.value = {
+      width: Math.floor(unscaledViewport.width * fitScale),
+      height: Math.floor(unscaledViewport.height * fitScale),
+    };
+
+    const scale = fitScale * activeZoom;
     await renderPageToCanvas(pageNumber, wideCanvasRef.value, wideTextRef.value, scale, page);
+    wideRenderedZoom.value = activeZoom;
+
+    if (activeZoom > 1.02) {
+      const bounded = clampWidePan(panX.value, panY.value, activeZoom);
+      panX.value = bounded.x;
+      panY.value = bounded.y;
+    } else {
+      resetPan();
+    }
 
     // Auto-scroll thumbnail strip and schedule page read
     scrollThumbnailIntoView(pageNumber);
@@ -2309,6 +2948,7 @@ function initResizeObserver() {
 // Page Navigation
 function goToPage(pageNumber) {
   if (pageNumber < 1 || pageNumber > totalPages.value) return;
+  closeWordDefinition();
   clearTextSelection();
   resetPan();
   currentPage.value = pageNumber;
@@ -2335,6 +2975,7 @@ function flushActivePageRead() {
 }
 
 function handleBack() {
+  closeWordDefinition();
   flushActivePageRead();
   emit('back', {
     page: currentPage.value,
@@ -2349,6 +2990,7 @@ function handleBack() {
 // Mode Switching (Preserves current page and read pages)
 async function switchViewMode(newMode) {
   if (viewMode.value === newMode) return;
+  closeWordDefinition();
   clearTextSelection();
   flushActivePageRead();
   resetPan();
@@ -2363,10 +3005,10 @@ async function switchViewMode(newMode) {
   await nextTick();
   if (newMode === 'wide') {
     if (intersectionObserver) intersectionObserver.disconnect();
-    if (tapHintTimer) {
-    clearTimeout(tapHintTimer);
-    tapHintTimer = null;
-  }
+    if (pinchHintTimer) {
+      clearTimeout(pinchHintTimer);
+      pinchHintTimer = null;
+    }
   hideFloatingIndicator();
   if (readingObserver) {
       readingObserver.disconnect();
@@ -2415,6 +3057,7 @@ function openConfirmationModal() {
 
 function confirmProceedToPostTest() {
   showConfirmModal.value = false;
+  closeWordDefinition();
   flushActivePageRead();
   emit('proceed-to-post-test');
 }
@@ -2432,8 +3075,8 @@ watch(
 watch(
   () => loading.value,
   (isLoadingNow) => {
-    if (!isLoadingNow && !error.value && showTapHint.value) {
-      startTapHintAutoHide();
+    if (!isLoadingNow && !error.value && showPinchHint.value) {
+      startPinchHintAutoHide();
     }
   }
 );
@@ -2444,6 +3087,14 @@ onMounted(() => {
   document.addEventListener('selectionchange', handleSelectionChange);
   window.addEventListener('mouseup', onPointerSelectionEnd);
   window.addEventListener('touchend', onPointerSelectionEnd);
+  window.addEventListener('pagehide', cancelActiveWordSpeech);
+  if (bodyRef.value) {
+    bodyRef.value.addEventListener('touchstart', handleTouchStart, { passive: false });
+    bodyRef.value.addEventListener('touchmove', handleTouchMove, { passive: false });
+    bodyRef.value.addEventListener('touchend', handleTouchEnd, { passive: true });
+    bodyRef.value.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+    bodyRef.value.addEventListener('wheel', handleViewerWheel, { passive: false });
+  }
   loadPdfDocument();
 });
 
@@ -2465,12 +3116,25 @@ function onOrientationChange() {
 
 onBeforeUnmount(() => {
   flushActivePageRead();
+  closeWordDefinition();
   clearTextSelection();
   document.removeEventListener('fullscreenchange', onFullscreenChange);
   window.removeEventListener('orientationchange', onOrientationChange);
   document.removeEventListener('selectionchange', handleSelectionChange);
   window.removeEventListener('mouseup', onPointerSelectionEnd);
   window.removeEventListener('touchend', onPointerSelectionEnd);
+  window.removeEventListener('pagehide', cancelActiveWordSpeech);
+  if (bodyRef.value) {
+    bodyRef.value.removeEventListener('touchstart', handleTouchStart);
+    bodyRef.value.removeEventListener('touchmove', handleTouchMove);
+    bodyRef.value.removeEventListener('touchend', handleTouchEnd);
+    bodyRef.value.removeEventListener('touchcancel', handleTouchEnd);
+    bodyRef.value.removeEventListener('wheel', handleViewerWheel);
+  }
+  if (zoomRerenderTimer) {
+    clearTimeout(zoomRerenderTimer);
+    zoomRerenderTimer = null;
+  }
   if (selectionCheckTimer) {
     clearTimeout(selectionCheckTimer);
     selectionCheckTimer = null;
@@ -2479,9 +3143,9 @@ onBeforeUnmount(() => {
     clearTimeout(copyTimeout);
     copyTimeout = null;
   }
-  if (tapHintTimer) {
-    clearTimeout(tapHintTimer);
-    tapHintTimer = null;
+  if (pinchHintTimer) {
+    clearTimeout(pinchHintTimer);
+    pinchHintTimer = null;
   }
   hideFloatingIndicator();
   if (readingObserver) {
@@ -2879,7 +3543,7 @@ watch(
 .viewer-controls-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   padding: 0.45rem 0.75rem;
   background: rgba(30, 41, 59, 0.95);
   backdrop-filter: blur(8px);
@@ -2893,18 +3557,24 @@ watch(
 }
 
 .view-mode-toggle {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  max-width: 520px;
+  gap: 4px;
   background: #0f172a;
   padding: 3px;
   border-radius: 8px;
   border: 1px solid #334155;
-  flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 .mode-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  justify-content: center;
+  width: 100%;
+  gap: 0.4rem;
   padding: 0.45rem 0.75rem;
   min-height: 44px;
   font-size: 0.8rem;
@@ -2933,97 +3603,27 @@ watch(
   display: inline;
 }
 
-.page-badge-pill {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #cbd5e1;
-  background: #0f172a;
-  padding: 0.35rem 0.75rem;
-  border-radius: 6px;
-  border: 1px solid #334155;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.page-badge-pill strong {
-  color: #38bdf8;
-  font-weight: 800;
-}
-
-.page-badge-short {
-  display: none;
-}
-
-.page-badge-full {
-  display: inline;
-}
-
-.zoom-controls {
-  display: inline-flex;
-  align-items: center;
-  background: #0f172a;
-  border: 1px solid #334155;
-  border-radius: 6px;
-  padding: 2px 4px;
-  gap: 3px;
-  flex-shrink: 0;
-}
-
-.zoom-btn {
-  background: transparent;
-  border: none;
-  color: #cbd5e1;
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  min-height: 34px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 0.15s;
-  box-sizing: border-box;
-}
-
-.zoom-btn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
-.zoom-btn:hover:not(:disabled) {
-  background: #334155;
-}
-
-.zoom-level-text {
-  font-size: 0.725rem;
-  font-weight: 700;
-  color: #94a3b8;
-  min-width: 38px;
-  text-align: center;
-  cursor: pointer;
-}
-
-/* First-Use Floating Tap Instruction */
+/* First-Use Floating Pinch Gesture Guide */
 .tap-hint-pill {
   position: absolute;
   top: 102px;
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 24px);
-  background: rgba(15, 23, 42, 0.94);
-  border: 1px solid #38bdf8;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
-  color: #ffffff;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  color: #f8fafc;
   padding: 0.45rem 0.55rem 0.45rem 0.85rem;
-  border-radius: 9999px;
+  border-radius: 14px;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   font-size: 0.78rem;
   font-weight: 600;
   z-index: 50;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: left;
 }
 
 .hint-hand-icon {
@@ -3179,12 +3779,12 @@ watch(
   overflow-anchor: none;
   padding-top: max(108px, calc(env(safe-area-inset-top) + 100px));
   padding-bottom: max(96px, calc(env(safe-area-inset-bottom) + 88px));
-  padding-left: 0;
-  padding-right: 0;
+  padding-left: 4px;
+  padding-right: 4px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 10px;
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
@@ -3194,33 +3794,51 @@ watch(
 .is-zoomed .long-strip-container {
   overflow-x: auto;
   touch-action: pan-x pan-y;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.controls-hidden .long-strip-container {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .long-page-slot {
-  width: 100%;
-  max-width: 768px;
+  min-width: 100%;
+  width: max-content;
   display: flex;
   flex-direction: column;
   align-items: center;
   position: relative;
+  flex-shrink: 0;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.long-page-stage {
+  position: relative;
+  flex-shrink: 0;
+  margin: 0 auto;
+  overflow: visible;
   box-sizing: border-box;
 }
 
 .long-canvas-box {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   width: fit-content;
-  max-width: 100%;
-  min-height: 280px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  display: block;
   background: #ffffff;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-  transition: transform 0.15s ease;
   box-sizing: border-box;
   user-select: text;
   -webkit-user-select: text;
-  margin: 0 auto;
+  will-change: transform;
 }
 
 /* Official PDF.js Text Layer Specification */
@@ -3314,10 +3932,41 @@ watch(
   color: transparent !important;
 }
 
+/* Soft light-blue highlight for a single tapped word */
+:deep(.textLayer) .word-def-highlight {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(191, 219, 254, 0.72) !important;
+  border: 1px solid rgba(59, 130, 246, 0.38);
+  border-radius: 3px;
+  box-sizing: border-box;
+  z-index: 2;
+  color: transparent !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Scoped interactive word-tap mode: prevents Android Chrome native text selection,
+   Copy floating menu, and Google Contextual Search ONLY on the PDF text layer */
+.mock-pdf-viewer.is-word-tap-mode .long-canvas-box,
+.mock-pdf-viewer.is-word-tap-mode .wide-strip-container,
+.mock-pdf-viewer.is-word-tap-mode .textLayer,
+.mock-pdf-viewer.is-word-tap-mode :deep(.textLayer),
+.mock-pdf-viewer.is-word-tap-mode :deep(.textLayer) :is(span, br) {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+  -webkit-touch-callout: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mock-pdf-viewer.is-word-tap-mode :deep(.textLayer) span {
+  cursor: pointer;
+}
+
 .pdf-canvas {
   display: block;
-  max-width: 100%;
-  height: auto;
   margin: 0;
   padding: 0;
 }
@@ -3365,11 +4014,25 @@ watch(
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  overflow: visible;
   padding: 4px;
   box-sizing: border-box;
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* Remove excess top/bottom dark margins when zoomed in or when controls are hidden */
+.controls-hidden .wide-strip-container,
+.is-zoomed .wide-strip-container {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+.controls-hidden .wide-active-page-stage,
+.is-zoomed .wide-active-page-stage {
+  padding: 0 !important;
 }
 
 .wide-canvas-box {
@@ -3380,11 +4043,15 @@ watch(
   background: #ffffff;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
   border-radius: 4px;
-  transition: transform 0.08s ease-out;
   touch-action: manipulation;
   box-sizing: border-box;
   user-select: text;
   -webkit-user-select: text;
+  will-change: transform;
+}
+
+.is-zoomed .wide-canvas-box {
+  border-radius: 0;
 }
 
 .wide-nav-arrow {
@@ -3445,7 +4112,7 @@ watch(
   font-size: 0.875rem;
   font-weight: 700;
   border-radius: 9999px;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
   border: 1px solid rgba(255, 255, 255, 0.25);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(22, 93, 252, 0.35);
@@ -3700,7 +4367,7 @@ watch(
   font-size: 0.875rem;
   font-weight: 700;
   border-radius: 10px;
-  background: var(--btn-primary-bg, #1d4ed8);
+  background: var(--btn-primary-bg, #165dfc);
   color: #ffffff;
   border: none;
   cursor: pointer;
@@ -3964,20 +4631,6 @@ watch(
   .page-badge-short {
     display: inline;
   }
-  .zoom-controls {
-    padding: 1px 2px;
-    gap: 2px;
-  }
-  .zoom-btn {
-    width: 30px;
-    height: 30px;
-    min-width: 30px;
-    min-height: 30px;
-  }
-  .zoom-level-text {
-    min-width: 34px;
-    font-size: 0.7rem;
-  }
   .tap-hint-pill {
     max-width: calc(100vw - 24px);
     font-size: 0.74rem;
@@ -4002,31 +4655,21 @@ watch(
     padding: 0.22rem 0.4rem;
     font-size: 0.68rem;
   }
-  .zoom-btn {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
-  }
-  .zoom-level-text {
-    min-width: 36px;
-    font-size: 0.74rem;
-  }
 }
 
 /* ============================================================
-   Floating Text Selection Toolbar (Highlight & Explain with Google)
+   Floating Text Selection Toolbar (Copy Selected Text)
    ============================================================ */
 .pdf-text-selection-toolbar {
   position: fixed;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
   background: rgba(15, 23, 42, 0.94);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   color: #f8fafc;
-  padding: 5px 8px;
+  padding: 4px 5px;
   border-radius: 9999px;
   box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.15);
   border: 1px solid rgba(255, 255, 255, 0.15);
@@ -4062,13 +4705,14 @@ watch(
 .text-toolbar-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   background: transparent;
   border: none;
   color: #f1f5f9;
   font-size: 0.8125rem;
   font-weight: 600;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border-radius: 9999px;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
@@ -4100,83 +4744,25 @@ watch(
   color: #4ade80;
 }
 
-.action-icon.google-color-icon {
-  flex-shrink: 0;
-}
-
-.toolbar-divider {
-  width: 1px;
-  height: 16px;
-  background: rgba(255, 255, 255, 0.2);
-  flex-shrink: 0;
-  margin: 0 1px;
-}
-
-.explain-btn {
-  color: #ffffff;
-}
-
-.explain-btn:hover {
-  background: rgba(66, 133, 244, 0.22);
-  color: #ffffff;
-}
-
 @media (max-width: 480px) {
   .pdf-text-selection-toolbar {
-    padding: 4px 6px;
-    gap: 3px;
+    padding: 4px;
   }
   .text-toolbar-btn {
-    font-size: 0.75rem;
-    padding: 5px 8px;
+    font-size: 0.78rem;
+    padding: 6px 11px;
     gap: 5px;
   }
   .action-icon {
     width: 14px;
     height: 14px;
   }
-  .action-icon.google-color-icon {
-    width: 15px;
-    height: 15px;
-  }
-}
-
-.more-options-btn {
-  display: none;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.1);
-  color: #f8fafc;
-  font-size: 0.75rem;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.more-options-btn.active {
-  background: #165dfc;
-  border-color: #165dfc;
 }
 
 @media (max-width: 640px) {
   .viewer-controls-bar {
     flex-wrap: wrap;
     gap: 6px;
-  }
-  .more-options-btn {
-    display: inline-flex;
-  }
-  .zoom-controls {
-    display: none;
-    width: 100%;
-    justify-content: center;
-    padding-top: 4px;
-  }
-  .zoom-controls.is-mobile-open {
-    display: flex;
   }
 }
 </style>

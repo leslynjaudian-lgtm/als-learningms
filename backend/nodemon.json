@@ -1,7 +1,10 @@
 {
   "watch": ["src", "prisma/schema.prisma"],
   "ext": "js,mjs,json",
-  "ignore": ["scratch/*", "scripts/*", "uploads/*", "data/*", "*.test.js"],
-  "delay": "400"
+  "env": {
+    "NODEMON": "1"
+  },
+  "events": {
+    "quit": "node scripts/stop-translation.js"
+  }
 }
-

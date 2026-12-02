@@ -7,6 +7,11 @@ const eligibleUnreadCount = ref(0);
 const shouldAnimateBell = ref(false);
 const loading = ref(false);
 
+let inFlightFetch = null;
+let lastFetchSuccessAt = 0;
+let nextAllowedRetryAt = 0;
+let consecutiveErrors = 0;
+
 function getStoredTeacherParams() {
   try {
     const raw = localStorage.getItem('als_teacher_user');
@@ -37,7 +42,8 @@ function applyPayload(data) {
 }
 
 export function useNotifications() {
-  async function fetchNotifications() {
+  async function fetchNotifications(options = {}) {
+    const force = Boolean(options?.force);
     const token = localStorage.getItem('als_teacher_token');
     const isAuth = localStorage.getItem('als_teacher_authenticated');
     if (!token && !isAuth) {
@@ -45,16 +51,38 @@ export function useNotifications() {
       return;
     }
 
-    loading.value = true;
-    try {
-      const params = getStoredTeacherParams();
-      const { data } = await api.get('/notifications', { params });
-      applyPayload(data);
-    } catch (_err) {
-      // Keep existing state on transient error
-    } finally {
-      loading.value = false;
+    if (inFlightFetch) {
+      return inFlightFetch;
     }
+
+    const now = Date.now();
+    if (!force && nextAllowedRetryAt > now) {
+      return;
+    }
+    if (!force && lastFetchSuccessAt > 0 && now - lastFetchSuccessAt < 3000) {
+      return;
+    }
+
+    loading.value = true;
+    inFlightFetch = (async () => {
+      try {
+        const params = getStoredTeacherParams();
+        const { data } = await api.get('/notifications', { params });
+        applyPayload(data);
+        lastFetchSuccessAt = Date.now();
+        nextAllowedRetryAt = 0;
+        consecutiveErrors = 0;
+      } catch (_err) {
+        consecutiveErrors += 1;
+        const backoffMs = Math.min(120000, 15000 * Math.pow(2, consecutiveErrors - 1));
+        nextAllowedRetryAt = Date.now() + backoffMs;
+      } finally {
+        loading.value = false;
+        inFlightFetch = null;
+      }
+    })();
+
+    return inFlightFetch;
   }
 
   async function markAsRead(notificationKey) {

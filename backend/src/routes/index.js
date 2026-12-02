@@ -16,6 +16,7 @@ import reportRoutes from './reports.js';
 import searchRoutes from './search.js';
 import notificationRoutes from './notifications.js';
 import translationRoutes from './translations.js';
+import dictionaryRoutes from './dictionary.js';
 import schoolYearRoutes from './schoolYears.js';
 
 const router = Router();
@@ -51,6 +52,7 @@ router.use('/reports', reportRoutes);
 router.use('/search', searchRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/translations', translationRoutes);
+router.use('/dictionary', dictionaryRoutes);
 router.use('/school-years', schoolYearRoutes);
 
 export default router;

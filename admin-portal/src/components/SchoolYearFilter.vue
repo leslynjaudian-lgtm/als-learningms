@@ -22,7 +22,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { getSchoolYears } from '../api/schoolYears.js';
 
 const props = defineProps({
@@ -76,20 +76,47 @@ watch(
   }
 );
 
-onMounted(async () => {
+async function loadSchoolYears(resetToActive = false) {
   loading.value = true;
   try {
     const res = await getSchoolYears();
     schoolYears.value = Array.isArray(res.data) ? res.data : [];
     if (activeOption.value) {
       emit('active-loaded', activeOption.value);
+      if (resetToActive) {
+        emit('update:modelValue', String(activeOption.value.id));
+        emit('change', activeOption.value);
+      }
     }
-    ensureDefaultSelection();
+    if (!resetToActive) {
+      ensureDefaultSelection();
+    }
   } catch (err) {
     console.error('Failed to load school years for filter:', err);
   } finally {
     loading.value = false;
   }
+}
+
+function handleSchoolYearChanged() {
+  loadSchoolYears(true);
+}
+
+function handleStorageChange(e) {
+  if (e.key === 'als_school_year_updated_at') {
+    loadSchoolYears(true);
+  }
+}
+
+onMounted(() => {
+  loadSchoolYears(false);
+  window.addEventListener('als-school-year-changed', handleSchoolYearChanged);
+  window.addEventListener('storage', handleStorageChange);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('als-school-year-changed', handleSchoolYearChanged);
+  window.removeEventListener('storage', handleStorageChange);
 });
 
 function onSelectChange(e) {
@@ -128,7 +155,7 @@ function onSelectChange(e) {
   border-radius: 8px;
   font-size: 0.875rem;
   font-weight: 500;
-  color: #0f172a;
+  color: #092440;
   background-color: #ffffff;
   appearance: none;
   -webkit-appearance: none;
@@ -141,8 +168,8 @@ function onSelectChange(e) {
 
 .sy-filter-select:focus {
   outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  border-color: #103C78;
+  box-shadow: 0 0 0 3px rgba(16, 60, 120, 0.12);
 }
 
 @media (max-width: 640px) {
