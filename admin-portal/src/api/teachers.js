@@ -31,8 +31,29 @@ export function updateTeacher(id, data) {
 /**
  * Delete a teacher.
  */
-export function deleteTeacher(id) {
-  return api.delete(`/teachers/${id}`);
+export function deleteTeacher(id, params = {}) {
+  return api.delete(`/teachers/${id}`, { params });
+}
+
+/**
+ * Get all archived teachers.
+ */
+export function getArchivedTeachers() {
+  return api.get('/teachers/archived');
+}
+
+/**
+ * Archive a teacher account.
+ */
+export function archiveTeacher(id, data = {}) {
+  return api.post(`/teachers/${id}/archive`, data);
+}
+
+/**
+ * Restore an archived teacher account.
+ */
+export function restoreTeacher(id, data = {}) {
+  return api.post(`/teachers/${id}/restore`, data);
 }
 
 /**

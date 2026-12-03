@@ -15,7 +15,7 @@
         ]"
       >
         <template #actions>
-          <router-link to="/dashboard/attendance" class="btn-take-attendance">
+          <router-link v-if="!isArchivedSchoolYear" to="/dashboard/attendance" class="btn-take-attendance">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
               <polyline points="17 21 17 13 7 13 7 21"/>
@@ -42,7 +42,7 @@
           <div class="filter-field">
             <SchoolYearFilter
               v-model="selectedSchoolYearId"
-              @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+              @active-loaded="onActiveSchoolYearLoaded"
               @change="onSchoolYearChange"
             />
           </div>
@@ -244,7 +244,7 @@
             <span>Back to Learners</span>
           </button>
 
-          <router-link to="/dashboard/attendance" class="btn-take-attendance">
+          <router-link v-if="!isArchivedSchoolYear" to="/dashboard/attendance" class="btn-take-attendance">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
               <polyline points="17 21 17 13 7 13 7 21"/>
@@ -467,6 +467,7 @@ import CustomDatePicker from '../components/CustomDatePicker.vue';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { getAssignedLearners } from '../api/learners.js';
 import { getAttendanceRecords } from '../api/attendance.js';
+import { getSchoolYears } from '../api/schoolYears.js';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 
 const route = useRoute();
@@ -573,10 +574,53 @@ const centerOptions = computed(() => {
 });
 
 // Load Assigned Learners and Attendance Records from Backend + Local Teacher Storage Fallback
-const selectedSchoolYearId = ref('');
+const schoolYearsList = ref([]);
+const selectedSchoolYearId = ref(route.query.schoolYearId ? String(route.query.schoolYearId) : '');
 const activeSchoolYearId = ref('');
+const activeSchoolYearObj = ref(null);
+const manualSchoolYearObj = ref(null);
 
-function onSchoolYearChange() {
+const selectedSchoolYearObj = computed(() => {
+  if (selectedSchoolYearId.value) {
+    const found = schoolYearsList.value.find((s) => String(s.id) === String(selectedSchoolYearId.value));
+    if (found) return found;
+  }
+  if (
+    manualSchoolYearObj.value &&
+    (!selectedSchoolYearId.value || String(manualSchoolYearObj.value.id) === String(selectedSchoolYearId.value))
+  ) {
+    return manualSchoolYearObj.value;
+  }
+  return null;
+});
+
+const isArchivedSchoolYear = computed(() => selectedSchoolYearObj.value?.status === 'ARCHIVED');
+
+function syncSchoolYearQuery(syId) {
+  if (!syId) return;
+  const cur = route.query.schoolYearId ? String(route.query.schoolYearId) : '';
+  if (cur !== String(syId)) {
+    router.replace({ path: route.path, query: { ...route.query, schoolYearId: String(syId) } }).catch(() => {});
+  }
+}
+
+function onActiveSchoolYearLoaded(sy) {
+  activeSchoolYearId.value = String(sy.id);
+  activeSchoolYearObj.value = sy;
+  if (!manualSchoolYearObj.value && (!selectedSchoolYearId.value || String(selectedSchoolYearId.value) === String(sy.id))) {
+    manualSchoolYearObj.value = sy;
+  }
+}
+
+function onSchoolYearChange(syObj) {
+  if (syObj) {
+    manualSchoolYearObj.value = syObj;
+    selectedSchoolYearId.value = String(syObj.id);
+    if (!schoolYearsList.value.some((s) => String(s.id) === String(syObj.id))) {
+      schoolYearsList.value = [...schoolYearsList.value, syObj];
+    }
+    syncSchoolYearQuery(syObj.id);
+  }
   selectedLearnerId.value = null;
   selectedProgramLevel.value = '';
   startDate.value = '';
@@ -812,6 +856,8 @@ function resetFilters() {
   searchQuery.value = '';
   if (activeSchoolYearId.value && selectedSchoolYearId.value !== activeSchoolYearId.value) {
     selectedSchoolYearId.value = activeSchoolYearId.value;
+    manualSchoolYearObj.value = activeSchoolYearObj.value;
+    syncSchoolYearQuery(activeSchoolYearId.value);
     loadAttendanceData();
   }
 }
@@ -860,17 +906,15 @@ function openLearnerAttendance(learner) {
   learnerDateError.value = '';
 
   const targetPath = `/dashboard/attendance/history/${learner.id}`;
-  if (route.path !== targetPath) {
-    router.push(targetPath).catch(() => {});
-  }
+  const query = selectedSchoolYearId.value ? { schoolYearId: String(selectedSchoolYearId.value) } : {};
+  router.push({ path: targetPath, query }).catch(() => {});
 }
 
 function backToLearnersList() {
   selectedLearnerId.value = null;
   learnerDateError.value = '';
-  if (route.params.learnerId) {
-    router.push('/dashboard/attendance/history').catch(() => {});
-  }
+  const query = selectedSchoolYearId.value ? { schoolYearId: String(selectedSchoolYearId.value) } : {};
+  router.push({ path: '/dashboard/attendance/history', query }).catch(() => {});
 }
 
 function applyLearnerDateFilter() {
@@ -896,6 +940,28 @@ function clearLearnerDateFilter() {
 }
 
 onMounted(async () => {
+  try {
+    const syRes = await getSchoolYears();
+    const list = Array.isArray(syRes.data) ? syRes.data : [];
+    schoolYearsList.value = list;
+    const activeSy = list.find((s) => s.status === 'ACTIVE') || list[0] || null;
+    if (activeSy) {
+      activeSchoolYearId.value = String(activeSy.id);
+      activeSchoolYearObj.value = activeSy;
+    }
+    const qSy = route.query.schoolYearId ? String(route.query.schoolYearId).trim() : '';
+    if (qSy) {
+      const matched = list.find((s) => String(s.id) === qSy);
+      selectedSchoolYearId.value = matched ? String(matched.id) : qSy;
+      manualSchoolYearObj.value = matched || null;
+    } else if (activeSy) {
+      selectedSchoolYearId.value = String(activeSy.id);
+      manualSchoolYearObj.value = activeSy;
+      syncSchoolYearQuery(activeSy.id);
+    }
+  } catch (err) {
+    console.error('Failed to initialize school years in AttendanceHistoryView:', err);
+  }
   await loadAttendanceData();
   if (route.params.learnerId) {
     const lid = Number(route.params.learnerId);

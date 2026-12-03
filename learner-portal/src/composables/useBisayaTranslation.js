@@ -370,7 +370,7 @@ export function useBisayaTranslation() {
 
   function getButtonLabel(key) {
     const entry = getEntry(key);
-    if (entry.loading) return 'Gihubad pa...';
+    if (entry.loading) return 'Translating...';
     if (entry.visible) return 'Show Original';
     return 'Translate to Bisaya';
   }

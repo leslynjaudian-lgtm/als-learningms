@@ -22,6 +22,14 @@ async function evaluateLearnerLoginEligibility(selectedLearner, user) {
     };
   }
 
+  if (selectedLearner?.isArchived) {
+    return {
+      eligible: false,
+      statusCode: 403,
+      error: 'Your learner account has been archived. Please contact the ALS Administrator.',
+    };
+  }
+
   if (user.status === 'SUSPENDED') {
     return {
       eligible: false,
@@ -519,6 +527,15 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
     if (targetRole && user.role !== targetRole) {
       return res.status(403).json({
         error: `Access denied. Your account has the role ${user.role} and cannot log into the ${targetRole} portal.`,
+      });
+    }
+
+    if (
+      (user.role === 'TEACHER' && user.teacherProfile?.isArchived) ||
+      (user.role === 'LEARNER' && user.learnerProfile?.isArchived)
+    ) {
+      return res.status(403).json({
+        error: 'Your account has been archived. Please contact the ALS Administrator.',
       });
     }
 

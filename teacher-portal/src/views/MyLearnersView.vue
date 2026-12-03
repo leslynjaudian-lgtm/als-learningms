@@ -15,7 +15,7 @@
         <!-- 0. School Year Filter -->
         <SchoolYearFilter
           v-model="selectedSchoolYearId"
-          @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+          @active-loaded="onActiveSchoolYearLoaded"
           @change="onSchoolYearChange"
         />
 
@@ -75,7 +75,7 @@
             <tr v-for="(learner, idx) in pagedLearners" :key="learner.id">
               <td class="cell-index">{{ (currentPage - 1) * pageSize + idx + 1 }}</td>
               <td class="cell-name">
-                <router-link :to="`/dashboard/learners/${learner.id}`" class="learner-name-link">
+                <router-link :to="getLearnerProfileLink(learner.id)" class="learner-name-link">
                   {{ learner.name }}
                 </router-link>
               </td>
@@ -89,7 +89,7 @@
               </td>
               <td class="cell-action" style="text-align: center;">
                 <router-link
-                  :to="`/dashboard/learners/${learner.id}`"
+                  :to="getLearnerProfileLink(learner.id)"
                   class="btn-view-icon"
                   title="View"
                   aria-label="View Learner Information"
@@ -174,7 +174,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
@@ -182,19 +182,46 @@ import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { getAssignedLearners } from '../api/learners.js';
 
 const route = useRoute();
+const router = useRouter();
 const { teacherId } = useTeacherSession();
 
 const loading = ref(false);
 const learners = ref([]);
-const selectedSchoolYearId = ref('');
+const selectedSchoolYearId = ref(route.query.schoolYearId ? String(route.query.schoolYearId) : '');
 const activeSchoolYearId = ref('');
+const activeSchoolYearObj = ref(null);
 const selectedSchoolYearObj = ref(null);
 const searchQuery = ref('');
 const pageSize = ref(10);
 const currentPage = ref(1);
 
+function syncSchoolYearQuery(syId) {
+  if (!syId) return;
+  const cur = route.query.schoolYearId ? String(route.query.schoolYearId) : '';
+  if (cur !== String(syId)) {
+    router.replace({ path: route.path, query: { ...route.query, schoolYearId: String(syId) } }).catch(() => {});
+  }
+}
+
+function onActiveSchoolYearLoaded(sy) {
+  activeSchoolYearId.value = String(sy.id);
+  activeSchoolYearObj.value = sy;
+  if (!selectedSchoolYearObj.value && (!selectedSchoolYearId.value || String(selectedSchoolYearId.value) === String(sy.id))) {
+    selectedSchoolYearObj.value = sy;
+  }
+}
+
+function getLearnerProfileLink(learnerId) {
+  const query = selectedSchoolYearId.value ? { schoolYearId: String(selectedSchoolYearId.value) } : {};
+  return { path: `/dashboard/learners/${learnerId}`, query };
+}
+
 function onSchoolYearChange(syObj) {
   selectedSchoolYearObj.value = syObj || null;
+  if (syObj?.id) {
+    selectedSchoolYearId.value = String(syObj.id);
+    syncSchoolYearQuery(syObj.id);
+  }
   searchQuery.value = '';
   currentPage.value = 1;
   loadAssignedLearners();

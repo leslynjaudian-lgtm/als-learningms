@@ -2,8 +2,10 @@ import { createRouter, createWebHistory } from 'vue-router';
 import DefaultLayout from '../layouts/DefaultLayout.vue';
 import DashboardView from '../views/DashboardView.vue';
 import LearnersView from '../views/LearnersView.vue';
+import ArchivedLearnersView from '../views/ArchivedLearnersView.vue';
 import AddLearnerView from '../views/AddLearnerView.vue';
 import TeachersView from '../views/TeachersView.vue';
+import ArchivedTeachersView from '../views/ArchivedTeachersView.vue';
 import LearningCentersView from '../views/LearningCentersView.vue';
 import LearningAreasView from '../views/LearningAreasView.vue';
 import ReportsView from '../views/ReportsView.vue';
@@ -64,10 +66,22 @@ const routes = [
         meta: { title: 'ALS Teachers', requiresAuth: true },
       },
       {
+        path: 'teachers/archive',
+        name: 'ArchivedTeachers',
+        component: ArchivedTeachersView,
+        meta: { title: 'Archived Teachers', requiresAuth: true },
+      },
+      {
         path: 'learners',
         name: 'Learners',
         component: LearnersView,
         meta: { title: 'Learners', requiresAuth: true },
+      },
+      {
+        path: 'learners/archive',
+        name: 'ArchivedLearners',
+        component: ArchivedLearnersView,
+        meta: { title: 'Archived Learners', requiresAuth: true },
       },
       {
         path: 'learners/add',

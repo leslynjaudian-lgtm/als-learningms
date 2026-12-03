@@ -21,6 +21,7 @@ import {
   getActiveSchoolYear,
   isArchivedSchoolYear,
 } from '../utils/schoolYearHelper.js';
+import { evaluateAndAwardAchievements } from '../services/achievementService.js';
 
 const router = Router();
 
@@ -2165,6 +2166,13 @@ router.post('/:id/attempt', authenticate, requireRole(['LEARNER']), async (req, 
       progressUpdate.postTestScore = earnedPoints;
     }
 
+    const prevProgBeforeAttempt = await prisma.learnerProgress.findUnique({
+      where: { learnerId_moduleId: { learnerId, moduleId } },
+      select: { status: true, completedAt: true },
+    });
+    const wasAlreadyCompleted =
+      prevProgBeforeAttempt?.status === 'COMPLETED' || Boolean(prevProgBeforeAttempt?.completedAt);
+
     await prisma.learnerProgress.upsert({
       where: {
         learnerId_moduleId: {
@@ -2181,6 +2189,17 @@ router.post('/:id/attempt', authenticate, requireRole(['LEARNER']), async (req, 
     });
 
     const updatedProgress = await syncLearnerModuleProgress(learnerId, moduleId);
+    const justCompletedModule =
+      !wasAlreadyCompleted &&
+      (updatedProgress?.status === 'COMPLETED' || Boolean(updatedProgress?.calculation?.completed));
+
+    let newlyEarnedAchievements = [];
+    try {
+      const achResult = await evaluateAndAwardAchievements(learnerId, { moduleId });
+      newlyEarnedAchievements = achResult.newlyEarned || [];
+    } catch (achErr) {
+      console.error('[Achievements] Evaluation error after attempt:', achErr);
+    }
 
     res.json({
       attemptId: attempt.id,
@@ -2190,6 +2209,8 @@ router.post('/:id/attempt', authenticate, requireRole(['LEARNER']), async (req, 
       isPassed,
       assessmentType: assessment.type,
       progress: updatedProgress,
+      justCompletedModule,
+      newlyEarnedAchievements,
     });
   } catch (err) {
     next(err);
@@ -2262,7 +2283,23 @@ router.post('/:id/progress', authenticate, requireRole(['LEARNER']), async (req,
       update: updateData,
     });
 
+    const wasAlreadyCompleted =
+      existingProg?.status === 'COMPLETED' || Boolean(existingProg?.completedAt);
+
     const synced = await syncLearnerModuleProgress(learnerId, moduleId, { currentPage: curPage });
+    const justCompletedModule =
+      !wasAlreadyCompleted &&
+      (synced?.status === 'COMPLETED' || Boolean(synced?.calculation?.completed));
+
+    let newlyEarnedAchievements = [];
+    if (justCompletedModule) {
+      try {
+        const achResult = await evaluateAndAwardAchievements(learnerId, { moduleId });
+        newlyEarnedAchievements = achResult.newlyEarned || [];
+      } catch (achErr) {
+        console.error('[Achievements] Evaluation error after progress:', achErr);
+      }
+    }
 
     res.json({
       ...(synced || prog),
@@ -2272,6 +2309,8 @@ router.post('/:id/progress', authenticate, requireRole(['LEARNER']), async (req,
       pagesRead: validPagesRead,
       completedPages: newCompletedPages,
       totalPages: safeTotalPages,
+      justCompletedModule,
+      newlyEarnedAchievements,
     });
   } catch (err) {
     next(err);

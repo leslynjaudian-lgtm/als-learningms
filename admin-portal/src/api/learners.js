@@ -31,6 +31,27 @@ export function updateLearner(id, data) {
 /**
  * Delete a learner.
  */
-export function deleteLearner(id) {
-  return api.delete(`/learners/${id}`);
+export function deleteLearner(id, params = {}) {
+  return api.delete(`/learners/${id}`, { params });
+}
+
+/**
+ * Get all archived learners.
+ */
+export function getArchivedLearners() {
+  return api.get('/learners/archived');
+}
+
+/**
+ * Archive a learner account.
+ */
+export function archiveLearner(id, data = {}) {
+  return api.post(`/learners/${id}/archive`, data);
+}
+
+/**
+ * Restore an archived learner account.
+ */
+export function restoreLearner(id, data = {}) {
+  return api.post(`/learners/${id}/restore`, data);
 }

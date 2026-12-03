@@ -2,7 +2,7 @@ import { Router } from 'express';
 import prisma from '../config/prisma.js';
 import { optionalAuth } from '../middleware/authMiddleware.js';
 import { notifyLearningCenterUpdated } from '../services/notificationService.js';
-import { resolveSchoolYear } from '../utils/schoolYearHelper.js';
+import { resolveSchoolYear, validateSchoolYearParam } from '../utils/schoolYearHelper.js';
 
 const router = Router();
 
@@ -33,7 +33,8 @@ function formatCenter(c) {
 router.get('/', async (req, res, next) => {
   try {
     const { schoolYearId } = req.query;
-    const resolvedSy = await resolveSchoolYear(schoolYearId);
+    const { schoolYear: resolvedSy, error: syErr, status: sySt } = await validateSchoolYearParam(schoolYearId);
+    if (syErr) return res.status(sySt).json({ error: syErr });
     const centers = await prisma.learningCenter.findMany({
       orderBy: { name: 'asc' },
     });
@@ -112,6 +113,17 @@ router.get('/:id', async (req, res, next) => {
 // ---------------------
 router.post('/', async (req, res, next) => {
   try {
+    const requestedSyId = req.body.schoolYearId ?? req.query.schoolYearId;
+    if (requestedSyId !== undefined && requestedSyId !== null && String(requestedSyId).trim() !== '') {
+      const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(requestedSyId);
+      if (syErr) return res.status(sySt).json({ error: syErr });
+      if (reqSy && reqSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Archived school years are view-only. Learning centers cannot be added under an archived school year.',
+        });
+      }
+    }
+
     const { name, address, contact_person, contact_number, status, type, barangay } = req.body;
 
     if (!name || !name.trim()) {
@@ -152,6 +164,17 @@ router.put('/:id', optionalAuth, async (req, res, next) => {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) {
       return res.status(400).json({ error: 'Invalid learning center ID' });
+    }
+
+    const requestedSyId = req.body.schoolYearId ?? req.query.schoolYearId;
+    if (requestedSyId !== undefined && requestedSyId !== null && String(requestedSyId).trim() !== '') {
+      const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(requestedSyId);
+      if (syErr) return res.status(sySt).json({ error: syErr });
+      if (reqSy && reqSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Archived school years are view-only. Learning centers cannot be edited under an archived school year.',
+        });
+      }
     }
 
     const { name, address, contact_person, contact_number, status, type, barangay } = req.body;
@@ -198,6 +221,17 @@ router.delete('/:id', async (req, res, next) => {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) {
       return res.status(400).json({ error: 'Invalid learning center ID' });
+    }
+
+    const requestedSyId = req.query.schoolYearId ?? req.body?.schoolYearId;
+    if (requestedSyId !== undefined && requestedSyId !== null && String(requestedSyId).trim() !== '') {
+      const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(requestedSyId);
+      if (syErr) return res.status(sySt).json({ error: syErr });
+      if (reqSy && reqSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Archived school years are view-only. Learning centers cannot be deleted under an archived school year.',
+        });
+      }
     }
 
     await prisma.learningCenter.delete({

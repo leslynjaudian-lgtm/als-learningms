@@ -1,45 +1,11 @@
 import { Router } from 'express';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import prisma from '../config/prisma.js';
 import { optionalAuth } from '../middleware/authMiddleware.js';
 import { formatLearnerName } from './learners.js';
-import { resolveSchoolYear, getActiveSchoolYear } from '../utils/schoolYearHelper.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_DIR = path.join(__dirname, '../../data');
-const AF2_FILE = path.join(DATA_DIR, 'af2_records.json');
+import { resolveSchoolYear, getActiveSchoolYear, belongsToSchoolYear } from '../utils/schoolYearHelper.js';
+import { readAf2Records, writeAf2Records } from '../utils/af2RecordStore.js';
 
 const router = Router();
-
-// Ensure data directory exists
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-}
-
-function readAf2Records() {
-  try {
-    if (!fs.existsSync(AF2_FILE)) {
-      fs.writeFileSync(AF2_FILE, JSON.stringify([]), 'utf-8');
-      return [];
-    }
-    const raw = fs.readFileSync(AF2_FILE, 'utf-8');
-    return raw ? JSON.parse(raw) : [];
-  } catch (err) {
-    console.error('Error reading AF2 file:', err);
-    return [];
-  }
-}
-
-function writeAf2Records(records) {
-  try {
-    fs.writeFileSync(AF2_FILE, JSON.stringify(records, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error writing AF2 file:', err);
-  }
-}
 
 // ---------------------
 // GET /api/af2
@@ -102,9 +68,18 @@ router.get('/', optionalAuth, async (req, res, next) => {
     const combined = [];
     const seenRecordKeys = new Set();
 
-    // Process only authoritative saved AF2 records
+    // Process only authoritative saved AF2 records strictly scoped to resolvedSy
+    const hasArchivedSys = (await prisma.schoolYear.count({ where: { status: 'ARCHIVED' } })) > 0;
     for (const rec of af2Records) {
-      if (resolvedSy && rec.schoolYearId && Number(rec.schoolYearId) !== Number(resolvedSy.id)) {
+      if (
+        resolvedSy &&
+        !belongsToSchoolYear(
+          rec,
+          resolvedSy,
+          rec.dateFinished || rec.dateCompleted || rec.dateStarted || rec.createdAt,
+          hasArchivedSys
+        )
+      ) {
         continue;
       }
       const lid = Number(rec.learnerId);
@@ -244,25 +219,6 @@ router.get('/', optionalAuth, async (req, res, next) => {
         if (endRange && recordDate > endRange) return false;
         return true;
       });
-    }
-
-    // Role-based ALS Level authorization scoping for teachers
-    if (teacherSpecialization) {
-      const spec = String(teacherSpecialization).toLowerCase().trim();
-      const allowsElem = spec.includes('elem') || spec.includes('both');
-      const allowsJhs = spec.includes('junior') || spec.includes('jhs') || spec.includes('sec') || spec.includes('both');
-
-      if (!allowsElem && !allowsJhs) {
-        return res.json([]);
-      }
-
-      if (allowsElem && !allowsJhs) {
-        records = records.filter((r) => r.level && r.level.toLowerCase().includes('elem'));
-      } else if (allowsJhs && !allowsElem) {
-        records = records.filter(
-          (r) => r.level && (r.level.toLowerCase().includes('junior') || r.level.toLowerCase().includes('jhs') || r.level.toLowerCase().includes('sec'))
-        );
-      }
     }
 
     res.json(records);

@@ -64,7 +64,7 @@ const props = defineProps({
 defineEmits(['toggle']);
 
 const buttonLabel = computed(() => {
-  if (props.loading) return 'Gihubad pa...';
+  if (props.loading) return 'Translating...';
   if (props.active) return 'Show Original';
   return 'Translate to Bisaya';
 });

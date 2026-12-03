@@ -6,44 +6,75 @@ import prisma from '../config/prisma.js';
 import { optionalAuth, authenticate, requireRole } from '../middleware/authMiddleware.js';
 import {
   resolveSchoolYear,
+  validateSchoolYearParam,
+  resolveActualRecordSchoolYear,
   getActiveSchoolYear,
   isArchivedSchoolYear,
+  belongsToSchoolYear,
+  getTeacherSchoolYearAssignment,
 } from '../utils/schoolYearHelper.js';
 import { formatLearnerName } from './learners.js';
 import { notifyLearnerRecordCreated } from '../services/notificationService.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_DIR = path.join(__dirname, '../../data');
-const AF2_FILE = path.join(DATA_DIR, 'af2_records.json');
+import { validateLearningRecordDates } from '../utils/dateUtils.js';
+import { readAf2Records, writeAf2Records } from '../utils/af2RecordStore.js';
+import { deriveModuleCodeFromStrand, validateScorePair as validateScorePairServer } from '../utils/alsFormatters.js';
 
 const router = Router();
 
-// Helper to read AF2 records JSON safely
-function readAf2Records() {
-  try {
-    if (!fs.existsSync(AF2_FILE)) {
-      return [];
-    }
-    const raw = fs.readFileSync(AF2_FILE, 'utf-8');
-    return raw ? JSON.parse(raw) : [];
-  } catch (err) {
-    console.error('Error reading AF2 file in records route:', err);
-    return [];
-  }
+function normalizeStrandNameKey(val) {
+  return String(val || '')
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[-–—]/g, ' ')
+    .replace(/\bthe\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-// Helper to write AF2 records JSON safely
-function writeAf2Records(records) {
+async function loadLearningAreasLookup() {
+  const byId = new Map();
+  const byExactName = new Map();
+  const byNormName = new Map();
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    const dbAreas = await prisma.learningArea.findMany({
+      select: { id: true, code: true, name: true, status: true },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+    });
+    for (const area of dbAreas) {
+      byId.set(Number(area.id), area);
+      const exact = String(area.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (exact && !byExactName.has(exact)) byExactName.set(exact, area);
+      const norm = normalizeStrandNameKey(area.name);
+      if (norm && !byNormName.has(norm)) byNormName.set(norm, area);
     }
-    fs.writeFileSync(AF2_FILE, JSON.stringify(records, null, 2), 'utf-8');
   } catch (err) {
-    console.error('Error writing AF2 file in records route:', err);
+    console.warn('[Records] Could not preload learning areas:', err.message);
   }
+  return { byId, byExactName, byNormName };
+}
+
+function matchLearningAreaFromLookup(lookup, { learningAreaId, strandName, moduleLearningArea } = {}) {
+  if (learningAreaId != null && learningAreaId !== '') {
+    const parsed = parseInt(String(learningAreaId), 10);
+    if (!isNaN(parsed) && lookup.byId.has(parsed)) {
+      return lookup.byId.get(parsed);
+    }
+  }
+  if (strandName && String(strandName).trim()) {
+    const exact = String(strandName).trim().toLowerCase().replace(/\s+/g, ' ');
+    if (lookup.byExactName.has(exact)) return lookup.byExactName.get(exact);
+    const norm = normalizeStrandNameKey(strandName);
+    if (lookup.byNormName.has(norm)) return lookup.byNormName.get(norm);
+  }
+  if (moduleLearningArea?.id && lookup.byId.has(Number(moduleLearningArea.id))) {
+    return lookup.byId.get(Number(moduleLearningArea.id));
+  }
+  if (moduleLearningArea?.code) {
+    return moduleLearningArea;
+  }
+  return null;
 }
 
 /**
@@ -98,20 +129,50 @@ router.get('/', optionalAuth, async (req, res, next) => {
       schoolYearId,
     } = req.query;
 
-    const resolvedSy = await resolveSchoolYear(schoolYearId);
+    const { schoolYear: resolvedSy, error: syError, status: syStatus } = await validateSchoolYearParam(schoolYearId);
+    if (syError) {
+      return res.status(syStatus).json({ error: syError });
+    }
+    const hasArchivedSchoolYears = (await prisma.schoolYear.count({ where: { status: 'ARCHIVED' } })) > 0;
+    const isExplicitSy = schoolYearId !== undefined && schoolYearId !== null && String(schoolYearId).trim() !== '';
+    const isArchivedSy = isArchivedSchoolYear(resolvedSy);
     const targetLearnerId = learnerId ? parseInt(learnerId, 10) : null;
 
     // 2. Fetch learners assigned to this teacher or target learner (scoped by school year)
     let assignedLearners = [];
-    if (resolvedSy && (schoolYearId || resolvedSy.status === 'ARCHIVED')) {
+    let teacherSpecialization = null;
+
+    if (resolvedSy && (isExplicitSy || isArchivedSy)) {
+      if (teacherId && isArchivedSy) {
+        const tAssign = await getTeacherSchoolYearAssignment(teacherId, resolvedSy);
+        if (!tAssign) {
+          return res.json([]);
+        }
+        teacherSpecialization = tAssign.alsLevel || null;
+      } else if (teacherId) {
+        const tAssign = await getTeacherSchoolYearAssignment(teacherId, resolvedSy);
+        if (tAssign?.alsLevel) {
+          teacherSpecialization = tAssign.alsLevel;
+        } else if (req.user && req.user.role === 'TEACHER') {
+          teacherSpecialization = req.user.teacherProfile?.specialization || 'Both';
+        } else {
+          const tObj = await prisma.teacher.findFirst({
+            where: { OR: [{ id: teacherId }, { userId: teacherId }] },
+            select: { specialization: true },
+          });
+          if (tObj) teacherSpecialization = tObj.specialization || 'Both';
+        }
+      }
+
       const assignWhere = { schoolYearId: resolvedSy.id };
       if (teacherId) assignWhere.teacherId = teacherId;
-      if (targetLearnerId) assignWhere.learnerId = targetLearnerId;
+      if (targetLearnerId && !isNaN(targetLearnerId)) assignWhere.learnerId = targetLearnerId;
       const syRows = await prisma.learnerSchoolYearAssignment.findMany({
         where: assignWhere,
         include: {
           learner: true,
           learningCenter: { select: { id: true, name: true } },
+          teacher: { select: { id: true, fullName: true } },
         },
       });
       assignedLearners = syRows.map((sa) => ({
@@ -120,60 +181,50 @@ router.get('/', optionalAuth, async (req, res, next) => {
         learningCenterId: sa.learningCenterId,
         learningCenter: sa.learningCenter,
         assignedTeacherId: sa.teacherId,
+        assignedTeacher: sa.teacher,
+        schoolYearId: sa.schoolYearId,
       }));
     } else if (teacherId) {
+      if (req.user && req.user.role === 'TEACHER') {
+        teacherSpecialization = req.user.teacherProfile?.specialization || 'Both';
+      } else {
+        const tObj = await prisma.teacher.findFirst({
+          where: { OR: [{ id: teacherId }, { userId: teacherId }] },
+          select: { specialization: true },
+        });
+        if (tObj) teacherSpecialization = tObj.specialization || 'Both';
+      }
       assignedLearners = await prisma.learner.findMany({
         where: { assignedTeacherId: teacherId },
         include: {
           learningCenter: { select: { id: true, name: true } },
+          assignedTeacher: { select: { id: true, fullName: true } },
         },
       });
     } else if (isAdmin) {
       assignedLearners = await prisma.learner.findMany({
         include: {
           learningCenter: { select: { id: true, name: true } },
+          assignedTeacher: { select: { id: true, fullName: true } },
         },
       });
     }
 
-    // Role-based ALS Level authorization scoping for teachers
-    let teacherSpecialization = null;
-    if (req.user && req.user.role === 'TEACHER') {
-      teacherSpecialization = req.user.teacherProfile?.specialization || 'Both';
-    } else if (teacherId) {
-      const tObj = await prisma.teacher.findFirst({
-        where: { OR: [{ id: teacherId }, { userId: teacherId }] },
-        select: { specialization: true },
-      });
-      if (tObj) teacherSpecialization = tObj.specialization || 'Both';
-    }
+    // Assigned learners are determined authoritatively by teacher assignment for the school year
+    // (do not exclude reassigned learners based on teacher.specialization)
 
-    if (teacherSpecialization) {
-      const spec = String(teacherSpecialization).toLowerCase().trim();
-      const allowsElem = spec.includes('elem') || spec.includes('both');
-      const allowsJhs = spec.includes('junior') || spec.includes('jhs') || spec.includes('sec') || spec.includes('both');
-
-      if (!allowsElem && !allowsJhs) {
-        return res.json([]);
-      }
-
-      if (allowsElem && !allowsJhs) {
-        assignedLearners = assignedLearners.filter(
-          (l) => l.level === 'ELEMENTARY' || String(l.level || '').toUpperCase().includes('ELEM')
-        );
-      } else if (allowsJhs && !allowsElem) {
-        assignedLearners = assignedLearners.filter(
-          (l) => l.level === 'JUNIOR' || String(l.level || '').toUpperCase().includes('JUN') || String(l.level || '').toUpperCase().includes('SEC')
-        );
-      }
-    }
-
-    // Ensure the specifically requested learner is only included if assigned to this teacher (or if admin)
-    if (targetLearnerId && !isNaN(targetLearnerId) && !assignedLearners.some((l) => l.id === targetLearnerId)) {
+    // Only for ACTIVE school year without an explicit historical assignment row: allow direct learner fallback if assigned to this teacher
+    if (
+      !isArchivedSy &&
+      targetLearnerId &&
+      !isNaN(targetLearnerId) &&
+      !assignedLearners.some((l) => l.id === targetLearnerId)
+    ) {
       const extraLearner = await prisma.learner.findUnique({
         where: { id: targetLearnerId },
         include: {
           learningCenter: { select: { id: true, name: true } },
+          assignedTeacher: { select: { id: true, fullName: true } },
         },
       });
       if (extraLearner) {
@@ -197,15 +248,16 @@ router.get('/', optionalAuth, async (req, res, next) => {
     }
     const assignedMap = new Map(assignedLearners.map((l) => [l.id, l]));
 
-    // 3. Fetch any manually or submission-saved AF2 performance records for these assigned learners
+    // 3. Fetch saved AF2 performance records strictly scoped to the assigned learners AND selected school year
     const af2Stored = readAf2Records();
     const af2List = af2Stored.filter((r) => {
       const lid = Number(r.learnerId);
-      const tid = Number(r.teacherId);
-      return assignedLearnerIds.includes(lid) || (tid && tid === teacherId);
+      if (!assignedLearnerIds.includes(lid)) return false;
+      const dateVal = r.dateFinished || r.dateCompleted || r.dateStarted || r.createdAt || null;
+      return belongsToSchoolYear(r, resolvedSy, dateVal, hasArchivedSchoolYears);
     });
 
-    // 4. Preload module info for any saved records with a moduleId
+    // 4. Preload module info and Learning Areas for resolving authoritative Learning Strand Codes
     let loadedModulesMap = new Map();
     let loadedModulesByTitle = new Map();
     try {
@@ -214,7 +266,8 @@ router.get('/', optionalAuth, async (req, res, next) => {
           id: true,
           code: true,
           title: true,
-          learningArea: { select: { id: true, name: true } },
+          learningAreaId: true,
+          learningArea: { select: { id: true, code: true, name: true } },
         },
       });
       loadedModulesMap = new Map(loadedModules.map((m) => [m.id, m]));
@@ -223,6 +276,18 @@ router.get('/', optionalAuth, async (req, res, next) => {
       );
     } catch (modErr) {
       console.warn('Could not preload modules for saved records:', modErr);
+    }
+    const learningAreasLookup = await loadLearningAreasLookup();
+
+    // Preload teacher names (including archived teachers) for accurate historical attribution
+    let teacherNameById = new Map();
+    try {
+      const allTeachers = await prisma.teacher.findMany({
+        select: { id: true, fullName: true },
+      });
+      teacherNameById = new Map(allTeachers.map((t) => [Number(t.id), t.fullName]));
+    } catch (tErr) {
+      console.warn('[Records] Could not preload teacher names for attribution:', tErr.message);
     }
 
     // 5. Build records list STRICTLY from authoritative saved performance records
@@ -247,25 +312,36 @@ router.get('/', optionalAuth, async (req, res, next) => {
       const learner = assignedMap.get(lid);
       if (!learner && !assignedLearnerIds.includes(lid)) continue;
 
-      let displayLevel = af.level;
-      if (!displayLevel && learner) {
-        displayLevel = learner.level === 'ELEMENTARY' ? 'A&E Elementary' : 'A&E Junior High';
-      }
+      let displayLevel = learner?.level
+        ? (learner.level === 'ELEMENTARY' ? 'A&E Elementary' : 'A&E Junior High')
+        : af.level;
       if (displayLevel === 'JUNIOR') displayLevel = 'A&E Junior High';
       else if (displayLevel === 'ELEMENTARY') displayLevel = 'A&E Elementary';
 
-      const centerName = af.learningCenter || af.centerName || learner?.learningCenter?.name || '';
-      const cid = af.learningCenterId || learner?.learningCenterId || null;
+      const centerName = learner?.learningCenter?.name || af.learningCenter || af.centerName || '';
+      const cid = learner?.learningCenterId || af.learningCenterId || null;
 
       const matchedMod =
         (af.moduleId ? loadedModulesMap.get(Number(af.moduleId)) : null) ||
         (af.moduleTitle ? loadedModulesByTitle.get(String(af.moduleTitle).trim().toLowerCase()) : null);
       const finalTitle = af.moduleTitle || matchedMod?.title || 'Learning Module';
+      const resolvedArea = matchLearningAreaFromLookup(learningAreasLookup, {
+        learningAreaId: af.learningAreaId,
+        strandName: af.strandName,
+        moduleLearningArea: matchedMod?.learningArea,
+      });
+      const storedCode =
+        af.moduleCode && String(af.moduleCode).trim() !== '' && String(af.moduleCode).trim() !== '—'
+          ? String(af.moduleCode).trim()
+          : '';
       const finalCode =
-        af.moduleCode ||
+        storedCode ||
+        resolvedArea?.code ||
+        matchedMod?.learningArea?.code ||
         matchedMod?.code ||
-        (matchedMod?.id ? `MOD-${matchedMod.id}` : (af.moduleId ? `MOD-${af.moduleId}` : '—'));
-      const finalStrand = af.strandName || matchedMod?.learningArea?.name || '';
+        '';
+      const finalStrand = af.strandName || resolvedArea?.name || matchedMod?.learningArea?.name || '';
+      const finalLearningAreaId = af.learningAreaId || resolvedArea?.id || matchedMod?.learningArea?.id || null;
 
       const finalStatus =
         af.assessment === 'Mastered' || af.assessment === 'Not Mastered'
@@ -274,11 +350,33 @@ router.get('/', optionalAuth, async (req, res, next) => {
             ? af.moduleStatus
             : 'Mastered';
 
+      const origRecorderId = af.recordedByTeacherId || af.teacherId || null;
+      const origRecorderName =
+        (af.recordedByName && String(af.recordedByName).trim()) ||
+        (origRecorderId ? teacherNameById.get(Number(origRecorderId)) : '') ||
+        '';
+      const origRecordedAt = af.recordedAt || af.createdAt || '';
+      const lastUpdaterId = af.updatedByTeacherId || null;
+      const lastUpdaterName =
+        (af.updatedByName && String(af.updatedByName).trim()) ||
+        (lastUpdaterId ? teacherNameById.get(Number(lastUpdaterId)) : '') ||
+        '';
+
       records.push({
         id: af.id || `rec_${Date.now()}`,
         source: 'af2',
-        teacherId: af.teacherId || learner?.assignedTeacherId || teacherId,
-        teacherName: learner?.assignedTeacher?.fullName || 'ALS Teacher',
+        schoolYearId: af.schoolYearId || resolvedSy?.id || null,
+        schoolYearName: resolvedSy?.name || af.schoolYearName || '',
+        schoolYearStatus: resolvedSy?.status || '',
+        teacherId: origRecorderId || learner?.assignedTeacherId || teacherId,
+        teacherName: origRecorderName || learner?.assignedTeacher?.fullName || '',
+        recordedByTeacherId: origRecorderId,
+        recordedByName: origRecorderName,
+        recordedAt: origRecordedAt,
+        updatedByTeacherId: lastUpdaterId,
+        updatedByName: lastUpdaterName,
+        currentAssignedTeacherId: learner?.assignedTeacherId || null,
+        currentAssignedTeacherName: learner?.assignedTeacher?.fullName || '',
         learnerId: lid || learner?.id,
         learnerName: af.learnerName || (learner ? formatLearnerName(learner) : ''),
         lrn: af.lrn || learner?.lrn || '',
@@ -287,6 +385,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
         learningCenter: centerName,
         centerName: centerName,
         moduleId: af.moduleId || matchedMod?.id || null,
+        learningAreaId: finalLearningAreaId,
         moduleCode: finalCode,
         moduleTitle: finalTitle,
         strandName: finalStrand,
@@ -387,29 +486,6 @@ router.get('/', optionalAuth, async (req, res, next) => {
       });
     }
 
-    // Final teacher specialization safety filter
-    if (teacherSpecialization) {
-      const spec = String(teacherSpecialization).toLowerCase().trim();
-      const allowsElem = spec.includes('elem') || spec.includes('both');
-      const allowsJhs = spec.includes('junior') || spec.includes('jhs') || spec.includes('sec') || spec.includes('both');
-
-      if (!allowsElem && !allowsJhs) {
-        return res.json([]);
-      }
-
-      if (allowsElem && !allowsJhs) {
-        filtered = filtered.filter((r) => {
-          const lvl = (r.level || '').toLowerCase();
-          return lvl.includes('elem');
-        });
-      } else if (allowsJhs && !allowsElem) {
-        filtered = filtered.filter((r) => {
-          const lvl = (r.level || '').toLowerCase();
-          return lvl.includes('junior') || lvl.includes('jhs') || lvl.includes('sec');
-        });
-      }
-    }
-
     res.json(filtered);
   } catch (err) {
     next(err);
@@ -427,6 +503,14 @@ router.get('/context', optionalAuth, async (req, res, next) => {
     const learnerId = req.query.learnerId ? parseInt(String(req.query.learnerId), 10) : null;
     let moduleId = req.query.moduleId ? parseInt(String(req.query.moduleId), 10) : null;
     const submissionId = req.query.submissionId ? parseInt(String(req.query.submissionId), 10) : null;
+
+    const { schoolYear: resolvedSy, error: syError, status: syStatus } = await validateSchoolYearParam(req.query.schoolYearId);
+    if (syError) {
+      return res.status(syStatus).json({ error: syError });
+    }
+    if (resolvedSy && isArchivedSchoolYear(resolvedSy)) {
+      return res.status(403).json({ error: 'Archived school years are view-only. Records cannot be added or modified.' });
+    }
 
     if (!learnerId || isNaN(learnerId)) {
       return res.status(400).json({ error: 'learnerId is required' });
@@ -652,7 +736,8 @@ router.get('/context', optionalAuth, async (req, res, next) => {
       learningCenterId: learner.learningCenterId || null,
       learningCenter: centerName,
       moduleId: mod.id,
-      moduleCode: mod.code || (mod.id ? `MOD-${mod.id}` : ''),
+      learningAreaId: mod.learningArea?.id || matchedAf?.learningAreaId || null,
+      moduleCode: mod.learningArea?.code || mod.code || '',
       moduleTitle: mod.title,
       strandName: mod.learningArea?.name || matchedAf?.strandName || '',
       dateStarted: storedDateStarted,
@@ -705,6 +790,17 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
 
     const isSubmissionMode = mode === 'submission' || Boolean(submissionId);
 
+    // Validate school year strictly — block any creation/modification for archived or non-active school years
+    const { schoolYear: requestedSy, error: syError, status: syStatus } = await validateSchoolYearParam(req.body.schoolYearId);
+    if (syError) {
+      return res.status(syStatus).json({ error: syError });
+    }
+    if (requestedSy && requestedSy.status !== 'ACTIVE') {
+      return res.status(403).json({
+        error: 'Cannot add or modify learning records for an archived or inactive school year. Archived records are view-only.',
+      });
+    }
+
     if (!learnerId) {
       return res.status(400).json({ error: 'learnerId is required' });
     }
@@ -749,62 +845,62 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
     }
 
     let matchedModule = null;
-    if (parsedModuleId && !isNaN(parsedModuleId)) {
-      matchedModule = await prisma.module.findUnique({
-        where: { id: parsedModuleId },
+    const activeSyForMatch = requestedSy || (await getActiveSchoolYear());
+    const moduleIncludeForRecord = {
+      learningArea: true,
+      assessments: {
         include: {
-          learningArea: true,
-          assessments: {
-            include: {
-              _count: { select: { questions: true } },
-              attempts: {
-                where: { learnerId: parsedLearnerId, status: 'SUBMITTED' },
-                orderBy: { submittedAt: 'desc' },
-                take: 1,
-              },
-            },
-          },
-          submissions: {
-            where: { learnerId: parsedLearnerId },
+          _count: { select: { questions: true } },
+          attempts: {
+            where: { learnerId: parsedLearnerId, status: 'SUBMITTED' },
             orderBy: { submittedAt: 'desc' },
-          },
-          learnerProgress: {
-            where: { learnerId: parsedLearnerId },
             take: 1,
           },
         },
+      },
+      submissions: {
+        where: { learnerId: parsedLearnerId },
+        orderBy: { submittedAt: 'desc' },
+      },
+      learnerProgress: {
+        where: { learnerId: parsedLearnerId },
+        take: 1,
+      },
+      assignments: {
+        where: { learnerId: parsedLearnerId },
+        orderBy: { assignedAt: 'desc' },
+      },
+    };
+
+    if (parsedModuleId && !isNaN(parsedModuleId)) {
+      matchedModule = await prisma.module.findUnique({
+        where: { id: parsedModuleId },
+        include: moduleIncludeForRecord,
       });
     } else if (moduleTitle && moduleTitle.trim()) {
+      const normalizedTitle = moduleTitle.trim().toLowerCase();
       const candidateModules = await prisma.module.findMany({
         where: {
           ...(teacherId ? { teacherId } : {}),
         },
-        include: {
-          learningArea: true,
-          assessments: {
-            include: {
-              _count: { select: { questions: true } },
-              attempts: {
-                where: { learnerId: parsedLearnerId, status: 'SUBMITTED' },
-                orderBy: { submittedAt: 'desc' },
-                take: 1,
-              },
-            },
-          },
-          submissions: {
-            where: { learnerId: parsedLearnerId },
-            orderBy: { submittedAt: 'desc' },
-          },
-          learnerProgress: {
-            where: { learnerId: parsedLearnerId },
-            take: 1,
-          },
-        },
+        include: moduleIncludeForRecord,
       });
-      matchedModule =
-        candidateModules.find(
-          (m) => m.title && m.title.trim().toLowerCase() === moduleTitle.trim().toLowerCase()
-        ) || null;
+      const titleMatches = candidateModules.filter(
+        (m) => m.title && m.title.trim().toLowerCase() === normalizedTitle
+      );
+      // Strictly prefer a module belonging to the target ACTIVE school year first,
+      // then a module with an active carried-forward ModuleAssignment in that school year.
+      // Never blindly bind a manual record to an unrelated archived school year module!
+      if (activeSyForMatch) {
+        matchedModule =
+          titleMatches.find((m) => Number(m.schoolYearId) === Number(activeSyForMatch.id)) ||
+          titleMatches.find((m) =>
+            (m.assignments || []).some((a) => Number(a.schoolYearId) === Number(activeSyForMatch.id))
+          ) ||
+          null;
+      } else {
+        matchedModule = titleMatches[0] || null;
+      }
     }
 
     const resolvedModuleId = matchedModule ? matchedModule.id : parsedModuleId;
@@ -910,17 +1006,17 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
     if (!finalStrandName) {
       return res.status(400).json({ error: 'Learning Strand is required' });
     }
-    if (!isSubmissionMode) {
-      if (!finalDateStarted) {
-        return res.status(400).json({ error: 'Date Started is required' });
-      }
-      if (!finalDateFinished) {
-        return res.status(400).json({ error: 'Date Finished is required' });
-      }
+    const dateCheck = validateLearningRecordDates({
+      dateStarted: finalDateStarted,
+      dateFinished: finalDateFinished,
+      schoolYear: activeSyForMatch,
+      requireBoth: !isSubmissionMode,
+    });
+    if (!dateCheck.valid) {
+      return res.status(400).json({ error: dateCheck.error });
     }
-    if (finalDateStarted && finalDateFinished && new Date(finalDateFinished) < new Date(finalDateStarted)) {
-      return res.status(400).json({ error: 'Date Finished cannot be earlier than Date Started' });
-    }
+    finalDateStarted = dateCheck.dateStarted;
+    finalDateFinished = dateCheck.dateFinished;
 
     if (finalPreScore !== null) {
       if (
@@ -956,14 +1052,63 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
     const trimmedRemarks = remarks ? String(remarks).trim() : '';
     const trimmedActivities = otherActivities ? String(otherActivities).trim() : '';
 
-    // 1. Upsert in AF2 records JSON (prevent duplicate records for the same learner and module/submission)
+    // Resolve verified school year for this write:
+    // - For submission mode: inherit from the verified submission or learner's module assignment (supports carried-forward modules).
+    // - For manual mode: use the selected active school year (never inherit an archived module's schoolYearId).
+    const activeSyForWrite = requestedSy || (await getActiveSchoolYear());
+    if (activeSyForWrite && activeSyForWrite.status !== 'ACTIVE') {
+      return res.status(403).json({
+        error: 'Cannot add or modify learning records for an archived or inactive school year.',
+      });
+    }
+
+    let verifiedSyId = activeSyForWrite?.id || null;
+    if (isSubmissionMode && matchedModule) {
+      const matchedSub = parsedSubmissionId
+        ? (matchedModule.submissions || []).find((s) => Number(s.id) === parsedSubmissionId)
+        : (matchedModule.submissions || [])[0] || null;
+      const activeModAssign = activeSyForWrite
+        ? (matchedModule.assignments || []).find((a) => Number(a.schoolYearId) === Number(activeSyForWrite.id))
+        : null;
+      const latestModAssign = (matchedModule.assignments || [])[0] || null;
+      const candidateSubSyId =
+        matchedSub?.schoolYearId ||
+        activeModAssign?.schoolYearId ||
+        latestModAssign?.schoolYearId ||
+        matchedModule.schoolYearId ||
+        verifiedSyId;
+      if (candidateSubSyId) {
+        const subSy = await prisma.schoolYear.findUnique({ where: { id: Number(candidateSubSyId) } });
+        if (subSy && subSy.status !== 'ACTIVE') {
+          return res.status(403).json({
+            error: 'Cannot add or modify learning records for a submission belonging to an archived school year.',
+          });
+        }
+        verifiedSyId = subSy?.id || verifiedSyId;
+      }
+    }
+
+    const resolvedRecordSchoolYearId = verifiedSyId;
+    const hasArchivedSysForWrite = (await prisma.schoolYear.count({ where: { status: 'ARCHIVED' } })) > 0;
+
+    // 1. Upsert in AF2 records JSON (scoped strictly to the active school year so archived records are never overwritten)
     const existingAfIdx = af2Records.findIndex(
       (r) =>
         Number(r.learnerId) === parsedLearnerId &&
+        belongsToSchoolYear(r, activeSyForWrite, r.dateFinished || r.dateCompleted || r.dateStarted || r.createdAt, hasArchivedSysForWrite) &&
         ((parsedSubmissionId && Number(r.submissionId) === parsedSubmissionId) ||
           (resolvedModuleId && Number(r.moduleId) === resolvedModuleId) ||
           (r.moduleTitle && r.moduleTitle.trim().toLowerCase() === finalModuleTitle.toLowerCase()))
     );
+
+    if (existingAfIdx !== -1) {
+      const existingRecSy = await resolveActualRecordSchoolYear(af2Records[existingAfIdx]);
+      if (existingRecSy && existingRecSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Cannot modify a learning record belonging to an archived school year.',
+        });
+      }
+    }
 
     // 1. Duplicate prevention for submission recording:
     // If this submission has already been added to Records, prevent creating duplicate records or overwriting
@@ -1011,20 +1156,60 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
       }
     }
 
-    const resolvedRecordSchoolYearId =
-      req.body.schoolYearId != null && req.body.schoolYearId !== ''
-        ? Number(req.body.schoolYearId)
-        : matchedModule?.schoolYearId || learner.schoolYearId || (await getActiveSchoolYear())?.id || null;
+    const learningAreasLookupForCreate = await loadLearningAreasLookup();
+    const resolvedAreaForCreate = matchLearningAreaFromLookup(learningAreasLookupForCreate, {
+      learningAreaId: req.body.learningAreaId,
+      strandName: finalStrandName,
+      moduleLearningArea: matchedModule?.learningArea,
+    });
+    const resolvedLearningAreaId =
+      resolvedAreaForCreate?.id || matchedModule?.learningAreaId || null;
+    const resolvedLearningStrandCode =
+      resolvedAreaForCreate?.code ||
+      matchedModule?.learningArea?.code ||
+      matchedModule?.code ||
+      null;
+    if (resolvedAreaForCreate?.name) {
+      finalStrandName = resolvedAreaForCreate.name;
+    }
+
+    let actorTeacherId = req.user?.role === 'TEACHER' ? req.user.profileId : teacherId || null;
+    let actorName =
+      req.user?.teacherProfile?.fullName ||
+      req.user?.adminProfile?.fullName ||
+      '';
+    if (!actorName && actorTeacherId) {
+      const tRow = await prisma.teacher.findUnique({
+        where: { id: Number(actorTeacherId) },
+        select: { fullName: true },
+      });
+      if (tRow?.fullName) actorName = tRow.fullName;
+    }
 
     let savedAf2 = null;
+    const nowIso = new Date().toISOString();
     if (existingAfIdx !== -1) {
       const existing = af2Records[existingAfIdx];
+      let origRecName = existing.recordedByName || '';
+      const origRecId = existing.recordedByTeacherId || existing.teacherId || null;
+      if (!origRecName && origRecId) {
+        const origTeacher = await prisma.teacher.findUnique({
+          where: { id: Number(origRecId) },
+          select: { fullName: true },
+        });
+        if (origTeacher?.fullName) origRecName = origTeacher.fullName;
+      }
       savedAf2 = {
         ...existing,
         mode: isSubmissionMode ? 'submission' : 'manual',
         submissionId: parsedSubmissionId || existing.submissionId || null,
         schoolYearId: existing.schoolYearId || resolvedRecordSchoolYearId,
-        teacherId: teacherId || existing.teacherId,
+        teacherId: origRecId || teacherId || existing.teacherId,
+        recordedByTeacherId: origRecId,
+        recordedByName: origRecName,
+        recordedAt: existing.recordedAt || existing.createdAt || nowIso,
+        updatedByTeacherId: actorTeacherId,
+        updatedByName: actorName || '',
         learnerId: parsedLearnerId,
         learnerName: finalLearnerName,
         lrn: authoritativeLrn,
@@ -1033,7 +1218,8 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
         learningCenter: authoritativeCenterName,
         centerName: authoritativeCenterName,
         moduleId: resolvedModuleId || existing.moduleId || null,
-        moduleCode: matchedModule?.code || req.body.moduleCode || existing.moduleCode || null,
+        learningAreaId: resolvedLearningAreaId || existing.learningAreaId || null,
+        moduleCode: resolvedLearningStrandCode || existing.moduleCode || null,
         moduleTitle: finalModuleTitle,
         strandName: finalStrandName || existing.strandName || '',
         dateStarted: finalDateStarted !== '' ? finalDateStarted : existing.dateStarted || '',
@@ -1048,7 +1234,7 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
         assessment: finalAssessment,
         moduleStatus: finalAssessment,
         remarks: trimmedRemarks,
-        updatedAt: new Date().toISOString(),
+        updatedAt: nowIso,
       };
       af2Records[existingAfIdx] = savedAf2;
     } else {
@@ -1058,7 +1244,12 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
         mode: isSubmissionMode ? 'submission' : 'manual',
         submissionId: parsedSubmissionId || null,
         schoolYearId: resolvedRecordSchoolYearId,
-        teacherId,
+        teacherId: actorTeacherId || teacherId,
+        recordedByTeacherId: actorTeacherId || teacherId || null,
+        recordedByName: actorName || '',
+        recordedAt: nowIso,
+        updatedByTeacherId: null,
+        updatedByName: '',
         learnerId: parsedLearnerId,
         learnerName: finalLearnerName,
         lrn: authoritativeLrn,
@@ -1067,7 +1258,8 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
         learningCenter: authoritativeCenterName,
         centerName: authoritativeCenterName,
         moduleId: resolvedModuleId || null,
-        moduleCode: matchedModule?.code || req.body.moduleCode || null,
+        learningAreaId: resolvedLearningAreaId,
+        moduleCode: resolvedLearningStrandCode,
         moduleTitle: finalModuleTitle,
         strandName: finalStrandName,
         dateStarted: finalDateStarted,
@@ -1104,6 +1296,8 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
           create: {
             learnerId: parsedLearnerId,
             moduleId: resolvedModuleId,
+            schoolYearId: resolvedRecordSchoolYearId,
+            completedSchoolYearId: finalAssessment === 'Mastered' ? resolvedRecordSchoolYearId : null,
             preTestScore: isSubmissionMode ? null : finalPreScore,
             postTestScore: isSubmissionMode ? null : finalPostScore,
             status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
@@ -1115,6 +1309,9 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
             ...(!isSubmissionMode && finalPostScore !== null ? { postTestScore: finalPostScore } : {}),
             status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
             masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
+            ...(finalAssessment === 'Mastered' && resolvedRecordSchoolYearId
+              ? { completedSchoolYearId: resolvedRecordSchoolYearId }
+              : {}),
             ...(finalDateFinished ? { completedAt: new Date(finalDateFinished) } : {}),
           },
         });
@@ -1165,16 +1362,118 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
  * PUT /api/records/:id
  * Update an existing performance record
  */
+async function resolveLearningAreaForUpdate({ learningAreaId, strandName }) {
+  const lookup = await loadLearningAreasLookup();
+  return matchLearningAreaFromLookup(lookup, { learningAreaId, strandName });
+}
+
 router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, res, next) => {
   try {
     const recordId = req.params.id;
     const teacherId = req.user.role === 'TEACHER' ? req.user.profileId : null;
-    const updates = req.body;
+    const updates = { ...req.body };
+
+    // Validate requested schoolYearId if provided
+    if (updates.schoolYearId !== undefined && updates.schoolYearId !== null && String(updates.schoolYearId).trim() !== '') {
+      const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(updates.schoolYearId);
+      if (syErr) {
+        return res.status(sySt).json({ error: syErr });
+      }
+      if (reqSy && reqSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Cannot edit or update learning records from an archived school year. Archived records are view-only.',
+        });
+      }
+    }
+
+    // Never allow client payload to overwrite immutable ownership/relationship/schoolYear identifiers
+    delete updates.id;
+    delete updates.schoolYearId;
+    delete updates.schoolYearName;
+    delete updates.learnerId;
+    delete updates.learnerName;
+    delete updates.teacherId;
+    delete updates.submissionId;
+    delete updates.mode;
+
+    // Validate Module Title if provided
+    if (updates.moduleTitle !== undefined) {
+      const trimmedTitle = String(updates.moduleTitle || '').trim();
+      if (!trimmedTitle) {
+        return res.status(400).json({ error: 'Module Title is required.' });
+      }
+      updates.moduleTitle = trimmedTitle;
+    }
+
+    // Automatically update learningAreaId & moduleCode from DB when Learning Strand changes
+    if (updates.strandName !== undefined || updates.learningAreaId !== undefined) {
+      const trimmedStrand = updates.strandName !== undefined ? String(updates.strandName || '').trim() : '';
+      if (updates.strandName !== undefined && !trimmedStrand) {
+        return res.status(400).json({ error: 'Learning Strand is required.' });
+      }
+      const matchedArea = await resolveLearningAreaForUpdate({
+        learningAreaId: updates.learningAreaId,
+        strandName: trimmedStrand,
+      });
+      if (matchedArea) {
+        updates.learningAreaId = matchedArea.id;
+        updates.strandName = matchedArea.name;
+        updates.moduleCode = matchedArea.code;
+      } else {
+        if (trimmedStrand) updates.strandName = trimmedStrand;
+        updates.learningAreaId = null;
+        updates.moduleCode = null;
+      }
+    }
+
+    // Validate Pre-Test and Post-Test scores (no negative scores, score <= total)
+    const preErr = validateScorePairServer('Pre-Test', updates.preTestScore, updates.preTestTotal);
+    if (preErr) {
+      return res.status(400).json({ error: preErr });
+    }
+    const postErr = validateScorePairServer('Post-Test', updates.postTestScore, updates.postTestTotal);
+    if (postErr) {
+      return res.status(400).json({ error: postErr });
+    }
 
     // Update in AF2 records JSON if matched directly by id
     const records = readAf2Records();
     const idx = records.findIndex((r) => String(r.id) === String(recordId));
     if (idx !== -1) {
+      // Server-side verification of the actual school year associated with this record
+      const actualSy = await resolveActualRecordSchoolYear(records[idx]);
+      if (actualSy && actualSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Cannot edit or update learning records from an archived school year. Archived records are view-only.',
+        });
+      }
+
+      // Validate dates if provided in update payload against the active school year
+      const syForDateValidation = actualSy || (await getActiveSchoolYear());
+      if (updates.dateStarted !== undefined || updates.dateFinished !== undefined || updates.dateCompleted !== undefined) {
+        const nextStart = updates.dateStarted !== undefined ? updates.dateStarted : records[idx].dateStarted;
+        const nextEnd =
+          updates.dateFinished !== undefined
+            ? updates.dateFinished
+            : updates.dateCompleted !== undefined
+              ? updates.dateCompleted
+              : (records[idx].dateFinished || records[idx].dateCompleted);
+        const dateCheck = validateLearningRecordDates({
+          dateStarted: nextStart,
+          dateFinished: nextEnd,
+          schoolYear: syForDateValidation,
+          requireBoth: false,
+        });
+        if (!dateCheck.valid) {
+          return res.status(400).json({ error: dateCheck.error });
+        }
+        if (updates.dateStarted !== undefined) updates.dateStarted = dateCheck.dateStarted;
+        if (updates.dateFinished !== undefined || updates.dateCompleted !== undefined) {
+          updates.dateFinished = dateCheck.dateFinished;
+          updates.dateCompleted = dateCheck.dateFinished;
+        }
+      }
+
       if (teacherId && records[idx].learnerId) {
         const targetLearner = await prisma.learner.findUnique({
           where: { id: Number(records[idx].learnerId) },
@@ -1185,10 +1484,37 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
         }
       }
 
+      // Preserve original creator attribution and track who updated the record
+      const origRecorderId = records[idx].recordedByTeacherId || records[idx].teacherId || null;
+      let origRecorderName = records[idx].recordedByName || '';
+      if (!origRecorderName && origRecorderId) {
+        const origT = await prisma.teacher.findUnique({
+          where: { id: Number(origRecorderId) },
+          select: { fullName: true },
+        });
+        if (origT?.fullName) origRecorderName = origT.fullName;
+      }
+      const origRecordedAt = records[idx].recordedAt || records[idx].createdAt || '';
+      const editorTeacherId = req.user?.role === 'TEACHER' ? req.user.profileId : null;
+      const editorName =
+        req.user?.teacherProfile?.fullName ||
+        req.user?.adminProfile?.fullName ||
+        req.user?.username ||
+        '';
+
+      delete updates.recordedByTeacherId;
+      delete updates.recordedByName;
+      delete updates.recordedAt;
+
       const finalAssessment = updates.assessment || updates.moduleStatus || records[idx].assessment || 'Mastered';
       records[idx] = {
         ...records[idx],
         ...updates,
+        recordedByTeacherId: origRecorderId,
+        recordedByName: origRecorderName,
+        recordedAt: origRecordedAt,
+        updatedByTeacherId: editorTeacherId,
+        updatedByName: editorName,
         assessment: finalAssessment,
         moduleStatus: finalAssessment,
         selfAssessment: '',
@@ -1279,8 +1605,34 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
           return res.status(404).json({ error: 'Record not found' });
         }
 
+        const actualProgSy = await resolveActualRecordSchoolYear(existingProgress);
+        if (actualProgSy && actualProgSy.status !== 'ACTIVE') {
+          return res.status(403).json({
+            error: 'Cannot edit or update learning records from an archived school year. Archived records are view-only.',
+          });
+        }
+
         if (teacherId && existingProgress.learner?.assignedTeacherId !== teacherId) {
           return res.status(403).json({ error: 'Learner is not assigned to you' });
+        }
+
+        // Validate dates against the active school year
+        const syForProgDate = actualProgSy || (await getActiveSchoolYear());
+        if (updates.dateStarted !== undefined || updates.dateFinished !== undefined || updates.dateCompleted !== undefined) {
+          const dateCheck = validateLearningRecordDates({
+            dateStarted: updates.dateStarted,
+            dateFinished: updates.dateFinished !== undefined ? updates.dateFinished : updates.dateCompleted,
+            schoolYear: syForProgDate,
+            requireBoth: false,
+          });
+          if (!dateCheck.valid) {
+            return res.status(400).json({ error: dateCheck.error });
+          }
+          if (updates.dateStarted !== undefined) updates.dateStarted = dateCheck.dateStarted;
+          if (updates.dateFinished !== undefined || updates.dateCompleted !== undefined) {
+            updates.dateFinished = dateCheck.dateFinished;
+            updates.dateCompleted = dateCheck.dateFinished;
+          }
         }
 
         const updateData = {};
@@ -1358,8 +1710,11 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
             learningCenter: lrnObj?.learningCenter?.name || '',
             centerName: lrnObj?.learningCenter?.name || '',
             moduleId: existingProgress.moduleId,
-            moduleTitle: modObj?.title || 'Learning Module',
+            moduleCode: updates.moduleCode || modObj?.learningArea?.code || modObj?.code || '',
+            moduleTitle: updates.moduleTitle || modObj?.title || 'Learning Module',
             strandName: updates.strandName || modObj?.learningArea?.name || '',
+            schoolYearId: syForProgDate?.id || existingProgress.completedSchoolYearId || existingProgress.schoolYearId || null,
+            schoolYearName: syForProgDate?.name || '',
             dateStarted: updates.dateStarted || '',
             dateFinished: updates.dateFinished || '',
             dateCompleted: updates.dateFinished || updates.dateCompleted || '',
@@ -1410,6 +1765,14 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
     const records = readAf2Records();
     const targetAf = records.find((r) => String(r.id) === String(recordId));
     if (targetAf) {
+      // Server-side verification of the actual school year associated with this record
+      const actualSy = await resolveActualRecordSchoolYear(targetAf);
+      if (actualSy && actualSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Cannot delete learning records from an archived school year. Archived records are view-only.',
+        });
+      }
+
       if (teacherId && targetAf.learnerId) {
         const targetLearner = await prisma.learner.findUnique({
           where: { id: Number(targetAf.learnerId) },
@@ -1454,10 +1817,19 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
           where: { id: pId },
           include: {
             learner: { select: { assignedTeacherId: true } },
-            module: { select: { title: true } },
+            module: { select: { title: true, schoolYearId: true } },
           },
         });
-        if (existingProgress && teacherId && existingProgress.learner?.assignedTeacherId !== teacherId) {
+        if (!existingProgress) {
+          return res.status(404).json({ error: 'Record not found' });
+        }
+        const actualProgSy = await resolveActualRecordSchoolYear(existingProgress);
+        if (actualProgSy && actualProgSy.status !== 'ACTIVE') {
+          return res.status(403).json({
+            error: 'Cannot delete learning records from an archived school year. Archived records are view-only.',
+          });
+        }
+        if (teacherId && existingProgress.learner?.assignedTeacherId !== teacherId) {
           return res.status(403).json({ error: 'Learner is not assigned to you' });
         }
 

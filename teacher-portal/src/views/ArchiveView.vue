@@ -510,13 +510,9 @@ async function extractBlobErrorMessage(err, fallback) {
 
 function formatArchiveStatus(learner) {
   const raw = String(learner?.continuationStatus || '').toUpperCase();
-  if (raw === 'INACTIVE_DROPPED') return 'Inactive';
-  if (raw === 'PROGRAM_COMPLETER') return 'Program Completer';
-  if (raw === 'TRANSFERRED') return 'Transferred';
   if (raw === 'CONTINUING') return 'Continuing';
-  const label = String(learner?.continuationLabel || '').trim();
-  if (label.toLowerCase().includes('inactive')) return 'Inactive';
-  return label || 'Continuing';
+  if (raw === 'PROGRAM_COMPLETER') return 'Program Completer';
+  return 'Inactive';
 }
 
 async function viewMaterialPdf(material) {

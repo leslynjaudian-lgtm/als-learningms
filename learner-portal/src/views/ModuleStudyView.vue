@@ -731,7 +731,7 @@
     <!-- STEP 2: LEARNING MODULE (PDF Viewer)                         -->
     <!-- ============================================================ -->
     <div v-else-if="currentStep === 2" class="step-reader-wrapper">
-      <MockPdfViewer
+      <ModulePdfViewer
         :moduleId="effectiveModuleId"
         :pdfUrl="pdfUrl"
         :title="moduleTitle"
@@ -1045,9 +1045,22 @@
 
         <!-- Files List -->
         <div v-if="displayFilesList.length > 0" class="selected-files-container">
-          <h3 class="files-heading">
-            {{ progress.activitySubmitted ? `Submitted Files (${displayFilesList.length})` : `Uploaded Files (${displayFilesList.length})` }}
-          </h3>
+          <div class="files-header-row">
+            <h3 class="files-heading">
+              {{ progress.activitySubmitted ? `Submitted Files (${displayFilesList.length})` : `Uploaded Files (${displayFilesList.length})` }}
+            </h3>
+            <span
+              v-if="!progress.activitySubmitted && draftSaved"
+              class="draft-saved-badge"
+              role="status"
+              aria-live="polite"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+              <span>Draft saved</span>
+            </span>
+          </div>
           <p class="files-subhint">Pindota ang file para makita imong gi-submit.</p>
 
           <div class="files-grid">
@@ -1234,13 +1247,13 @@
       @confirm="confirmRemoveFile"
     />
 
-    <!-- Confirmation Modal: Unsaved Files Before Leaving Module -->
+    <!-- Confirmation Modal: Unsubmitted Files Before Leaving Module -->
     <ConfirmModal
       :open="showUnsavedLeaveModal"
-      title="Ibilin ang mga Wala pa Mapasa nga File?"
-      message="Naa kay napili nga file nga wala pa mapasa. Kon mobiya ka karon, mawala kini."
-      cancel-text="Pabilin"
-      confirm-text="Biyai"
+      title="Wala pa na-submit ang imong files"
+      :message="unsavedLeaveMessage"
+      cancel-text="Cancel"
+      confirm-text="Leave"
       variant="danger"
       title-id="unsaved-modal-title"
       @cancel="cancelLeaveModule"
@@ -1249,7 +1262,7 @@
 
     <!-- PDF Viewer Overlay for Uploaded PDFs -->
     <div v-if="previewingFile && isPdfFile(previewingFile)" class="pdf-preview-fullscreen-overlay" role="dialog" aria-modal="true">
-      <MockPdfViewer
+      <ModulePdfViewer
         :pdf-url="previewingFile.previewUrl || resolveFileUrl(previewingFile.fileUrl)"
         :title="previewingFile.name"
         code="PDF"
@@ -1327,7 +1340,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
 import api from '../api/axios';
-import MockPdfViewer from '../components/MockPdfViewer.vue';
+import ModulePdfViewer from '../components/ModulePdfViewer.vue';
 import { useToast } from '../composables/useToast.js';
 import AssessmentResultsReview from '../components/AssessmentResultsReview.vue';
 import ConfirmModal from '../components/ConfirmModal.vue';
@@ -1348,6 +1361,11 @@ import {
   clearLegacySharedModuleProgressKeys,
 } from '../utils/learnerStorage.js';
 import {
+  saveActivityDraft,
+  loadActivityDraft,
+  clearActivityDraft,
+} from '../utils/activityDraftDb.js';
+import {
   MOCK_MODULE,
   PRE_TEST_QUESTIONS,
   POST_TEST_QUESTIONS,
@@ -1356,6 +1374,7 @@ import {
 } from '../data/mockModuleData';
 import TranslateBisayaButton from '../components/TranslateBisayaButton.vue';
 import { useBisayaTranslation } from '../composables/useBisayaTranslation.js';
+import { useAchievements } from '../composables/useAchievements.js';
 
 const {
   getEntry: getTranslation,
@@ -1363,6 +1382,8 @@ const {
   toggleTextTranslation,
   toggleQuestionTranslation,
 } = useBisayaTranslation();
+
+const { handleEngagementPayload } = useAchievements();
 
 const props = defineProps({
   moduleId: {
@@ -1846,6 +1867,8 @@ const isAssessmentResultsView = computed(() => {
 const fileInputRef = ref(null);
 const addMoreFileInputRef = ref(null);
 const selectedFiles = ref([]);
+const draftSaved = ref(false);
+const isSavingDraft = ref(false);
 const isDragging = ref(false);
 const uploadError = ref('');
 const isReviewingPdfOutside = ref(false);
@@ -1911,8 +1934,123 @@ function showToast(msg, durationOrType = 3500) {
 const showUnsavedLeaveModal = ref(false);
 let pendingLeaveCallback = null;
 
+function getActivityDraftScope() {
+  const learnerId = getAuthenticatedLearnerId();
+  const moduleId = effectiveModuleId.value;
+  const schoolYearId =
+    moduleData.value?.schoolYearId ||
+    submissionRecord.value?.schoolYearId ||
+    'active';
+  return { learnerId, moduleId, schoolYearId };
+}
+
+function revokeLocalPreviewUrls(list) {
+  if (!Array.isArray(list)) return;
+  for (const f of list) {
+    if (f?.previewUrl && String(f.previewUrl).startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(f.previewUrl);
+      } catch (_) {}
+    }
+  }
+}
+
+async function persistSelectedFilesDraft() {
+  if (isMock.value || progress.value.activitySubmitted) return;
+  const scope = getActivityDraftScope();
+  if (!scope.learnerId || !scope.moduleId) return;
+
+  if (!selectedFiles.value || selectedFiles.value.length === 0) {
+    draftSaved.value = false;
+    await clearActivityDraft(scope);
+    return;
+  }
+
+  isSavingDraft.value = true;
+  try {
+    const saved = await saveActivityDraft({
+      ...scope,
+      files: selectedFiles.value,
+    });
+    draftSaved.value = Boolean(saved && selectedFiles.value.length > 0);
+  } finally {
+    isSavingDraft.value = false;
+  }
+}
+
+async function clearCurrentModuleDraft() {
+  draftSaved.value = false;
+  if (isMock.value) return;
+  const scope = getActivityDraftScope();
+  if (!scope.learnerId || !scope.moduleId) return;
+  await clearActivityDraft(scope);
+}
+
+async function restoreSelectedFilesDraft(serverDraftFiles = []) {
+  const scope = getActivityDraftScope();
+  const normalizedServerFiles = Array.isArray(serverDraftFiles)
+    ? serverDraftFiles.map((df) => ({
+        ...df,
+        previewUrl: df.fileUrl ? resolveFileUrl(df.fileUrl) : null,
+        isUploaded: true,
+      }))
+    : [];
+
+  let localFiles = [];
+  if (!isMock.value && scope.learnerId && scope.moduleId) {
+    const loaded = await loadActivityDraft(scope);
+    localFiles = Array.isArray(loaded?.files) ? loaded.files : [];
+  }
+
+  // Merge local IndexedDB draft files with any server DRAFT files (deduplicating by fileUrl or name+size)
+  const merged = [];
+  const seenKeys = new Set();
+  const pushUnique = (item) => {
+    const key = item.fileUrl
+      ? `url:${String(item.fileUrl).trim().toLowerCase()}`
+      : `file:${String(item.name || '').trim().toLowerCase()}::${Number(item.size || 0)}`;
+    if (seenKeys.has(key)) {
+      if (item.previewUrl && String(item.previewUrl).startsWith('blob:')) {
+        try { URL.revokeObjectURL(item.previewUrl); } catch (_) {}
+      }
+      return;
+    }
+    seenKeys.add(key);
+    merged.push(item);
+  };
+
+  localFiles.forEach((f) => {
+    if (f.isUploaded && f.fileUrl && !f.previewUrl) {
+      f.previewUrl = resolveFileUrl(f.fileUrl);
+    }
+    pushUnique(f);
+  });
+  normalizedServerFiles.forEach(pushUnique);
+
+  revokeLocalPreviewUrls(selectedFiles.value);
+  selectedFiles.value = merged;
+  draftSaved.value = merged.length > 0;
+}
+
+let allowConfirmedLeave = false;
+
+const unsavedLeaveMessage = computed(() => {
+  if (draftSaved.value) {
+    return 'Naka-save na ang imong files as draft, pero wala pa kini na-submit sa teacher. Gusto ka nga mo-leave sa page?';
+  }
+  return 'Wala na-save as draft ang imong files. Kung mogawas ka, mawala ang imong napili nga files.';
+});
+
+function hasUnsubmittedFiles() {
+  return Boolean(
+    !progress.value.activitySubmitted &&
+      selectedFiles.value &&
+      selectedFiles.value.length > 0
+  );
+}
+
 function handleModulesBackClick(event) {
-  if (selectedFiles.value && selectedFiles.value.length > 0) {
+  if (hasUnsubmittedFiles()) {
     if (event) event.preventDefault();
     pendingLeaveCallback = () => {
       router.push('/modules');
@@ -1927,14 +2065,8 @@ function cancelLeaveModule() {
 }
 
 function confirmLeaveModule() {
-  for (const f of selectedFiles.value) {
-    if (f && f.previewUrl) {
-      try {
-        URL.revokeObjectURL(f.previewUrl);
-      } catch (_) {}
-    }
-  }
-  selectedFiles.value = [];
+  // Preserve the saved IndexedDB draft so files are automatically restored when returning
+  allowConfirmedLeave = true;
   showUnsavedLeaveModal.value = false;
   if (pendingLeaveCallback) {
     const cb = pendingLeaveCallback;
@@ -1944,7 +2076,7 @@ function confirmLeaveModule() {
 }
 
 function handleBeforeUnload(e) {
-  if (selectedFiles.value && selectedFiles.value.length > 0) {
+  if (hasUnsubmittedFiles() && !draftSaved.value) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -1956,10 +2088,16 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload);
+  revokeLocalPreviewUrls(selectedFiles.value);
 });
 
 onBeforeRouteLeave((to, from, next) => {
-  if (selectedFiles.value && selectedFiles.value.length > 0 && !showUnsavedLeaveModal.value) {
+  if (allowConfirmedLeave) {
+    allowConfirmedLeave = false;
+    next();
+    return;
+  }
+  if (hasUnsubmittedFiles() && !showUnsavedLeaveModal.value) {
     pendingLeaveCallback = () => next();
     showUnsavedLeaveModal.value = true;
     next(false);
@@ -2398,6 +2536,12 @@ async function nextPreQuestion() {
           progress.value.preTestScore = res.data.score;
           saveProgress();
         }
+        handleEngagementPayload({
+          moduleId: effectiveModuleId.value,
+          moduleTitle: moduleTitle.value,
+          justCompletedModule: Boolean(res.data?.justCompletedModule),
+          newlyEarnedAchievements: res.data?.newlyEarnedAchievements || [],
+        });
       } catch (err) {
         if (err?.response?.data?.alreadyCompleted && err.response.data.score != null) {
           progress.value.preTestScore = Number(err.response.data.score);
@@ -2640,6 +2784,12 @@ async function nextPostQuestion() {
           progress.value.postTestScore = res.data.score;
           saveProgress();
         }
+        handleEngagementPayload({
+          moduleId: effectiveModuleId.value,
+          moduleTitle: moduleTitle.value,
+          justCompletedModule: Boolean(res.data?.justCompletedModule),
+          newlyEarnedAchievements: res.data?.newlyEarnedAchievements || [],
+        });
       } catch (err) {
         if (err?.response?.data?.alreadyCompleted && err.response.data.score != null) {
           progress.value.postTestScore = Number(err.response.data.score);
@@ -2705,21 +2855,28 @@ function addFiles(files) {
     const previewUrl = URL.createObjectURL(file);
 
     selectedFiles.value.push({
+      draftItemId: `draft_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       file,
       name: file.name,
       size: file.size,
       type: file.type,
+      lastModified: file.lastModified || Date.now(),
       previewUrl
     });
   });
+
+  if (selectedFiles.value.length > 0) {
+    persistSelectedFilesDraft();
+  }
 }
 
 function removeFile(index) {
   const item = selectedFiles.value[index];
-  if (item?.previewUrl) {
+  if (item?.previewUrl && String(item.previewUrl).startsWith('blob:')) {
     URL.revokeObjectURL(item.previewUrl);
   }
   selectedFiles.value.splice(index, 1);
+  persistSelectedFilesDraft();
 }
 
 function formatFileSize(bytes) {
@@ -2794,6 +2951,7 @@ async function confirmUnsubmitActivity() {
     progress.value.submittedFilesMeta = [];
     progress.value.completedAt = null;
     saveProgress();
+    await persistSelectedFilesDraft();
     showUnsubmitConfirmModal.value = false;
     showToast('Pwede na nimo i-edit imong files.');
   } catch (err) {
@@ -2895,11 +3053,28 @@ async function submitRealActivities() {
     submissionRecord.value = subRes.data;
 
     // Update LearnerProgress to COMPLETED
-    await api.post(`/modules/${effectiveModuleId.value}/progress`, {
+    const progRes = await api.post(`/modules/${effectiveModuleId.value}/progress`, {
       status: 'COMPLETED',
       completedPages: 29,
       totalPages: 29
-    }).catch(() => {});
+    }).catch(() => null);
+
+    const combinedNewAchievements = [
+      ...(subRes.data?.newlyEarnedAchievements || []),
+      ...(progRes?.data?.newlyEarnedAchievements || []),
+    ];
+    const uniqueNewAchievements = Array.from(
+      new Map(combinedNewAchievements.map((b) => [b.code, b])).values()
+    );
+    const justCompleted = Boolean(
+      subRes.data?.justCompletedModule || progRes?.data?.justCompletedModule
+    );
+    handleEngagementPayload({
+      moduleId: effectiveModuleId.value,
+      moduleTitle: moduleTitle.value,
+      justCompletedModule: justCompleted,
+      newlyEarnedAchievements: uniqueNewAchievements,
+    });
 
     const syncedMeta = Array.isArray(subRes.data?.files) && subRes.data.files.length > 0
       ? subRes.data.files.map((sf) => ({
@@ -2915,15 +3090,29 @@ async function submitRealActivities() {
     progress.value.submittedFilesMeta = syncedMeta;
     progress.value.completedAt = new Date().toISOString();
     saveProgress();
+    revokeLocalPreviewUrls(selectedFiles.value);
     selectedFiles.value = [];
-    showToast('Naipasa na ang imong Activity sa imong teacher.');
+    await clearCurrentModuleDraft();
+    showToast('Na-submit na imong activity!');
   } catch (err) {
     console.error('Failed to submit activities:', err);
-    if (err.response?.status === 403 && (err.response?.data?.isDeadlinePassed || /deadline/i.test(err.response?.data?.error || ''))) {
+    const status = err?.response?.status;
+    const data = err?.response?.data || {};
+    const serverMsg = String(data?.error || '');
+
+    if (!err?.response) {
+      uploadError.value = 'Palihug susiha imong internet ug sulayi pag-usab.';
+    } else if (status === 401 || data.code === 'SESSION_EXPIRED') {
+      uploadError.value = 'Palihug sign in pag-usab.';
+    } else if (status === 403 && (data.isDeadlinePassed || data.code === 'DEADLINE_PASSED' || /deadline/i.test(serverMsg))) {
       deadlinePassedOverride.value = true;
-      uploadError.value = 'Milapas na ang deadline. Dili na makapasa og bag-ong activity.';
+      uploadError.value = 'Human na ang deadline sa submission.';
+    } else if (status === 403) {
+      uploadError.value = 'Dili ka makasubmit sa activity karon. Palihug kontaka imong teacher.';
+    } else if (status === 400 && serverMsg) {
+      uploadError.value = serverMsg;
     } else {
-      uploadError.value = 'Napakyas ang pagpasa sa imong Activity. Palihug susiha ang imong internet ug sulayi pag-usab.';
+      uploadError.value = 'Dili ka makasubmit sa activity karon. Palihug sulayi pag-usab.';
     }
   } finally {
     isSubmittingActivity.value = false;
@@ -3152,7 +3341,9 @@ function resetStudyState() {
   isPostSubmitted.value = false;
   showingPostTestScore.value = false;
   isSubmittingPostAssessment.value = false;
+  revokeLocalPreviewUrls(selectedFiles.value);
   selectedFiles.value = [];
+  draftSaved.value = false;
   uploadError.value = '';
   deadlinePassedOverride.value = false;
 }
@@ -3415,18 +3606,13 @@ async function fetchModuleData() {
         submissionRecord.value = activeSubs[0];
         progress.value.activitySubmitted = true;
         progress.value.submittedFilesMeta = allServerFiles;
+        await clearCurrentModuleDraft();
       } else {
         submissionRecord.value = draftSubs[0] || null;
         progress.value.activitySubmitted = false;
         progress.value.submittedFilesMeta = [];
         const draftFiles = mapServerFiles(draftSubs);
-        if (draftFiles.length > 0) {
-          selectedFiles.value = draftFiles.map((df) => ({
-            ...df,
-            previewUrl: df.fileUrl ? resolveFileUrl(df.fileUrl) : null,
-            isUploaded: true,
-          }));
-        }
+        await restoreSelectedFilesDraft(draftFiles);
       }
     } catch (subErr) {
       if (subErr?.name === 'CanceledError' || subErr?.code === 'ERR_CANCELED' || subErr?.__CANCEL__) {
@@ -4236,11 +4422,35 @@ onUnmounted(() => {
   margin-bottom: 1.25rem;
 }
 
+.files-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
 .files-heading {
   font-size: 0.85rem;
   font-weight: 700;
   color: #334155;
-  margin: 0 0 0.65rem 0;
+  margin: 0;
+}
+
+.draft-saved-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #EAF6EE;
+  color: #15803D;
+  border: 1px solid #BBF7D0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .files-grid {

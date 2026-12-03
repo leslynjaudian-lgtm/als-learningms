@@ -3,8 +3,8 @@
     <!-- Welcome Section -->
     <section class="welcome-card" aria-label="Pagtimbaya">
       <div class="welcome-text-col">
-        <h1 class="welcome-title">Hello, {{ learnerFirstName }}!</h1>
-        <p class="welcome-subtitle">Padayon sa imong pagtuon sa ALS.</p>
+        <h1 class="welcome-title">Hello, {{ learnerFirstName }}! 👋</h1>
+        <p class="welcome-subtitle">{{ friendlyGreetingSubtitle }}</p>
         <span v-if="activeSchoolYearName" class="sy-subtle-badge">SY {{ activeSchoolYearName }}</span>
       </div>
       <div class="welcome-illustration" aria-hidden="true">
@@ -124,6 +124,48 @@
             </div>
           </div>
 
+          <!-- Progress-Based Motivational Message -->
+          <div
+            class="module-motivation-box"
+            :style="{
+              backgroundColor: getMotivationalBanner(mod).bg,
+              borderColor: getMotivationalBanner(mod).border,
+            }"
+          >
+            <div
+              class="module-motivation-icon"
+              :style="{ color: getMotivationalBanner(mod).color }"
+              aria-hidden="true"
+            >
+              <svg v-if="getMotivationalBanner(mod).icon === 'check'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                <polyline points="22 4 12 14.01 9 11.01" />
+              </svg>
+              <svg v-else-if="getMotivationalBanner(mod).icon === 'spark'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+              <svg v-else-if="getMotivationalBanner(mod).icon === 'bolt'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+                <polyline points="16 7 22 7 22 13" />
+              </svg>
+              <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polygon points="10 8 16 12 10 16 10 8" />
+              </svg>
+            </div>
+            <div class="module-motivation-text">
+              <p
+                class="module-motivation-msg"
+                :style="{ color: getMotivationalBanner(mod).color }"
+              >
+                {{ getMotivationalBanner(mod).message }}
+              </p>
+              <p class="module-motivation-steps">
+                {{ getCompletedStepsCount(mod) }} of 4 steps completed.
+              </p>
+            </div>
+          </div>
+
           <router-link :to="`/modules/${mod.id}`" class="btn-primary continue-btn">
             <span>{{ getModuleActionLabel(mod) }}</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -164,6 +206,90 @@ import { formatStrandName } from '../utils/formatStrand.js';
 import { stripRichTextToPlain } from '../utils/sanitizeRichText.js';
 
 const { unreadCount, fetchNotifications } = useNotifications();
+
+const GREETING_SUBTITLES = [
+  "Ready na mag-study? Let's go!",
+  "Let's continue learning!",
+  'Ready na? Start na ta!',
+  'Keep learning. Kaya ra na!',
+];
+
+const friendlyGreetingSubtitle = computed(() => {
+  const hasInProgress = newLearningModules.value.some((m) => isModuleInProgress(m));
+  if (hasInProgress) {
+    return GREETING_SUBTITLES[1]; // "Let's continue learning!"
+  }
+  const hasAnyCompleted = assignedModules.value.some((m) => isModuleCompleted(m));
+  if (hasAnyCompleted) {
+    return GREETING_SUBTITLES[3]; // "Keep learning. Kaya ra na!"
+  }
+  return GREETING_SUBTITLES[0]; // "Ready na mag-study? Let's go!"
+});
+
+function getCompletedStepsCount(mod) {
+  if (!mod) return 0;
+  if (isModuleCompleted(mod) || Number(mod.progress || 0) >= 100) return 4;
+  if (mod.steps && typeof mod.steps === 'object') {
+    return [
+      Boolean(mod.steps.preTest),
+      Boolean(mod.steps.reading),
+      Boolean(mod.steps.postTest),
+      Boolean(mod.steps.activity),
+    ].filter(Boolean).length;
+  }
+  const pct = Number(mod.progress || 0);
+  if (pct >= 75) return 3;
+  if (pct >= 50) return 2;
+  if (pct >= 25) return 1;
+  return 0;
+}
+
+function getMotivationalBanner(mod) {
+  const pct = Math.min(100, Math.max(0, Math.round(Number(mod?.progress || 0))));
+  if (pct >= 100 || isModuleCompleted(mod)) {
+    return {
+      message: 'Great job! Nahuman na nimo!',
+      bg: '#EAF6EE',
+      color: '#15803D',
+      border: '#BBF7D0',
+      icon: 'check',
+    };
+  }
+  if (pct >= 75) {
+    return {
+      message: 'Almost done! Gamay na lang.',
+      bg: '#FFF1E6',
+      color: '#C2410C',
+      border: '#FED7AA',
+      icon: 'spark',
+    };
+  }
+  if (pct >= 50) {
+    return {
+      message: 'Halfway na! Keep going!',
+      bg: '#FFF7E0',
+      color: '#B45309',
+      border: '#FDE68A',
+      icon: 'bolt',
+    };
+  }
+  if (pct > 0) {
+    return {
+      message: 'Nice! Nakasugod na ka.',
+      bg: '#EAF2FF',
+      color: '#1D4ED8',
+      border: '#BFDBFE',
+      icon: 'step',
+    };
+  }
+  return {
+    message: "Ready na? Let's start!",
+    bg: '#EAF2FF',
+    color: '#1D4ED8',
+    border: '#BFDBFE',
+    icon: 'play',
+  };
+}
 
 function loadStoredUser() {
   try {
@@ -300,7 +426,7 @@ async function loadLearnerData() {
   try {
     await fetchNotifications();
   } catch {
-    // ignore notification refresh error
+    // ignore refresh error
   }
 }
 
@@ -773,5 +899,48 @@ onUnmounted(() => {
   font-weight: 700;
   color: #1e40af;
   background: #dbeafe;
+}
+
+/* Progress-Based Motivational Banner */
+.module-motivation-box {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  margin-top: 0.15rem;
+}
+
+.module-motivation-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.module-motivation-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.module-motivation-msg {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.module-motivation-steps {
+  margin: 0.1rem 0 0;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: #475569;
+  line-height: 1.25;
 }
 </style>

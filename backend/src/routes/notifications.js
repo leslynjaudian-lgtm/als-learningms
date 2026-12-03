@@ -1,7 +1,4 @@
 import { Router } from 'express';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import prisma from '../config/prisma.js';
 import { verifyToken } from '../config/jwt.js';
 import {
@@ -12,24 +9,7 @@ import {
   cleanupLegacyNotificationDuplicates,
   formatScheduleDateTimeSpan,
 } from '../services/notificationService.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_DIR = path.join(__dirname, '../../data');
-const AF2_FILE = path.join(DATA_DIR, 'af2_records.json');
-
-function readAf2Records() {
-  try {
-    if (fs.existsSync(AF2_FILE)) {
-      const raw = fs.readFileSync(AF2_FILE, 'utf-8');
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    }
-  } catch (err) {
-    console.warn('Could not read AF2 records in notifications route:', err);
-  }
-  return [];
-}
+import { readAf2Records } from '../utils/af2RecordStore.js';
 
 const router = Router();
 

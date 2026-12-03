@@ -7,6 +7,8 @@ import { optionalAuth, authenticate, requireRole } from '../middleware/authMiddl
 import { handleSubmissionImageUpload } from '../middleware/uploadMiddleware.js';
 import { syncLearnerModuleProgress } from '../utils/progressCalculator.js';
 import { notifyActivitySubmitted } from '../services/notificationService.js';
+import { evaluateAndAwardAchievements } from '../services/achievementService.js';
+import { getActiveSchoolYear } from '../utils/schoolYearHelper.js';
 import { parseManilaDeadline, isSubmissionDeadlinePassed } from '../utils/dateUtils.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import {
@@ -14,31 +16,18 @@ import {
   evaluateSubmissionStatus,
   isValidCompletedSubmission,
 } from '../utils/moduleProgressStatus.js';
+import {
+  readAf2Records,
+  writeAf2Records,
+  findSavedRecordForSubmission,
+} from '../utils/af2RecordStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const BACKEND_ROOT = path.join(__dirname, '../..');
-const DATA_DIR = path.join(BACKEND_ROOT, 'data');
-const AF2_FILE = path.join(DATA_DIR, 'af2_records.json');
-
-function readAf2Records() {
-  try {
-    if (fs.existsSync(AF2_FILE)) {
-      const raw = fs.readFileSync(AF2_FILE, 'utf-8');
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    }
-  } catch (err) {
-    console.warn('Could not read AF2 records file:', err);
-  }
-  return [];
-}
 
 function syncAf2Record(recordData) {
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
     let records = readAf2Records();
 
     const existingIdx = records.findIndex(
@@ -64,7 +53,7 @@ function syncAf2Record(recordData) {
       });
     }
 
-    fs.writeFileSync(AF2_FILE, JSON.stringify(records, null, 2), 'utf-8');
+    writeAf2Records(records);
   } catch (err) {
     console.warn('Could not sync AF2 record file:', err);
   }
@@ -221,37 +210,6 @@ function formatLearnerProgramLevel(rawLevel) {
     return 'A&E Junior High';
   }
   return rawLevel || 'A&E Elementary';
-}
-
-function findSavedRecordForSubmission(
-  af2Records,
-  { learnerId, moduleId, moduleTitle, submissionIds = [] }
-) {
-  const lid = Number(learnerId);
-  if (!lid || isNaN(lid)) return null;
-  const mid = moduleId != null ? Number(moduleId) : null;
-  const normTitle = moduleTitle ? String(moduleTitle).trim().toLowerCase() : '';
-  const subIdSet = new Set(
-    (Array.isArray(submissionIds) ? submissionIds : [submissionIds])
-      .map((id) => Number(id))
-      .filter((n) => !isNaN(n) && n > 0)
-  );
-
-  return (
-    (af2Records || []).find((r) => {
-      if (Number(r.learnerId) !== lid) return false;
-      if (r.submissionId && subIdSet.has(Number(r.submissionId))) return true;
-      if (mid && r.moduleId && Number(r.moduleId) === mid) return true;
-      if (
-        normTitle &&
-        r.moduleTitle &&
-        String(r.moduleTitle).trim().toLowerCase() === normTitle
-      ) {
-        return true;
-      }
-      return false;
-    }) || null
-  );
 }
 
 // Helper to format submission record (supports single row or grouped rows for a learner+module)
@@ -686,11 +644,13 @@ router.get('/', optionalAuth, async (req, res, next) => {
       if (!req.user.profileId) return res.json([]);
       where.learnerId = req.user.profileId;
     } else if (req.user && req.user.role === 'TEACHER') {
-      where.module = { teacherId: req.user.profileId };
       where.learner = { assignedTeacherId: req.user.profileId };
       if (learnerId) {
+        // When inspecting a specific assigned learner, allow viewing their previous submissions & attachments
         const lid = parseInt(learnerId, 10);
         if (!isNaN(lid)) where.learnerId = lid;
+      } else {
+        where.module = { teacherId: req.user.profileId };
       }
     } else if (teacherId) {
       const tid = parseInt(teacherId, 10);
@@ -1103,29 +1063,52 @@ router.post('/', optionalAuth, async (req, res, next) => {
       return res.status(400).json({ error: 'Valid module ID is required' });
     }
 
+    if (!req.user) {
+      return res.status(401).json({
+        error: 'Session expired or authentication required. Please sign in again.',
+        code: 'SESSION_EXPIRED',
+      });
+    }
+
     let targetLearnerId = null;
-    if (req.user && req.user.role === 'LEARNER') {
+    if (req.user.role === 'LEARNER') {
       targetLearnerId = req.user.profileId;
-    } else if (req.user && (req.user.role === 'ADMIN' || req.user.role === 'TEACHER') && explicitLearnerId) {
+    } else if ((req.user.role === 'ADMIN' || req.user.role === 'TEACHER') && explicitLearnerId) {
       targetLearnerId = parseInt(explicitLearnerId, 10);
-    } else if (!req.user && explicitLearnerId) {
-      return res.status(401).json({ error: 'Authentication required for submission.' });
     }
 
     if (!targetLearnerId) {
       return res.status(400).json({ error: 'Learner ID is required for submission' });
     }
 
-    // Retrieve module and assignment to evaluate submission deadline
+    const activeSy = await getActiveSchoolYear();
+
+    // Retrieve module, school year, and assignment context
     const moduleRecord = await prisma.module.findUnique({
       where: { id: parsedModuleId },
       select: {
         id: true,
         title: true,
+        status: true,
         dateEnded: true,
+        schoolYearId: true,
+        learningCenterId: true,
+        targetLevel: true,
+        schoolYear: {
+          select: { id: true, name: true, status: true },
+        },
+        _count: {
+          select: { assignments: true },
+        },
         assignments: {
           where: { learnerId: targetLearnerId },
-          select: { dueDate: true },
+          select: {
+            id: true,
+            learnerId: true,
+            schoolYearId: true,
+            dueDate: true,
+            approvalStatus: true,
+          },
         },
       },
     });
@@ -1134,12 +1117,60 @@ router.post('/', optionalAuth, async (req, res, next) => {
       return res.status(404).json({ error: 'Module not found' });
     }
 
+    // Check active-SY carried-forward assignment (if module originated in an archived SY)
+    const activeSyAssignment = activeSy
+      ? moduleRecord.assignments.find(
+          (a) => a.schoolYearId === activeSy.id && a.approvalStatus === 'APPROVED'
+        )
+      : null;
+
+    // Enforce archived school year read-only protection
+    const isModuleArchivedSy =
+      moduleRecord.schoolYear?.status === 'ARCHIVED' || moduleRecord.status === 'ARCHIVED';
+    if (isModuleArchivedSy && !activeSyAssignment) {
+      return res.status(403).json({
+        error: 'Archived school year modules are view-only and cannot accept new submissions.',
+        isArchivedSchoolYear: true,
+        code: 'ARCHIVED_SCHOOL_YEAR',
+      });
+    }
+
+    // Enforce learner authorization: learner must be assigned to this module
+    if (req.user.role === 'LEARNER') {
+      const learnerProfile =
+        req.user.learnerProfile ||
+        (await prisma.learner.findUnique({
+          where: { id: targetLearnerId },
+          select: { id: true, learningCenterId: true, level: true },
+        }));
+
+      const hasExplicitAssignment = moduleRecord.assignments.some(
+        (a) => a.approvalStatus === 'APPROVED'
+      );
+      const matchesOpenModule =
+        moduleRecord._count.assignments === 0 &&
+        learnerProfile?.learningCenterId != null &&
+        Number(learnerProfile.learningCenterId) === Number(moduleRecord.learningCenterId) &&
+        learnerProfile.level === moduleRecord.targetLevel;
+
+      if (!hasExplicitAssignment && !matchesOpenModule) {
+        return res.status(403).json({
+          error: 'You are not authorized to submit an activity for this module.',
+          code: 'UNAUTHORIZED_MODULE',
+        });
+      }
+    }
+
+    const resolvedSchoolYearId = activeSy?.id || moduleRecord.schoolYearId || null;
+
     // Authoritative submission deadline check in Asia/Manila server time
-    const rawDeadline = moduleRecord.assignments?.[0]?.dueDate || moduleRecord.dateEnded;
+    const learnerAssignment = activeSyAssignment || moduleRecord.assignments?.[0] || null;
+    const rawDeadline = learnerAssignment?.dueDate || moduleRecord.dateEnded;
     if (rawDeadline && isSubmissionDeadlinePassed(rawDeadline)) {
       return res.status(403).json({
         error: 'The submission deadline has passed. You can no longer change your files.',
         isDeadlinePassed: true,
+        code: 'DEADLINE_PASSED',
         deadline: parseManilaDeadline(rawDeadline)?.toISOString(),
       });
     }
@@ -1153,34 +1184,42 @@ router.post('/', optionalAuth, async (req, res, next) => {
       orderBy: { submittedAt: 'asc' },
     });
 
-    // Protect already evaluated submissions in Records (AF2 file, LearnerProgress masteryStatus, or Submission status)
+    // Protect already submitted & evaluated work in Records (only when an online submission already exists;
+    // manual offline AF2 records without a linked submission must NOT block first-time online submission)
     const af2Records = readAf2Records();
     const savedRecord = findSavedRecordForSubmission(af2Records, {
       learnerId: targetLearnerId,
       moduleId: parsedModuleId,
       moduleTitle: moduleRecord.title,
       submissionIds: existingRows.map((r) => r.id),
+      schoolYearId: resolvedSchoolYearId,
+      excludeManualWithoutSubmission: true,
     });
     const af2Eval = String(savedRecord?.assessment || savedRecord?.moduleStatus || '').trim();
     const progRow = await prisma.learnerProgress.findUnique({
       where: { learnerId_moduleId: { learnerId: targetLearnerId, moduleId: parsedModuleId } },
-      select: { masteryStatus: true },
+      select: { masteryStatus: true, status: true, completedAt: true },
     }).catch(() => null);
+    const wasAlreadyCompleted =
+      progRow?.status === 'COMPLETED' || Boolean(progRow?.completedAt);
 
+    const hasExistingSubmission = existingRows.length > 0;
     const hasRecordsEvaluation =
-      af2Eval === 'Mastered' ||
-      af2Eval === 'Not Mastered' ||
-      progRow?.masteryStatus === 'MASTERED' ||
-      progRow?.masteryStatus === 'NOT_MASTERED' ||
-      existingRows.some((row) => {
-        const st = String(row.status || '').toLowerCase().replace(/_/g, ' ').trim();
-        return st === 'mastered' || st === 'not mastered' || st === 'graded' || row.grade != null;
-      });
+      hasExistingSubmission &&
+      (af2Eval === 'Mastered' ||
+        af2Eval === 'Not Mastered' ||
+        progRow?.masteryStatus === 'MASTERED' ||
+        progRow?.masteryStatus === 'NOT_MASTERED' ||
+        existingRows.some((row) => {
+          const st = String(row.status || '').toLowerCase().replace(/_/g, ' ').trim();
+          return st === 'mastered' || st === 'not mastered' || st === 'graded' || row.grade != null;
+        }));
 
     if (hasRecordsEvaluation) {
       return res.status(403).json({
         error: 'Your teacher has checked your work in Records. You cannot delete or replace these files now.',
         isFinalized: true,
+        code: 'SUBMISSION_FINALIZED',
       });
     }
 
@@ -1347,6 +1386,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
       sub = await prisma.submission.update({
         where: { id: primaryExisting.id },
         data: {
+          schoolYearId: primaryExisting.schoolYearId || resolvedSchoolYearId,
           title: title?.trim() || primaryExisting.title || 'Module Activity Output',
           fileUrl: primaryFile?.fileUrl || null,
           fileName: primaryFile?.fileName || null,
@@ -1379,6 +1419,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
         data: {
           moduleId: parsedModuleId,
           learnerId: targetLearnerId,
+          schoolYearId: resolvedSchoolYearId,
           title: title?.trim() || 'Module Activity Output',
           content: serializedContent,
           fileUrl: primaryFile?.fileUrl || fileUrl?.trim() || null,
@@ -1393,7 +1434,18 @@ router.post('/', optionalAuth, async (req, res, next) => {
     }
 
     // Synchronize learner progress for this module
-    await syncLearnerModuleProgress(targetLearnerId, parsedModuleId);
+    const syncedProgress = await syncLearnerModuleProgress(targetLearnerId, parsedModuleId);
+    const justCompletedModule =
+      !wasAlreadyCompleted &&
+      (syncedProgress?.status === 'COMPLETED' || Boolean(syncedProgress?.calculation?.completed));
+
+    let newlyEarnedAchievements = [];
+    try {
+      const achResult = await evaluateAndAwardAchievements(targetLearnerId, { moduleId: parsedModuleId });
+      newlyEarnedAchievements = achResult.newlyEarned || [];
+    } catch (achErr) {
+      console.error('[Achievements] Evaluation error after submission:', achErr);
+    }
 
     // Notify the teacher about activity submission
     notifyActivitySubmitted({
@@ -1401,7 +1453,11 @@ router.post('/', optionalAuth, async (req, res, next) => {
       isUpdate: existingRows.length > 0,
     }).catch((e) => console.error('[Submissions] notifyActivitySubmitted error:', e));
 
-    res.status(201).json(formatSubmission(sub, mergedFiles, [sub.id]));
+    res.status(201).json({
+      ...formatSubmission(sub, mergedFiles, [sub.id]),
+      justCompletedModule,
+      newlyEarnedAchievements,
+    });
   } catch (err) {
     next(err);
   }
@@ -1478,8 +1534,10 @@ router.post('/unsubmit', authenticate, async (req, res, next) => {
     const af2Eval = String(savedRecord?.assessment || savedRecord?.moduleStatus || '').trim();
     const progRow = await prisma.learnerProgress.findUnique({
       where: { learnerId_moduleId: { learnerId: targetLearnerId, moduleId: parsedModuleId } },
-      select: { masteryStatus: true },
+      select: { masteryStatus: true, status: true, completedAt: true },
     }).catch(() => null);
+    const wasAlreadyCompleted =
+      progRow?.status === 'COMPLETED' || Boolean(progRow?.completedAt);
 
     const hasRecordsEvaluation =
       af2Eval === 'Mastered' ||

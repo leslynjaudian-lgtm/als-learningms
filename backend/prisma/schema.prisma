@@ -208,6 +208,9 @@ model Teacher {
   learningCenterId Int?            @map("learning_center_id")
   learningCenter   LearningCenter? @relation(fields: [learningCenterId], references: [id], onDelete: SetNull)
   status           String          @default("Active") @db.VarChar(50)
+  isArchived       Boolean         @default(false) @map("is_archived")
+  archivedAt       DateTime?       @map("archived_at")
+  archivedBy       Int?            @map("archived_by")
   createdAt        DateTime        @default(now()) @map("created_at")
   updatedAt        DateTime        @updatedAt @map("updated_at")
 
@@ -246,6 +249,9 @@ model Learner {
   assignedTeacherId Int?            @map("assigned_teacher_id")
   assignedTeacher   Teacher?        @relation(fields: [assignedTeacherId], references: [id], onDelete: SetNull)
   status            String          @default("Active") @db.VarChar(50)
+  isArchived        Boolean         @default(false) @map("is_archived")
+  archivedAt        DateTime?       @map("archived_at")
+  archivedBy        Int?            @map("archived_by")
   dateRegistered    DateTime?       @map("date_registered") @db.Date
   createdAt         DateTime        @default(now()) @map("created_at")
   updatedAt         DateTime        @updatedAt @map("updated_at")
@@ -256,6 +262,7 @@ model Learner {
   assignedModules   ModuleAssignment[]
   submissions       Submission[]
   yearAssignments   LearnerSchoolYearAssignment[]
+  achievements      LearnerAchievement[]
 
   @@map("learners")
 }
@@ -651,6 +658,7 @@ model SchoolYear {
   assessmentAttempts AssessmentAttempt[]
   submissions        Submission[]
   schedules          Schedule[]
+  learnerAchievements LearnerAchievement[]
 
   @@map("school_years")
 }
@@ -746,4 +754,26 @@ model WordDefinitionCache {
   @@unique([word, language])
   @@index([word])
   @@map("word_definition_cache")
+}
+
+// ==========================================
+// 18. LEARNER ACHIEVEMENT BADGES
+// ==========================================
+
+model LearnerAchievement {
+  id              Int         @id @default(autoincrement())
+  learnerId       Int         @map("learner_id")
+  learner         Learner     @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  achievementCode String      @map("achievement_code") @db.VarChar(60)
+  scopeKey        String      @default("LIFETIME") @map("scope_key") @db.VarChar(60)
+  schoolYearId    Int?        @map("school_year_id")
+  schoolYear      SchoolYear? @relation(fields: [schoolYearId], references: [id], onDelete: SetNull)
+  moduleId        Int?        @map("module_id")
+  earnedAt        DateTime    @default(now()) @map("earned_at")
+  createdAt       DateTime    @default(now()) @map("created_at")
+
+  @@unique([learnerId, achievementCode, scopeKey])
+  @@index([learnerId, earnedAt])
+  @@index([schoolYearId])
+  @@map("learner_achievements")
 }

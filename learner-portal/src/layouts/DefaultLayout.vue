@@ -356,6 +356,10 @@
       </div>
     </Transition>
 
+    <!-- Achievement Unlocked Banner & Module Completion Celebration (strictly inside mobile .app-shell) -->
+    <AchievementToast />
+    <ModuleCelebrationModal />
+
     <!-- Screen 10: Signout Confirmation Modal -->
     <Teleport to="body">
       <div v-if="logoutModalOpen" class="modal-overlay" @click.self="logoutModalOpen = false">
@@ -389,7 +393,10 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import ToastContainer from '../components/ToastContainer.vue';
+import AchievementToast from '../components/AchievementToast.vue';
+import ModuleCelebrationModal from '../components/ModuleCelebrationModal.vue';
 import { useNotifications } from '../composables/useNotifications.js';
+import { useAchievements } from '../composables/useAchievements.js';
 import { clearLearnerSessionStorage } from '../utils/learnerStorage.js';
 import { formatLearnerDisplayName } from '../utils/formatLearnerName.js';
 import {
@@ -404,6 +411,10 @@ import {
 
 const route = useRoute();
 const router = useRouter();
+
+const {
+  resetAchievementsState,
+} = useAchievements();
 
 const drawerOpen = ref(false);
 const logoutModalOpen = ref(false);
@@ -670,6 +681,7 @@ function confirmLogout() {
   learnerUser.value = null;
   clearNotificationsState();
   clearLearnerSessionStorage();
+  resetAchievementsState();
   router.push({ name: 'Login' });
 }
 </script>

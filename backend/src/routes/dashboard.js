@@ -11,22 +11,9 @@ import {
   belongsToSchoolYear,
   getSchoolYearActivityBoundary,
 } from '../utils/schoolYearHelper.js';
+import { readAf2Records as readAf2RecordsSafe } from '../utils/af2RecordStore.js';
 
 const router = Router();
-const AF2_FILE = path.resolve(process.cwd(), 'data', 'af2_records.json');
-
-function readAf2RecordsSafe() {
-  try {
-    if (fs.existsSync(AF2_FILE)) {
-      const raw = fs.readFileSync(AF2_FILE, 'utf8');
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    }
-  } catch (err) {
-    console.warn('[dashboard] Failed to read AF2 records:', err.message);
-  }
-  return [];
-}
 
 /**
  * Normalize raw ALS level string/enum to canonical key ('ELEMENTARY' | 'JUNIOR')
@@ -238,6 +225,7 @@ router.get('/admin', async (req, res, next) => {
         }),
       prisma.teacher
         .findMany({
+          where: { isArchived: false },
           select: {
             id: true,
             fullName: true,
@@ -256,6 +244,7 @@ router.get('/admin', async (req, res, next) => {
         }),
       prisma.learner
         .findMany({
+          where: { isArchived: false },
           include: {
             learningCenter: { select: { id: true, name: true } },
             assignedTeacher: { select: { id: true, fullName: true } },
@@ -2693,10 +2682,9 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
     );
 
     // 7. Filter assigned learners and attendance records
+    // Include all learners assigned to this teacher regardless of ALS level specialization
     const learners = allAssignedLearners.filter((l) => {
       const lvlKey = normalizeLevelKey(l.level);
-      if (lvlKey === 'ELEMENTARY' && !allowsElem) return false;
-      if (lvlKey === 'JUNIOR' && !allowsJhs) return false;
       if (parsedCenterId && l.learningCenterId !== parsedCenterId) return false;
       if (parsedLevelKey && lvlKey !== parsedLevelKey) return false;
       if (trimmedSy) {

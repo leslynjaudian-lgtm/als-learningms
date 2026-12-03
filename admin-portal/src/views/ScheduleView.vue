@@ -1,17 +1,5 @@
 <template>
   <div class="page-container schedule-page">
-    <!-- Toast notifications -->
-    <div class="toast-container" v-if="toasts.length > 0">
-      <div
-        v-for="toast in toasts"
-        :key="toast.id"
-        class="toast"
-        :class="[`toast-${toast.type}`, { 'toast-exit': toast.exiting }]"
-      >
-        {{ toast.message }}
-      </div>
-    </div>
-
     <!-- Standardized Page Header -->
     <PageHeader
       title="Schedule"

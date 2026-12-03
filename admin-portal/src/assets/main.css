@@ -107,6 +107,12 @@ input::-webkit-contacts-auto-fill-button {
   --btn-primary-border: #103C78;
   --btn-primary-text: #FFFFFF;
 
+  /* Standardized Dashboard Table Header Tokens */
+  --table-header-bg: #103C78;
+  --table-header-text: #FFFFFF;
+  --table-header-border: rgba(255, 255, 255, 0.16);
+  --table-header-bottom-border: #0D3163;
+
   /* Dark Navy Sidebar Theme */
   --color-sidebar-bg: #092440;
   --color-sidebar-header: #071c33;

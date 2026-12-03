@@ -38,6 +38,6 @@ export function updateLearningCenter(id, data) {
 /**
  * Delete a learning center.
  */
-export function deleteLearningCenter(id) {
-  return api.delete(`/learning-centers/${id}`);
+export function deleteLearningCenter(id, params = {}) {
+  return api.delete(`/learning-centers/${id}`, { params });
 }

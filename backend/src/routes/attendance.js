@@ -5,6 +5,7 @@ import { formatLearnerName } from './learners.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import {
   resolveSchoolYear,
+  validateSchoolYearParam,
   getActiveSchoolYear,
   isArchivedSchoolYear,
   getTeacherLearnerIdsForSchoolYear,
@@ -55,13 +56,15 @@ router.get('/', optionalAuth, async (req, res, next) => {
     const { learningCenterId, teacherId, level, learnerId, fromDate, toDate, status, portal, schoolYearId } = req.query;
     const where = {};
 
-    const resolvedSy = await resolveSchoolYear(schoolYearId);
+    const { schoolYear: resolvedSy, error: syErr, status: sySt } = await validateSchoolYearParam(schoolYearId);
+    if (syErr) return res.status(sySt).json({ error: syErr });
     if (resolvedSy) {
       where.schoolYearId = resolvedSy.id;
     }
 
     // 1. Strict Teacher Scoping:
-    // Teachers may ONLY see attendance they recorded or attendance for their assigned learners
+    // Scope attendance to learners assigned to the teacher for the selected school year
+    // (records follow the learner; original recordedBy attribution is preserved on each record)
     if (req.user && req.user.role === 'TEACHER') {
       const currentTid = req.user.profileId;
       if (teacherId && parseInt(teacherId, 10) !== currentTid) {
@@ -72,20 +75,30 @@ router.get('/', optionalAuth, async (req, res, next) => {
       const syLearnerIds = resolvedSy
         ? await getTeacherLearnerIdsForSchoolYear(currentTid, resolvedSy)
         : [];
-      where.OR = [
-        { recordedById: currentTid },
-        ...(syLearnerIds.length > 0 ? [{ learnerId: { in: syLearnerIds } }] : []),
-        ...(!resolvedSy || resolvedSy.status === 'ACTIVE'
-          ? [{ learner: { assignedTeacherId: currentTid } }]
-          : []),
-      ];
+      if (resolvedSy && isArchivedSchoolYear(resolvedSy)) {
+        if (syLearnerIds.length === 0) return res.json([]);
+        where.learnerId = { in: syLearnerIds };
+      } else {
+        where.OR = [
+          ...(syLearnerIds.length > 0 ? [{ learnerId: { in: syLearnerIds } }] : []),
+          { learner: { assignedTeacherId: currentTid } },
+        ];
+      }
     } else if (teacherId) {
       const tid = parseInt(teacherId, 10);
       if (!isNaN(tid)) {
-        where.OR = [
-          { recordedById: tid },
-          { learner: { assignedTeacherId: tid } },
-        ];
+        const syLearnerIds = resolvedSy
+          ? await getTeacherLearnerIdsForSchoolYear(tid, resolvedSy)
+          : [];
+        if (resolvedSy && isArchivedSchoolYear(resolvedSy)) {
+          if (syLearnerIds.length === 0) return res.json([]);
+          where.learnerId = { in: syLearnerIds };
+        } else {
+          where.OR = [
+            ...(syLearnerIds.length > 0 ? [{ learnerId: { in: syLearnerIds } }] : []),
+            { learner: { assignedTeacherId: tid } },
+          ];
+        }
       }
     } else if (portal === 'teacher') {
       // Unauthenticated teacher portal request without teacher ID must not leak all records
@@ -107,12 +120,20 @@ router.get('/', optionalAuth, async (req, res, next) => {
               ? parseInt(teacherId, 10)
               : null;
         if (effectiveTid && !isNaN(effectiveTid)) {
-          const targetLearner = await prisma.learner.findUnique({
-            where: { id: lid },
-            select: { assignedTeacherId: true },
-          });
-          if (!targetLearner || targetLearner.assignedTeacherId !== effectiveTid) {
-            return res.json([]);
+          if (resolvedSy && isArchivedSchoolYear(resolvedSy)) {
+            const histAssign = await prisma.learnerSchoolYearAssignment.findFirst({
+              where: { learnerId: lid, schoolYearId: resolvedSy.id, teacherId: effectiveTid },
+              select: { id: true },
+            });
+            if (!histAssign) return res.json([]);
+          } else {
+            const targetLearner = await prisma.learner.findUnique({
+              where: { id: lid },
+              select: { assignedTeacherId: true },
+            });
+            if (!targetLearner || targetLearner.assignedTeacherId !== effectiveTid) {
+              return res.json([]);
+            }
           }
         }
         where.learnerId = lid;
@@ -146,48 +167,8 @@ router.get('/', optionalAuth, async (req, res, next) => {
       };
     }
 
-    // Role-based ALS Level authorization scoping for teachers
-    let teacherSpecialization = null;
-    if (req.user && req.user.role === 'TEACHER') {
-      teacherSpecialization = req.user.teacherProfile?.specialization || 'Both';
-    } else if (teacherId) {
-      const tid = parseInt(teacherId, 10);
-      if (!isNaN(tid)) {
-        const tObj = await prisma.teacher.findFirst({
-          where: { OR: [{ id: tid }, { userId: tid }] },
-          select: { specialization: true },
-        });
-        if (tObj) teacherSpecialization = tObj.specialization || 'Both';
-      }
-    }
-
-    if (teacherSpecialization) {
-      const spec = String(teacherSpecialization).toLowerCase().trim();
-      const allowsElem = spec.includes('elem') || spec.includes('both');
-      const allowsJhs = spec.includes('junior') || spec.includes('jhs') || spec.includes('sec') || spec.includes('both');
-
-      if (!allowsElem && !allowsJhs) {
-        return res.json([]);
-      }
-
-      if (allowsElem && !allowsJhs) {
-        if (where.learner?.level && where.learner.level !== 'ELEMENTARY') {
-          return res.json([]);
-        }
-        where.learner = {
-          ...(where.learner || {}),
-          level: 'ELEMENTARY',
-        };
-      } else if (allowsJhs && !allowsElem) {
-        if (where.learner?.level && where.learner.level !== 'JUNIOR') {
-          return res.json([]);
-        }
-        where.learner = {
-          ...(where.learner || {}),
-          level: 'JUNIOR',
-        };
-      }
-    }
+    // Attendance records follow the learner's current/school-year assignment
+    // (do not filter out assigned learners based on teacher.specialization)
 
     const records = await prisma.attendance.findMany({
       where,
@@ -216,11 +197,12 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
   try {
     let { learningCenterId, teacherId, sessionDate, records, schoolYearId } = req.body;
 
-    if (schoolYearId) {
-      const reqSy = await resolveSchoolYear(schoolYearId);
-      if (isArchivedSchoolYear(reqSy)) {
+    if (schoolYearId !== undefined && schoolYearId !== null && String(schoolYearId).trim() !== '') {
+      const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(schoolYearId);
+      if (syErr) return res.status(sySt).json({ error: syErr });
+      if (reqSy && reqSy.status !== 'ACTIVE') {
         return res.status(403).json({
-          error: 'Cannot record attendance for an archived school year.',
+          error: 'Archived school years are view-only. Attendance cannot be recorded for an archived school year.',
         });
       }
     }
@@ -406,27 +388,18 @@ router.get('/summary', optionalAuth, async (req, res, next) => {
     const { learningCenterId, teacherId, level, fromDate, toDate, schoolYearId } = req.query;
     const where = {};
 
-    const resolvedSy = await resolveSchoolYear(schoolYearId);
+    const { schoolYear: resolvedSy, error: syErr, status: sySt } = await validateSchoolYearParam(schoolYearId);
+    if (syErr) return res.status(sySt).json({ error: syErr });
     if (resolvedSy) {
       where.schoolYearId = resolvedSy.id;
     }
 
-    let effectiveTeacherId = teacherId;
-    let teacherSpecialization = null;
-
     if (req.user && req.user.role === 'TEACHER') {
-      effectiveTeacherId = req.user.profileId;
-      teacherSpecialization = req.user.teacherProfile?.specialization || 'Both';
-      where.recordedById = req.user.profileId;
+      where.learner = { ...(where.learner || {}), assignedTeacherId: req.user.profileId };
     } else if (teacherId) {
       const tid = parseInt(teacherId, 10);
       if (!isNaN(tid)) {
-        where.recordedById = tid;
-        const tObj = await prisma.teacher.findFirst({
-          where: { OR: [{ id: tid }, { userId: tid }] },
-          select: { specialization: true },
-        });
-        if (tObj) teacherSpecialization = tObj.specialization || 'Both';
+        where.learner = { ...(where.learner || {}), assignedTeacherId: tid };
       }
     }
 
@@ -449,51 +422,7 @@ router.get('/summary', optionalAuth, async (req, res, next) => {
       let prismaLevel = level.toUpperCase();
       if (prismaLevel.includes('ELEM')) prismaLevel = 'ELEMENTARY';
       else if (prismaLevel.includes('JUNIOR') || prismaLevel.includes('JHS')) prismaLevel = 'JUNIOR';
-      where.learner = { level: prismaLevel };
-    }
-
-    // Role-based ALS Level authorization scoping for teachers
-    if (teacherSpecialization) {
-      const spec = String(teacherSpecialization).toLowerCase().trim();
-      const allowsElem = spec.includes('elem') || spec.includes('both');
-      const allowsJhs = spec.includes('junior') || spec.includes('jhs') || spec.includes('sec') || spec.includes('both');
-
-      if (!allowsElem && !allowsJhs) {
-        return res.json({
-          totalAttendanceRecords: 0,
-          totalSessions: 0,
-          totalLearners: 0,
-          presentRecords: 0,
-          absentRecords: 0,
-          clcAttendanceRate: 0,
-        });
-      }
-
-      if (allowsElem && !allowsJhs) {
-        if (where.learner?.level && where.learner.level !== 'ELEMENTARY') {
-          return res.json({
-            totalAttendanceRecords: 0,
-            totalSessions: 0,
-            totalLearners: 0,
-            presentRecords: 0,
-            absentRecords: 0,
-            clcAttendanceRate: 0,
-          });
-        }
-        where.learner = { ...(where.learner || {}), level: 'ELEMENTARY' };
-      } else if (allowsJhs && !allowsElem) {
-        if (where.learner?.level && where.learner.level !== 'JUNIOR') {
-          return res.json({
-            totalAttendanceRecords: 0,
-            totalSessions: 0,
-            totalLearners: 0,
-            presentRecords: 0,
-            absentRecords: 0,
-            clcAttendanceRate: 0,
-          });
-        }
-        where.learner = { ...(where.learner || {}), level: 'JUNIOR' };
-      }
+      where.learner = { ...(where.learner || {}), level: prismaLevel };
     }
 
     const records = await prisma.attendance.findMany({

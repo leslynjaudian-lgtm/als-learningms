@@ -76,6 +76,7 @@
             type="button"
             class="cdp-nav-btn"
             aria-label="Previous month"
+            :disabled="!canGoPrevMonth"
             @click="shiftMonth(-1)"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -89,7 +90,12 @@
               class="cdp-select cdp-select-month"
               aria-label="Select month"
             >
-              <option v-for="(mName, idx) in MONTHS" :key="mName" :value="idx">
+              <option
+                v-for="(mName, idx) in MONTHS"
+                :key="mName"
+                :value="idx"
+                :disabled="isMonthDisabled(viewYear, idx)"
+              >
                 {{ mName }}
               </option>
             </select>
@@ -109,6 +115,7 @@
             type="button"
             class="cdp-nav-btn"
             aria-label="Next month"
+            :disabled="!canGoNextMonth"
             @click="shiftMonth(1)"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -177,6 +184,11 @@ const props = defineProps({
   ariaLabel: { type: String, default: '' },
   minDate: { type: String, default: '' },
   maxDate: { type: String, default: '' },
+  calendarMinDate: { type: String, default: '' },
+  calendarMaxDate: { type: String, default: '' },
+  disableFuture: { type: Boolean, default: false },
+  minErrorMessage: { type: String, default: '' },
+  maxErrorMessage: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
 });
 
@@ -211,9 +223,48 @@ function pad2(n) {
 }
 
 function getLocalTodayIso() {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback to local clock
+  }
   const d = new Date();
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
+
+const effectiveMinDate = computed(() => {
+  const candidates = [props.minDate, props.calendarMinDate].filter((v) => /^\d{4}-\d{2}-\d{2}$/.test(v || ''));
+  if (candidates.length === 0) return '';
+  return candidates.reduce((a, b) => (a > b ? a : b));
+});
+
+const effectiveMaxDate = computed(() => {
+  const candidates = [props.maxDate, props.calendarMaxDate].filter((v) => /^\d{4}-\d{2}-\d{2}$/.test(v || ''));
+  if (props.disableFuture) {
+    candidates.push(getLocalTodayIso());
+  }
+  if (candidates.length === 0) return '';
+  return candidates.reduce((a, b) => (a < b ? a : b));
+});
+
+const navMinDate = computed(() => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(props.calendarMinDate || '')) return props.calendarMinDate;
+  return effectiveMinDate.value;
+});
+
+const navMaxDate = computed(() => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(props.calendarMaxDate || '')) return props.calendarMaxDate;
+  return effectiveMaxDate.value;
+});
 
 function isoToDisplay(iso) {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
@@ -259,11 +310,21 @@ function parseDisplayToIso(text) {
 
 function checkBounds(iso) {
   if (!iso) return '';
+  const todayIso = getLocalTodayIso();
+  if (props.disableFuture && iso > todayIso) {
+    return 'Future dates are not allowed.';
+  }
+  if (props.calendarMinDate && iso < props.calendarMinDate) {
+    return props.minErrorMessage || 'The selected date is outside the active school year.';
+  }
+  if (props.calendarMaxDate && iso > props.calendarMaxDate) {
+    return props.maxErrorMessage || 'The selected date is outside the active school year.';
+  }
   if (props.minDate && iso < props.minDate) {
-    return `Date cannot be earlier than ${isoToDisplay(props.minDate)}.`;
+    return props.minErrorMessage || `Date cannot be earlier than ${isoToDisplay(props.minDate)}.`;
   }
   if (props.maxDate && iso > props.maxDate) {
-    return `Date cannot be later than ${isoToDisplay(props.maxDate)}.`;
+    return props.maxErrorMessage || `Date cannot be later than ${isoToDisplay(props.maxDate)}.`;
   }
   return '';
 }
@@ -294,28 +355,80 @@ watch(
   { immediate: true }
 );
 
-// Re-check bounds if minDate / maxDate changes while a date is set
+// Re-check bounds if minDate / maxDate / school year bounds change while a date is set
 watch(
-  () => [props.minDate, props.maxDate],
+  () => [props.minDate, props.maxDate, props.calendarMinDate, props.calendarMaxDate, props.disableFuture],
   () => {
     if (props.modelValue && /^\d{4}-\d{2}-\d{2}$/.test(props.modelValue)) {
       setError(checkBounds(props.modelValue));
     }
+    clampViewMonthYear();
   }
 );
 
 const yearOptions = computed(() => {
+  const minBound = navMinDate.value;
+  const maxBound = navMaxDate.value;
+  if (minBound && maxBound) {
+    const minYr = parseInt(minBound.slice(0, 4), 10);
+    const maxYr = parseInt(maxBound.slice(0, 4), 10);
+    const list = [];
+    for (let y = minYr; y <= maxYr; y++) list.push(y);
+    return list;
+  }
   const currentYr = new Date().getFullYear();
-  const minYr = Math.min(1990, currentYr - 20, viewYear.value);
-  const maxYr = Math.max(currentYr + 10, viewYear.value);
+  const minYr = minBound ? parseInt(minBound.slice(0, 4), 10) : Math.min(1990, currentYr - 20, viewYear.value);
+  const maxYr = maxBound ? parseInt(maxBound.slice(0, 4), 10) : Math.max(currentYr + 10, viewYear.value);
   const list = [];
   for (let y = minYr; y <= maxYr; y++) list.push(y);
   return list;
 });
 
+function isMonthDisabled(year, monthIndex) {
+  const monthStartIso = `${year}-${pad2(monthIndex + 1)}-01`;
+  const lastDay = new Date(year, monthIndex + 1, 0).getDate();
+  const monthEndIso = `${year}-${pad2(monthIndex + 1)}-${pad2(lastDay)}`;
+  if (navMinDate.value && monthEndIso < navMinDate.value) return true;
+  if (navMaxDate.value && monthStartIso > navMaxDate.value) return true;
+  return false;
+}
+
+const canGoPrevMonth = computed(() => {
+  const d = new Date(viewYear.value, viewMonth.value - 1, 1);
+  return !isMonthDisabled(d.getFullYear(), d.getMonth());
+});
+
+const canGoNextMonth = computed(() => {
+  const d = new Date(viewYear.value, viewMonth.value + 1, 1);
+  return !isMonthDisabled(d.getFullYear(), d.getMonth());
+});
+
+function clampViewMonthYear() {
+  const minBound = navMinDate.value;
+  const maxBound = navMaxDate.value;
+  if (minBound) {
+    const [minY, minM] = minBound.split('-').map(Number);
+    if (viewYear.value < minY || (viewYear.value === minY && viewMonth.value < minM - 1)) {
+      viewYear.value = minY;
+      viewMonth.value = minM - 1;
+    }
+  }
+  if (maxBound) {
+    const [maxY, maxM] = maxBound.split('-').map(Number);
+    if (viewYear.value > maxY || (viewYear.value === maxY && viewMonth.value > maxM - 1)) {
+      viewYear.value = maxY;
+      viewMonth.value = maxM - 1;
+    }
+  }
+}
+
+watch(viewYear, () => {
+  clampViewMonthYear();
+});
+
 function isDateDisabled(iso) {
-  if (props.minDate && iso < props.minDate) return true;
-  if (props.maxDate && iso > props.maxDate) return true;
+  if (effectiveMinDate.value && iso < effectiveMinDate.value) return true;
+  if (effectiveMaxDate.value && iso > effectiveMaxDate.value) return true;
   return false;
 }
 
@@ -404,8 +517,14 @@ function handleTextInput(e) {
     } else {
       const boundErr = checkBounds(parsed.iso);
       setError(boundErr);
-      emit('update:modelValue', parsed.iso);
-      emit('change', parsed.iso);
+      if (boundErr) {
+        // Prevent bypassing date restrictions via manual keyboard input
+        emit('update:modelValue', '');
+        emit('change', '');
+      } else {
+        emit('update:modelValue', parsed.iso);
+        emit('change', parsed.iso);
+      }
     }
   } else if (inputError.value) {
     // Clear previous error while user is actively editing
@@ -433,6 +552,12 @@ function commitManualInput() {
   displayText.value = isoToDisplay(parsed.iso);
   const boundErr = checkBounds(parsed.iso);
   setError(boundErr);
+  if (boundErr) {
+    // Reject out-of-bounds manual keyboard input
+    emit('update:modelValue', '');
+    emit('change', '');
+    return;
+  }
   emit('update:modelValue', parsed.iso);
   emit('change', parsed.iso);
 }
@@ -466,9 +591,12 @@ function clearDate() {
 }
 
 function shiftMonth(delta) {
+  if (delta < 0 && !canGoPrevMonth.value) return;
+  if (delta > 0 && !canGoNextMonth.value) return;
   const d = new Date(viewYear.value, viewMonth.value + delta, 1);
   viewYear.value = d.getFullYear();
   viewMonth.value = d.getMonth();
+  clampViewMonthYear();
 }
 
 async function updatePopoverPosition() {
@@ -511,10 +639,12 @@ function openCalendar() {
     viewYear.value = y;
     viewMonth.value = m - 1;
   } else {
-    const d = new Date();
-    viewYear.value = d.getFullYear();
-    viewMonth.value = d.getMonth();
+    const todayIso = getLocalTodayIso();
+    const [ty, tm] = todayIso.split('-').map(Number);
+    viewYear.value = ty;
+    viewMonth.value = tm - 1;
   }
+  clampViewMonthYear();
   isOpen.value = true;
   updatePopoverPosition();
 }
@@ -687,10 +817,17 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-.cdp-nav-btn:hover {
+.cdp-nav-btn:hover:not(:disabled) {
   background: #eef3fa;
   border-color: #93c5fd;
   color: #103C78;
+}
+
+.cdp-nav-btn:disabled {
+  color: #cbd5e1;
+  background: #f8fafc;
+  border-color: #f1f5f9;
+  cursor: not-allowed;
 }
 
 .cdp-selects {

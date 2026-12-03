@@ -1541,8 +1541,8 @@ function setLongTextRef(el, pageNum) {
 }
 
 // ============================================================
-// UNIFIED POINTER GESTURE HANDLING: TAP vs SWIPE vs PINCH & PAN
-// Works identically across Touch (Android Chrome, iOS Safari) and Desktop Mouse
+// UNIFIED GESTURE HANDLING: TAP vs SWIPE vs PINCH & PAN
+// Single authoritative touch pinch state machine (no competing pointer/touch handlers)
 // ============================================================
 const activePointers = new Map();
 let pointerStartX = 0;
@@ -1552,11 +1552,12 @@ let pointerStartScrollTop = 0;
 let pointerMoved = false;
 let isMultiTouch = false;
 let isPinching = false;
-let initialPinchDistance = 0;
-let initialPinchScale = 1.0;
 let lastPinchEndTime = 0;
 let lastPointerPanX = 0;
 let lastPointerPanY = 0;
+// Require lifting all fingers after a 2-finger pinch before 1-finger pan/tap resumes
+// (prevents sudden jumps when releasing one finger before the other)
+let waitForAllTouchesEnd = false;
 
 function isInteractiveElement(target) {
   if (!target || !(target instanceof Element)) return false;
@@ -1571,7 +1572,7 @@ function handlePointerDown(e) {
   }
 
   // Record active pointer
-  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
 
   if (activePointers.size === 1) {
     pointerStartX = e.clientX;
@@ -1586,16 +1587,8 @@ function handlePointerDown(e) {
     if (viewMode.value === 'long' && longStripContainerRef.value) {
       pointerStartScrollTop = longStripContainerRef.value.scrollTop;
     }
-  } else if (activePointers.size === 2) {
-    // 2 fingers active: initiate pinch zoom
-    isMultiTouch = true;
-    isPinching = true;
-    pointerMoved = true;
-    const pts = Array.from(activePointers.values());
-    initialPinchDistance = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-    initialPinchScale = zoomScale.value;
   } else {
-    // 3+ fingers: definitely not a tap
+    // 2+ pointers: handled exclusively by native touch pinch listeners (never compete here)
     isMultiTouch = true;
     pointerMoved = true;
   }
@@ -1603,53 +1596,43 @@ function handlePointerDown(e) {
 
 function handlePointerMove(e) {
   if (!activePointers.has(e.pointerId)) return;
-  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
 
-    if (isPinching && activePointers.size === 2 && !isTouchPinching) {
-    const pts = Array.from(activePointers.values());
-    const currentDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-    const midX = (pts[0].x + pts[1].x) / 2;
-    const midY = (pts[0].y + pts[1].y) / 2;
-    if (initialPinchDistance > 0) {
-      const factor = currentDist / initialPinchDistance;
-      const nextScale = clampZoom(initialPinchScale * factor);
-      applyZoomAtPoint(nextScale, midX, midY);
-    }
-    if (e.cancelable) {
-      e.preventDefault();
-    }
-  } else if (activePointers.size === 1 && !isMultiTouch && !isTouchPinching) {
-    const currentX = e.clientX;
-    const currentY = e.clientY;
-    const dist = Math.hypot(currentX - pointerStartX, currentY - pointerStartY);
+  // Never pan or detect tap while a pinch is active or waiting for remaining finger to lift
+  if (isTouchPinching || isPinching || isMultiTouch || waitForAllTouchesEnd || activePointers.size > 1) {
+    return;
+  }
 
-    // Dynamic threshold: 14px for touch/pen (accommodates finger contact shift), 8px for mouse
-    const moveThreshold = e.pointerType === 'mouse' ? 8 : 14;
-    if (dist > moveThreshold) {
+  const currentX = e.clientX;
+  const currentY = e.clientY;
+  const dist = Math.hypot(currentX - pointerStartX, currentY - pointerStartY);
+
+  // Dynamic threshold: 14px for touch/pen (accommodates finger contact shift), 8px for mouse
+  const moveThreshold = e.pointerType === 'mouse' ? 8 : 14;
+  if (dist > moveThreshold) {
+    pointerMoved = true;
+  }
+
+  // In Long Strip, verify if container scroll offset moved
+  if (viewMode.value === 'long' && longStripContainerRef.value) {
+    if (Math.abs(longStripContainerRef.value.scrollTop - pointerStartScrollTop) > 6) {
       pointerMoved = true;
     }
+  }
 
-    // In Long Strip, verify if container scroll offset moved
-    if (viewMode.value === 'long' && longStripContainerRef.value) {
-      if (Math.abs(longStripContainerRef.value.scrollTop - pointerStartScrollTop) > 6) {
-        pointerMoved = true;
-      }
-    }
+  // 1-finger panning support when zoomed in Wide Strip
+  if (viewMode.value === 'wide' && zoomScale.value > 1.02) {
+    const dx = currentX - lastPointerPanX;
+    const dy = currentY - lastPointerPanY;
+    lastPointerPanX = currentX;
+    lastPointerPanY = currentY;
 
-    // 1-finger panning support when zoomed in Wide Strip
-    if (viewMode.value === 'wide' && zoomScale.value > 1.02) {
-      const dx = currentX - lastPointerPanX;
-      const dy = currentY - lastPointerPanY;
-      lastPointerPanX = currentX;
-      lastPointerPanY = currentY;
+    const bounded = clampWidePan(panX.value + dx, panY.value + dy, zoomScale.value);
+    panX.value = bounded.x;
+    panY.value = bounded.y;
 
-      const bounded = clampWidePan(panX.value + dx, panY.value + dy, zoomScale.value);
-      panX.value = bounded.x;
-      panY.value = bounded.y;
-
-      if (e.cancelable) {
-        e.preventDefault();
-      }
+    if (e.cancelable) {
+      e.preventDefault();
     }
   }
 }
@@ -1658,21 +1641,16 @@ function handlePointerUp(e) {
   const hadPointer = activePointers.has(e.pointerId);
   activePointers.delete(e.pointerId);
 
-  if (isPinching) {
-    if (activePointers.size === 0) {
-      isPinching = false;
-      lastPinchEndTime = Date.now();
-      finalizeZoomGesture();
-    }
+  if (activePointers.size === 0) {
+    isPinching = false;
+  }
+
+  if (isTouchPinching || waitForAllTouchesEnd) {
     return;
   }
 
-  if (isTouchPinching) {
-    return;
-  }
-
-  // Prevent tap detection immediately after a pinch gesture
-  if (Date.now() - lastPinchEndTime < 400) {
+  // Prevent tap/swipe detection immediately after a pinch gesture
+  if (Date.now() - lastPinchEndTime < 420) {
     return;
   }
 
@@ -1759,18 +1737,20 @@ function handlePointerCancel(e) {
 }
 
 // ============================================================
-// NATURAL PINCH-TO-ZOOM (TOUCHSCREEN + CTRL+WHEEL / TRACKPAD)
+// NATURAL PINCH-TO-ZOOM (SINGLE rAF STATE MACHINE + CTRL+WHEEL)
+// Anchored strictly to initial gesture state -> zero jitter, zero drift
 // ============================================================
 let isTouchPinching = false;
-let touchPinchStartDist = 0;
-let touchPinchStartScale = 1.0;
+let pinchAnchor = null; // Captured ONCE when 2 fingers land
+let pendingPinchSample = null; // Latest { dist, midX, midY }
+let pinchRafId = null;
 
 function clampZoom(scale) {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(scale * 1000) / 1000));
 }
 
 function clampWidePan(nextPanX, nextPanY, scale) {
-  if (scale <= 1.02) {
+  if (scale <= 1.01) {
     return { x: 0, y: 0 };
   }
   const viewW = bodyRef.value?.clientWidth || window.innerWidth;
@@ -1788,21 +1768,63 @@ function clampWidePan(nextPanX, nextPanY, scale) {
 }
 
 /**
- * Smoothly update zoomScale while anchoring the midpoint (clientX, clientY)
- * so the learner's reading position stays steady without jumping pages.
+ * Commit a single rAF-synchronized pinch frame computed purely from the gesture's
+ * initial anchor (zero incremental drift, zero stale scrollTop feedback loops).
  */
-function applyZoomAtPoint(nextScale, clientX, clientY) {
+function commitPinchFrame() {
+  pinchRafId = null;
+  if (!isTouchPinching || !pinchAnchor || !pendingPinchSample) return;
+
+  const { dist, midX, midY } = pendingPinchSample;
+  if (pinchAnchor.startDist <= 10) return;
+
+  const nextScale = clampZoom(pinchAnchor.startScale * (dist / pinchAnchor.startDist));
+  const scaleRatio = nextScale / pinchAnchor.startScale;
+
+  if (viewMode.value === 'long' && longStripContainerRef.value) {
+    const container = longStripContainerRef.value;
+    const focalX = midX - pinchAnchor.rectLeft;
+    const focalY = midY - pinchAnchor.rectTop;
+
+    zoomScale.value = nextScale;
+
+    // Wait for Vue to apply updated .long-page-stage widths/heights, then anchor scroll exact to the pixel
+    nextTick(() => {
+      if (!longStripContainerRef.value) return;
+      const targetScrollLeft = Math.max(0, pinchAnchor.startContentX * scaleRatio - focalX);
+      const targetScrollTop = Math.max(0, pinchAnchor.startContentY * scaleRatio - focalY);
+      container.scrollLeft = targetScrollLeft;
+      container.scrollTop = targetScrollTop;
+    });
+  } else if (viewMode.value === 'wide') {
+    const curOffsetX = midX - pinchAnchor.centerX;
+    const curOffsetY = midY - pinchAnchor.centerY;
+
+    const rawPanX = pinchAnchor.startPanX * scaleRatio + curOffsetX - pinchAnchor.startOffsetX * scaleRatio;
+    const rawPanY = pinchAnchor.startPanY * scaleRatio + curOffsetY - pinchAnchor.startOffsetY * scaleRatio;
+    const bounded = clampWidePan(rawPanX, rawPanY, nextScale);
+
+    panX.value = bounded.x;
+    panY.value = bounded.y;
+    zoomScale.value = nextScale;
+    if (nextScale <= 1.01) {
+      resetPan();
+    }
+  } else {
+    zoomScale.value = nextScale;
+  }
+}
+
+/**
+ * Point-anchored zoom used by desktop Ctrl + Mouse Wheel / trackpad pinch.
+ */
+function applyWheelZoomAtPoint(nextScale, clientX, clientY) {
   const prevScale = zoomScale.value;
   const clamped = clampZoom(nextScale);
   if (Math.abs(clamped - prevScale) < 0.002) return;
 
-  // Close open word popup/highlight while actively resizing
-  if (wordDefOpen.value) {
-    closeWordDefinition();
-  }
-  if (showPinchHint.value) {
-    dismissPinchHint();
-  }
+  if (wordDefOpen.value) closeWordDefinition();
+  if (showPinchHint.value) dismissPinchHint();
 
   const ratio = clamped / prevScale;
 
@@ -1811,47 +1833,41 @@ function applyZoomAtPoint(nextScale, clientX, clientY) {
     const rect = container.getBoundingClientRect();
     const focalX = clientX - rect.left;
     const focalY = clientY - rect.top;
-    const prevScrollLeft = container.scrollLeft;
-    const prevScrollTop = container.scrollTop;
+    const contentX = container.scrollLeft + focalX;
+    const contentY = container.scrollTop + focalY;
 
     zoomScale.value = clamped;
-
-    // Immediately adjust scroll position after layout dimensions update so the midpoint stays anchored
-    requestAnimationFrame(() => {
+    nextTick(() => {
       if (!longStripContainerRef.value) return;
-      const targetScrollLeft = Math.max(0, (prevScrollLeft + focalX) * ratio - focalX);
-      const targetScrollTop = Math.max(0, (prevScrollTop + focalY) * ratio - focalY);
-      const prevBehavior = container.style.scrollBehavior;
-      container.style.scrollBehavior = 'auto';
-      container.scrollLeft = targetScrollLeft;
-      container.scrollTop = targetScrollTop;
-      container.style.scrollBehavior = prevBehavior;
+      container.scrollLeft = Math.max(0, contentX * ratio - focalX);
+      container.scrollTop = Math.max(0, contentY * ratio - focalY);
     });
   } else if (viewMode.value === 'wide') {
-    const stage = wideStageRef.value || bodyRef.value;
+    const stage = bodyRef.value || wideStageRef.value;
     if (stage) {
       const rect = stage.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-      const centerY = rect.top + rect.height / 2;
-      const offsetX = clientX - centerX;
-      const offsetY = clientY - centerY;
-
-      const nextPanX = panX.value * ratio - offsetX * (ratio - 1);
-      const nextPanY = panY.value * ratio - offsetY * (ratio - 1);
-      const bounded = clampWidePan(nextPanX, nextPanY, clamped);
+      const offsetX = clientX - (rect.left + rect.width / 2);
+      const offsetY = clientY - (rect.top + rect.height / 2);
+      const bounded = clampWidePan(
+        panX.value * ratio - offsetX * (ratio - 1),
+        panY.value * ratio - offsetY * (ratio - 1),
+        clamped
+      );
       panX.value = bounded.x;
       panY.value = bounded.y;
     }
     zoomScale.value = clamped;
-    if (clamped <= 1.02) {
-      resetPan();
-    }
+    if (clamped <= 1.01) resetPan();
   } else {
     zoomScale.value = clamped;
   }
 }
 
-function scheduleCrispZoomRerender(delayMs = 180) {
+function scheduleCrispZoomRerender(delayMs = 200) {
+  if (pinchRafId) {
+    cancelAnimationFrame(pinchRafId);
+    pinchRafId = null;
+  }
   if (zoomRerenderTimer) {
     clearTimeout(zoomRerenderTimer);
     zoomRerenderTimer = null;
@@ -1868,12 +1884,12 @@ function scheduleCrispZoomRerender(delayMs = 180) {
 
       for (const pageNum of pagesToRefresh) {
         const renderedZ = longPageRenderedZoom.value[pageNum] || 1.0;
-        if (Math.abs(renderedZ - zoomScale.value) >= 0.04) {
+        if (Math.abs(renderedZ - zoomScale.value) >= 0.05) {
           renderLongPage(pageNum, true);
         }
       }
     } else if (viewMode.value === 'wide') {
-      if (Math.abs(wideRenderedZoom.value - zoomScale.value) >= 0.04) {
+      if (Math.abs(wideRenderedZoom.value - zoomScale.value) >= 0.05) {
         renderWidePage(currentPage.value);
       }
     }
@@ -1881,49 +1897,97 @@ function scheduleCrispZoomRerender(delayMs = 180) {
 }
 
 function finalizeZoomGesture() {
-  // Gently snap back to exact 100% if very close to 1.0
-  if (Math.abs(zoomScale.value - 1.0) < 0.04) {
-    zoomScale.value = 1.0;
+  // Never forcibly snap or recenter the user's chosen zoom/position;
+  // only reset pan when zoomed all the way back to default <= 1.01.
+  if (zoomScale.value <= 1.01) {
     resetPan();
-    if (viewMode.value === 'wide') {
-      nextTick(() => renderWidePage(currentPage.value));
-      return;
-    }
   }
-  scheduleCrispZoomRerender(120);
+  scheduleCrispZoomRerender(160);
 }
 
-// Native Touch Pinch Handlers (works reliably on Android Chrome & iOS Safari)
+// Native Touch Pinch Handlers (single authoritative pinch engine for Android Chrome & iOS Safari)
 function handleTouchStart(e) {
-  if (!e.touches || e.touches.length !== 2) return;
-  if (isInteractiveElement(e.target)) return;
+  if (!e.touches) return;
 
-  isTouchPinching = true;
-  isMultiTouch = true;
-  pointerMoved = true;
+  // If 2 fingers land on the PDF, start a clean anchored pinch gesture
+  if (e.touches.length === 2) {
+    if (isInteractiveElement(e.target)) return;
 
-  const t0 = e.touches[0];
-  const t1 = e.touches[1];
-  touchPinchStartDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
-  touchPinchStartScale = zoomScale.value;
+    if (wordDefOpen.value) closeWordDefinition();
+    if (showPinchHint.value) dismissPinchHint();
+    if (zoomRerenderTimer) {
+      clearTimeout(zoomRerenderTimer);
+      zoomRerenderTimer = null;
+    }
 
-  if (e.cancelable) {
-    e.preventDefault();
+    isTouchPinching = true;
+    isMultiTouch = true;
+    waitForAllTouchesEnd = true;
+    pointerMoved = true;
+
+    const t0 = e.touches[0];
+    const t1 = e.touches[1];
+    const startDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+    const startMidX = (t0.clientX + t1.clientX) / 2;
+    const startMidY = (t0.clientY + t1.clientY) / 2;
+
+    if (viewMode.value === 'long' && longStripContainerRef.value) {
+      const container = longStripContainerRef.value;
+      const rect = container.getBoundingClientRect();
+      pinchAnchor = {
+        startDist,
+        startScale: zoomScale.value,
+        rectLeft: rect.left,
+        rectTop: rect.top,
+        startContentX: container.scrollLeft + (startMidX - rect.left),
+        startContentY: container.scrollTop + (startMidY - rect.top),
+      };
+    } else {
+      const stage = bodyRef.value || wideStageRef.value;
+      const rect = stage ? stage.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      pinchAnchor = {
+        startDist,
+        startScale: zoomScale.value,
+        centerX,
+        centerY,
+        startOffsetX: startMidX - centerX,
+        startOffsetY: startMidY - centerY,
+        startPanX: panX.value,
+        startPanY: panY.value,
+      };
+    }
+
+    pendingPinchSample = { dist: startDist, midX: startMidX, midY: startMidY };
+
+    if (e.cancelable) {
+      e.preventDefault();
+    }
   }
 }
 
 function handleTouchMove(e) {
-  if (!isTouchPinching || !e.touches || e.touches.length < 2) return;
+  if (!e.touches) return;
+
+  // Block stray 1-finger movement while waiting for the remaining finger of a pinch to lift
+  if (waitForAllTouchesEnd && e.touches.length < 2) {
+    if (e.cancelable) e.preventDefault();
+    return;
+  }
+
+  if (!isTouchPinching || e.touches.length < 2) return;
 
   const t0 = e.touches[0];
   const t1 = e.touches[1];
-  const currentDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
-  const midX = (t0.clientX + t1.clientX) / 2;
-  const midY = (t0.clientY + t1.clientY) / 2;
+  pendingPinchSample = {
+    dist: Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY),
+    midX: (t0.clientX + t1.clientX) / 2,
+    midY: (t0.clientY + t1.clientY) / 2,
+  };
 
-  if (touchPinchStartDist > 0) {
-    const factor = currentDist / touchPinchStartDist;
-    applyZoomAtPoint(touchPinchStartScale * factor, midX, midY);
+  if (!pinchRafId) {
+    pinchRafId = requestAnimationFrame(commitPinchFrame);
   }
 
   if (e.cancelable) {
@@ -1932,12 +1996,29 @@ function handleTouchMove(e) {
 }
 
 function handleTouchEnd(e) {
-  if (!isTouchPinching) return;
-  if (!e.touches || e.touches.length < 2) {
+  const remaining = e.touches ? e.touches.length : 0;
+
+  if (isTouchPinching && remaining < 2) {
+    if (pinchRafId) {
+      cancelAnimationFrame(pinchRafId);
+      pinchRafId = null;
+    }
+    // Commit final sample if any
+    if (pinchAnchor && pendingPinchSample) {
+      commitPinchFrame();
+    }
     isTouchPinching = false;
+    pinchAnchor = null;
+    pendingPinchSample = null;
     lastPinchEndTime = Date.now();
     pointerMoved = true;
     finalizeZoomGesture();
+  }
+
+  // Only re-enable 1-finger panning/tapping once ALL fingers have lifted
+  if (remaining === 0) {
+    waitForAllTouchesEnd = false;
+    isMultiTouch = false;
   }
 }
 
@@ -1951,7 +2032,7 @@ function handleViewerWheel(e) {
   // Smooth exponential zoom delta so both mouse wheel notches and trackpad pinch feel natural
   const delta = -e.deltaY;
   const zoomFactor = Math.exp(delta * 0.0022);
-  applyZoomAtPoint(zoomScale.value * zoomFactor, e.clientX, e.clientY);
+  applyWheelZoomAtPoint(zoomScale.value * zoomFactor, e.clientX, e.clientY);
   scheduleCrispZoomRerender(200);
 }
 
@@ -2454,31 +2535,50 @@ async function renderPageToCanvas(pageNumber, canvas, textContainer = null, targ
       page = await pdfDoc.value.getPage(pageNumber);
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    // Cap DPR adaptively when zoomed to keep memory & render speed fast on Android devices
+    const maxDpr = zoomScale.value > 1.5 ? 1.5 : 2.0;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const renderViewport = page.getViewport({ scale: targetScale * dpr });
     const displayViewport = page.getViewport({ scale: targetScale });
-    const ctx = canvas.getContext('2d');
 
     const displayW = Math.floor(displayViewport.width);
     const displayH = Math.floor(displayViewport.height);
+    const pixelW = Math.floor(renderViewport.width);
+    const pixelH = Math.floor(renderViewport.height);
 
-    canvas.width = Math.floor(renderViewport.width);
-    canvas.height = Math.floor(renderViewport.height);
+    // Double-buffered offscreen render: prevents white flash/flicker when re-rendering after pinch zoom
+    const offscreen = document.createElement('canvas');
+    offscreen.width = pixelW;
+    offscreen.height = pixelH;
+    const offCtx = offscreen.getContext('2d', { alpha: false });
+    if (offCtx) {
+      offCtx.fillStyle = '#ffffff';
+      offCtx.fillRect(0, 0, pixelW, pixelH);
+    }
+
+    const renderTask = page.render({
+      canvasContext: offCtx,
+      viewport: renderViewport
+    });
+    activeRenderTasks.set(canvas, renderTask);
+
+    await renderTask.promise;
+
+    // Atomically swap rendered bitmap onto visible canvas in a single synchronous frame
+    canvas.width = pixelW;
+    canvas.height = pixelH;
     canvas.style.width = `${displayW}px`;
     canvas.style.height = `${displayH}px`;
     canvas.style.display = 'block';
     canvas.style.margin = '0';
     canvas.style.padding = '0';
-
-    const renderContext = {
-      canvasContext: ctx,
-      viewport: renderViewport
-    };
-
-    const renderTask = page.render(renderContext);
-    activeRenderTasks.set(canvas, renderTask);
-
-    await renderTask.promise;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (ctx) {
+      ctx.drawImage(offscreen, 0, 0);
+    }
+    // Release offscreen buffer immediately for mobile memory efficiency
+    offscreen.width = 0;
+    offscreen.height = 0;
 
     if (textContainer) {
       try {
@@ -2756,7 +2856,7 @@ function checkLongStripBottom() {
 }
 
 function updateLongStripScrollPosition() {
-  if (isRestoringPage.value) return;
+  if (isRestoringPage.value || isTouchPinching) return;
   if (viewMode.value !== 'long' || !longStripContainerRef.value || totalPages.value <= 0) return;
   const container = longStripContainerRef.value;
   const scrollHeight = container.scrollHeight;
@@ -2805,6 +2905,7 @@ function updateLongStripScrollPosition() {
 }
 
 function onLongStripScroll() {
+  if (isTouchPinching) return;
   showFloatingIndicatorWithAutoHide();
   if (scrollRafId) return;
   scrollRafId = requestAnimationFrame(() => {
@@ -2853,9 +2954,9 @@ async function renderWidePage(pageNumber) {
     const bodyH = bodyRef.value?.clientHeight || window.innerHeight;
     const activeZoom = zoomScale.value || 1.0;
 
-    // When controls are hidden or zoomed in, measure against the full viewport
-    // so the enlarged page is never trapped inside top/bottom dark padding.
-    const useFullViewport = !controlsVisible.value || activeZoom > 1.02;
+    // Use full viewport when controls are hidden; keep fitted base consistent while zooming
+    // so re-rendering after pinch release NEVER causes a sudden size jump.
+    const useFullViewport = !controlsVisible.value;
     const stageW = useFullViewport ? bodyW : (wideStageRef.value?.clientWidth || bodyW);
     const stageH = useFullViewport ? bodyH : (wideStageRef.value?.clientHeight || Math.max(240, bodyH - 192));
 
@@ -2864,13 +2965,19 @@ async function renderWidePage(pageNumber) {
 
     const scaleW = availableW / unscaledViewport.width;
     const scaleH = availableH / unscaledViewport.height;
-    const fitScale = Math.max(0.35, Math.min(scaleW, scaleH));
+    // If already zoomed and wideBaseSize exists, preserve its fitScale so post-pinch re-render matches 1:1
+    const computedFitScale = Math.max(0.35, Math.min(scaleW, scaleH));
+    const fitScale =
+      activeZoom > 1.02 && wideBaseSize.value.width > 0
+        ? wideBaseSize.value.width / unscaledViewport.width
+        : computedFitScale;
 
-    // Store fitted 100% page dimensions for accurate pan bounds and zoom scaling
-    wideBaseSize.value = {
-      width: Math.floor(unscaledViewport.width * fitScale),
-      height: Math.floor(unscaledViewport.height * fitScale),
-    };
+    if (activeZoom <= 1.02 || wideBaseSize.value.width <= 0) {
+      wideBaseSize.value = {
+        width: Math.floor(unscaledViewport.width * fitScale),
+        height: Math.floor(unscaledViewport.height * fitScale),
+      };
+    }
 
     const scale = fitScale * activeZoom;
     await renderPageToCanvas(pageNumber, wideCanvasRef.value, wideTextRef.value, scale, page);
@@ -3130,6 +3237,10 @@ onBeforeUnmount(() => {
     bodyRef.value.removeEventListener('touchend', handleTouchEnd);
     bodyRef.value.removeEventListener('touchcancel', handleTouchEnd);
     bodyRef.value.removeEventListener('wheel', handleViewerWheel);
+  }
+  if (pinchRafId) {
+    cancelAnimationFrame(pinchRafId);
+    pinchRafId = null;
   }
   if (zoomRerenderTimer) {
     clearTimeout(zoomRerenderTimer);
@@ -3785,7 +3896,6 @@ watch(
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
-  scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
   box-sizing: border-box;
@@ -3794,10 +3904,6 @@ watch(
 .is-zoomed .long-strip-container {
   overflow-x: auto;
   touch-action: pan-x pan-y;
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
-  padding-left: 0;
-  padding-right: 0;
 }
 
 .controls-hidden .long-strip-container {
@@ -4021,17 +4127,16 @@ watch(
   -webkit-user-select: text;
 }
 
-/* Remove excess top/bottom dark margins when zoomed in or when controls are hidden */
-.controls-hidden .wide-strip-container,
-.is-zoomed .wide-strip-container {
+/* Remove top/bottom overlay padding when controls are hidden;
+   when controls are visible, .wide-active-page-stage uses overflow:visible so zoomed PDFs expand smoothly without shifting center */
+.controls-hidden .wide-strip-container {
   padding-top: 0 !important;
   padding-bottom: 0 !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
 }
 
-.controls-hidden .wide-active-page-stage,
-.is-zoomed .wide-active-page-stage {
+.controls-hidden .wide-active-page-stage {
   padding: 0 !important;
 }
 

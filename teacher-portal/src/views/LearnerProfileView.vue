@@ -8,7 +8,7 @@
           <span class="breadcrumb-separator">/</span>
         </li>
         <li class="breadcrumb-item">
-          <router-link to="/dashboard/learners" class="breadcrumb-link">My Learners</router-link>
+          <router-link :to="backToLearnersLink" class="breadcrumb-link">My Learners</router-link>
           <span class="breadcrumb-separator">/</span>
         </li>
         <li class="breadcrumb-item">
@@ -45,7 +45,7 @@
       </div>
       <h3 class="state-title" style="color: #0f172a; margin-bottom: 0.5rem;">Access Denied</h3>
       <p style="color: #64748b; max-width: 420px; margin: 0 auto 1.5rem;">{{ loadError }}</p>
-      <router-link to="/dashboard/learners" class="btn btn-secondary">Back to My Learners</router-link>
+      <router-link :to="backToLearnersLink" class="btn btn-secondary">Back to My Learners</router-link>
     </div>
 
     <template v-else>
@@ -77,7 +77,7 @@
 
         <!-- Back Button -->
         <div class="profile-header-actions">
-          <router-link to="/dashboard/learners" class="btn btn-back-outline">
+          <router-link :to="backToLearnersLink" class="btn btn-back-outline">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 18 9 12 15 6" />
             </svg>
@@ -183,13 +183,22 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { getLearner } from '../api/learners.js';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 
 const route = useRoute();
 const { teacherName } = useTeacherSession();
+
+const selectedSchoolYearId = computed(() =>
+  route.query.schoolYearId ? String(route.query.schoolYearId).trim() : ''
+);
+const backToLearnersLink = computed(() =>
+  selectedSchoolYearId.value
+    ? { path: '/dashboard/learners', query: { schoolYearId: selectedSchoolYearId.value } }
+    : '/dashboard/learners'
+);
 
 const loading = ref(true);
 
@@ -260,7 +269,8 @@ async function loadLearnerData() {
   loading.value = true;
   loadError.value = '';
   try {
-    const { data } = await getLearner(learnerId);
+    const params = selectedSchoolYearId.value ? { schoolYearId: selectedSchoolYearId.value } : {};
+    const { data } = await getLearner(learnerId, params);
     if (data) {
       learner.id = data.id;
       learner.name = data.fullName || data.name || 'Learner';

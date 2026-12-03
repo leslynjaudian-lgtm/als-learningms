@@ -4,8 +4,6 @@ import LoginView from '../views/LoginView.vue';
 import DashboardView from '../views/DashboardView.vue';
 import MyModulesView from '../views/MyModulesView.vue';
 import ModuleDetailView from '../views/ModuleDetailView.vue';
-import MockModuleStudyView from '../views/MockModuleStudyView.vue';
-import AssessmentsView from '../views/AssessmentsView.vue';
 import AnnouncementsView from '../views/AnnouncementsView.vue';
 import ProfileView from '../views/ProfileView.vue';
 import HelpView from '../views/HelpView.vue';

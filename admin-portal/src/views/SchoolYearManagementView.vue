@@ -738,16 +738,25 @@
                   <th>Teacher Name</th>
                   <th>Assigned Learning Center</th>
                   <th>Handled ALS Level</th>
+                  <th class="col-status text-center">Status</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-if="detailsData.teacherAssignments.length === 0">
-                  <td colspan="3" class="text-center text-muted">No teacher assignments recorded for this school year.</td>
+                  <td colspan="4" class="text-center text-muted">No teacher assignments recorded for this school year.</td>
                 </tr>
                 <tr v-for="ta in detailsData.teacherAssignments" :key="ta.id">
                   <td class="font-semibold">{{ ta.teacherName }}</td>
                   <td>{{ ta.learningCenterName }}</td>
                   <td>{{ ta.alsLevel }}</td>
+                  <td class="col-status text-center">
+                    <span
+                      class="sy-cont-badge"
+                      :class="formatTeacherDetailsStatus(ta) === 'Active' ? 'sy-cont-active' : 'sy-cont-inactive'"
+                    >
+                      {{ formatTeacherDetailsStatus(ta) }}
+                    </span>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -776,8 +785,11 @@
                   <td class="col-clc">{{ la.learningCenterName }}</td>
                   <td class="col-teacher">{{ la.teacherName }}</td>
                   <td class="col-status text-center">
-                    <span class="sy-cont-badge" :class="getContinuationBadgeClass(la.continuationStatus)">
-                      {{ formatContinuationLabel(la) }}
+                    <span
+                      class="sy-cont-badge"
+                      :class="getLearnerDetailsBadgeClass(la, detailsData.schoolYear.status)"
+                    >
+                      {{ formatLearnerDetailsStatus(la, detailsData.schoolYear.status) }}
                     </span>
                   </td>
                 </tr>
@@ -1014,13 +1026,18 @@
         </h3>
 
         <p v-if="!deleteBlocked" class="delete-sy-message">
-          Are you sure you want to delete School Year
+          Are you sure you want to delete school year
           <strong class="delete-sy-highlight">{{ deletingSy?.name }}</strong>?
-          This action is permanent and cannot be undone.
+          This will permanently remove the school year and its associated teacher assignments.
+          Teacher accounts and records from other school years will not be affected.
+        </p>
+
+        <p v-if="!deleteBlocked" class="delete-sy-warning">
+          This action cannot be undone.
         </p>
 
         <p v-else class="delete-sy-message">
-          {{ deleteError || 'This school year contains existing historical records and cannot be deleted. Keep it archived to preserve its data.' }}
+          {{ deleteError || 'Unable to delete this school year because it contains existing records.' }}
         </p>
 
         <div v-if="deleteError && !deleteBlocked" class="sy-alert-error delete-sy-error">{{ deleteError }}</div>
@@ -1537,20 +1554,29 @@ function countCarriedForLearner(learner) {
   return (learner.unfinishedModules || []).filter((m) => m.carryForward).length;
 }
 
-function formatContinuationLabel(la) {
+function formatTeacherDetailsStatus(ta) {
+  const raw = String(ta?.status ?? ta?.assignmentStatus ?? 'Active').trim().toLowerCase();
+  return raw === 'inactive' ? 'Inactive' : 'Active';
+}
+
+function formatLearnerDetailsStatus(la, schoolYearStatus) {
+  if (schoolYearStatus === 'ACTIVE') {
+    const raw = String(la?.currentStatus || la?.displayStatus || la?.enrollmentStatus || 'Active')
+      .trim()
+      .toLowerCase();
+    return raw === 'active' ? 'Active' : 'Inactive';
+  }
   const code = String(la?.continuationStatus || '').toUpperCase();
   if (code === 'CONTINUING') return 'Continuing';
   if (code === 'PROGRAM_COMPLETER') return 'Program Completer';
-  if (code === 'INACTIVE_DROPPED') return 'Inactive';
-  if (code === 'TRANSFERRED') return 'Transferred';
-  return la?.continuationLabel || 'Continuing';
+  return 'Inactive';
 }
 
-function getContinuationBadgeClass(status) {
-  const code = String(status || '').toUpperCase();
-  if (code === 'CONTINUING') return 'sy-cont-continuing';
-  if (code === 'PROGRAM_COMPLETER') return 'sy-cont-completer';
-  if (code === 'TRANSFERRED') return 'sy-cont-legacy';
+function getLearnerDetailsBadgeClass(la, schoolYearStatus) {
+  const label = formatLearnerDetailsStatus(la, schoolYearStatus);
+  if (label === 'Active') return 'sy-cont-active';
+  if (label === 'Continuing') return 'sy-cont-continuing';
+  if (label === 'Program Completer') return 'sy-cont-completer';
   return 'sy-cont-inactive';
 }
 
@@ -1700,12 +1726,17 @@ async function confirmDeleteSchoolYear() {
       deleteBlocked.value = true;
       deleteError.value =
         serverMsg ||
-        'This school year contains existing historical records and cannot be deleted. Keep it archived to preserve its data.';
-      showToast('This school year contains historical records and cannot be deleted.', 'error');
+        'Unable to delete this school year because it contains existing records.';
+      showToast('Unable to delete this school year because it contains existing records.', 'error');
       await loadSchoolYears();
-    } else if (status === 403 || code === 'ACTIVE_SCHOOL_YEAR') {
+    } else if (
+      status === 403 ||
+      code === 'ACTIVE_SCHOOL_YEAR' ||
+      code === 'PREVIOUS_ARCHIVED_SCHOOL_YEAR' ||
+      code === 'NO_ACTIVE_SCHOOL_YEAR'
+    ) {
       deleteBlocked.value = true;
-      deleteError.value = serverMsg || 'The active school year cannot be deleted.';
+      deleteError.value = serverMsg || 'This school year cannot be deleted.';
       showToast(deleteError.value, 'error');
       await loadSchoolYears();
     } else {
@@ -2329,24 +2360,20 @@ async function confirmRestoreSchoolYear() {
   white-space: nowrap;
 }
 
+.sy-cont-active,
 .sy-cont-continuing {
   background: #dcfce7;
   color: #166534;
 }
 
 .sy-cont-completer {
-  background: #dce6f5;
-  color: #0D3163;
+  background: #dbeafe;
+  color: #1e40af;
 }
 
 .sy-cont-inactive {
   background: #f1f5f9;
   color: #475569;
-}
-
-.sy-cont-legacy {
-  background: #fef3c7;
-  color: #92400e;
 }
 
 .delete-sy-overlay {
@@ -2416,6 +2443,14 @@ async function confirmRestoreSchoolYear() {
 .delete-sy-highlight {
   color: #092440;
   font-weight: 600;
+}
+
+.delete-sy-warning {
+  margin: 0.65rem 0 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #dc2626;
+  line-height: 1.4;
 }
 
 .delete-sy-error {

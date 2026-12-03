@@ -193,7 +193,17 @@
         <div class="learner-info-top-row">
           <div class="learner-identity-group">
             <div class="learner-identity-text">
-              <h2 class="selected-learner-title">{{ selectedLearner.name }}</h2>
+              <div class="learner-title-row">
+                <h2 class="selected-learner-title">{{ selectedLearner.name }}</h2>
+                <span
+                  v-if="selectedSchoolYearLabel"
+                  class="sy-context-pill"
+                  :class="isArchivedSchoolYear ? 'is-archived' : 'is-active'"
+                >
+                  <span class="sy-pill-dot"></span>
+                  <span>{{ selectedSchoolYearLabel }}</span>
+                </span>
+              </div>
               <p class="selected-learner-subtitle">Individual learning module performance records</p>
             </div>
           </div>
@@ -225,6 +235,10 @@
             <span class="meta-item-label">Learning Center</span>
             <span class="meta-item-value">{{ selectedLearner.learningCenter || '—' }}</span>
           </div>
+          <div class="learner-meta-item">
+            <span class="meta-item-label">Assigned Teacher</span>
+            <span class="meta-item-value">{{ selectedLearner.assignedTeacher || '—' }}</span>
+          </div>
         </div>
       </div>
 
@@ -242,7 +256,6 @@
           </div>
 
           <div class="records-filter-bar">
-            <SchoolYearFilter v-model="selectedSchoolYearId" @change="onSchoolYearChange" />
             <div class="learners-search-wrap">
               <svg class="search-input-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="11" cy="11" r="8"/>
@@ -251,7 +264,7 @@
               <input
                 v-model="recordsSearchQuery"
                 type="text"
-                placeholder="Search module code or title..."
+                placeholder="Search learning strand code or module title..."
                 class="records-search-input with-icon"
               />
             </div>
@@ -267,7 +280,7 @@
             <thead>
               <tr>
                 <th style="width: 50px;">#</th>
-                <th style="width: 140px; min-width: 120px; text-align: left;">Module Code</th>
+                <th style="width: 190px; min-width: 175px; text-align: left; white-space: nowrap;">Learning Strand Code</th>
                 <th style="text-align: left;">Module Title</th>
                 <th style="width: 130px; text-align: left;">Pre-Test Score</th>
                 <th style="width: 130px; text-align: left;">Post-Test Score</th>
@@ -358,7 +371,8 @@
                     </template>
                     <template v-else>
                       <span class="empty-state-heading">No learning records yet</span>
-                      <span>This learner does not have any module performance records yet. Click "+ Add Record" above to record one.</span>
+                      <span v-if="isArchivedSchoolYear">This learner has no recorded module performance records for this archived school year.</span>
+                      <span v-else>This learner does not have any module performance records yet. Click "+ Add Record" above to record one.</span>
                     </template>
                   </div>
                 </td>
@@ -399,6 +413,10 @@
                 <span class="summary-label">Learning Center</span>
                 <span class="summary-value">{{ viewingRecord.centerName || viewingRecord.learningCenter || '—' }}</span>
               </div>
+              <div v-if="viewingRecord.schoolYearName || selectedSchoolYearObj?.name">
+                <span class="summary-label">School Year</span>
+                <span class="summary-value">SY {{ viewingRecord.schoolYearName || selectedSchoolYearObj?.name }}</span>
+              </div>
             </div>
           </div>
 
@@ -410,9 +428,13 @@
                 <span class="summary-label">Module Title</span>
                 <strong class="summary-value">{{ viewingRecord.moduleTitle }}</strong>
               </div>
-              <div v-if="viewingRecord.moduleCode">
-                <span class="summary-label">Module Code</span>
-                <strong class="summary-value">{{ viewingRecord.moduleCode }}</strong>
+              <div>
+                <span class="summary-label">Learning Strand</span>
+                <span class="summary-value">{{ viewingRecord.strandName || '—' }}</span>
+              </div>
+              <div>
+                <span class="summary-label">Learning Strand Code</span>
+                <strong class="summary-value">{{ viewingRecord.moduleCode || '—' }}</strong>
               </div>
               <div>
                 <span class="summary-label">ALS Level</span>
@@ -432,6 +454,14 @@
                   <span class="dot-indicator"></span>
                   <span>{{ viewingRecord.assessment || viewingRecord.moduleStatus }}</span>
                 </span>
+              </div>
+              <div v-if="viewingRecord.recordedByName">
+                <span class="summary-label">Recorded By</span>
+                <span class="summary-value">{{ viewingRecord.recordedByName }}</span>
+              </div>
+              <div v-if="viewingRecord.updatedByName">
+                <span class="summary-label">Last Updated By</span>
+                <span class="summary-value">{{ viewingRecord.updatedByName }}</span>
               </div>
             </div>
           </div>
@@ -501,212 +531,43 @@
     </div>
 
     <!-- ============================================================ -->
-    <!-- MODAL: EDIT RECORD (Read-Only System Fields + 3 Editable)    -->
+    <!-- MODAL: EDIT LEARNER RECORD                                   -->
     <!-- ============================================================ -->
-    <div v-if="editingRecord" class="modal-overlay" @click.self="editingRecord = null">
-      <div class="modal-box record-edit-modal">
-        <div class="modal-header">
-          <div>
-            <h2 class="modal-title-text">Edit Learner Record</h2>
-            <p class="modal-sub-text">{{ editingRecord.learnerName }} &bull; {{ editingRecord.moduleTitle }}</p>
-          </div>
-          <button type="button" class="modal-close-btn" @click="editingRecord = null">&times;</button>
-        </div>
-
-        <form @submit.prevent="saveEditedRecord" class="record-edit-form">
-          <!-- 1. Learner Name (Read-Only) -->
-          <div class="form-group">
-            <label class="form-label">Learner Name</label>
-            <LockedFieldTooltip message="This field cannot be edited.">
-              <input
-                :value="editingRecord.learnerName || selectedLearner?.name || '—'"
-                type="text"
-                class="form-input is-readonly-field"
-                readonly
-                title="This field cannot be edited."
-              />
-            </LockedFieldTooltip>
-          </div>
-
-          <!-- 2. Module Title (Read-Only) -->
-          <div class="form-group">
-            <label class="form-label">Module Title</label>
-            <LockedFieldTooltip message="This field cannot be edited.">
-              <input
-                :value="editingRecord.moduleTitle || '—'"
-                type="text"
-                class="form-input is-readonly-field"
-                readonly
-                title="This field cannot be edited."
-              />
-            </LockedFieldTooltip>
-          </div>
-
-          <!-- 3. Learning Strand (Read-Only) -->
-          <div class="form-group">
-            <label class="form-label">Learning Strand</label>
-            <LockedFieldTooltip message="This field cannot be edited.">
-              <input
-                :value="editingRecord.strandName || '—'"
-                type="text"
-                class="form-input is-readonly-field"
-                readonly
-                title="This field cannot be edited."
-              />
-            </LockedFieldTooltip>
-          </div>
-
-          <!-- 4 & 5. Date Started & Date Finished (Read-Only 2-Column Grid) -->
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label class="form-label">Date Started</label>
-              <LockedFieldTooltip message="This field cannot be edited.">
-                <input
-                  :value="editingRecord.dateStarted || '—'"
-                  type="text"
-                  class="form-input is-readonly-field"
-                  readonly
-                  title="This field cannot be edited."
-                />
-              </LockedFieldTooltip>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label">Date Finished</label>
-              <LockedFieldTooltip message="This field cannot be edited.">
-                <input
-                  :value="editingRecord.dateFinished || '—'"
-                  type="text"
-                  class="form-input is-readonly-field"
-                  readonly
-                  title="This field cannot be edited."
-                />
-              </LockedFieldTooltip>
-            </div>
-          </div>
-
-          <!-- 6 & 7. Pre-Test Score & Post-Test Score (Read-Only 2-Column Grid) -->
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label class="form-label">Pre-Test Score</label>
-              <LockedFieldTooltip message="This field cannot be edited.">
-                <input
-                  :value="formatScoreDisplay(editingRecord.preTestScore, editingRecord.preTestTotal)"
-                  type="text"
-                  class="form-input is-readonly-field score-readonly-input"
-                  readonly
-                  title="This field cannot be edited."
-                />
-              </LockedFieldTooltip>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label">Post-Test Score</label>
-              <LockedFieldTooltip message="This field cannot be edited.">
-                <input
-                  :value="formatScoreDisplay(editingRecord.postTestScore, editingRecord.postTestTotal)"
-                  type="text"
-                  class="form-input is-readonly-field score-readonly-input"
-                  readonly
-                  title="This field cannot be edited."
-                />
-              </LockedFieldTooltip>
-            </div>
-          </div>
-
-          <!-- Teacher-Editable Field 1: Other Related Activities Accomplished -->
-          <div class="form-group">
-            <label class="form-label">Other Related Activities Accomplished</label>
-            <textarea
-              v-model="editingRecord.otherActivities"
-              rows="2"
-              class="form-textarea"
-              placeholder="e.g., worksheets, performance tasks, projects, reading activities, etc."
-            ></textarea>
-          </div>
-
-          <!-- Teacher-Editable Field 2: ALS Teacher's Assessment -->
-          <div class="form-group">
-            <label class="form-label">ALS Teacher's Assessment <span class="req">*</span></label>
-            <div class="assessment-cards-grid">
-              <div
-                class="assessment-card card-mastered"
-                :class="{ 'is-selected': editingRecord.assessment === 'Mastered' }"
-                role="button"
-                tabindex="0"
-                @click="editingRecord.assessment = 'Mastered'; editingRecord.moduleStatus = 'Mastered'; editFormError = '';"
-                @keydown.space.prevent="editingRecord.assessment = 'Mastered'; editingRecord.moduleStatus = 'Mastered'; editFormError = '';"
-                @keydown.enter.prevent="editingRecord.assessment = 'Mastered'; editingRecord.moduleStatus = 'Mastered'; editFormError = '';"
-              >
-                <div class="assessment-radio-circle">
-                  <span v-if="editingRecord.assessment === 'Mastered'" class="radio-dot"></span>
-                </div>
-                <div class="assessment-card-info">
-                  <span class="assessment-card-title">Mastered</span>
-                  <span class="assessment-card-desc">Learner has met the required competencies.</span>
-                </div>
-              </div>
-
-              <div
-                class="assessment-card card-not-mastered"
-                :class="{ 'is-selected': editingRecord.assessment === 'Not Mastered' }"
-                role="button"
-                tabindex="0"
-                @click="editingRecord.assessment = 'Not Mastered'; editingRecord.moduleStatus = 'Not Mastered'; editFormError = '';"
-                @keydown.space.prevent="editingRecord.assessment = 'Not Mastered'; editingRecord.moduleStatus = 'Not Mastered'; editFormError = '';"
-                @keydown.enter.prevent="editingRecord.assessment = 'Not Mastered'; editingRecord.moduleStatus = 'Not Mastered'; editFormError = '';"
-              >
-                <div class="assessment-radio-circle">
-                  <span v-if="editingRecord.assessment === 'Not Mastered'" class="radio-dot"></span>
-                </div>
-                <div class="assessment-card-info">
-                  <span class="assessment-card-title">Not Mastered</span>
-                  <span class="assessment-card-desc">Learner still needs to develop competencies.</span>
-                </div>
-              </div>
-            </div>
-            <p v-if="editFormError" class="modal-validation-error">{{ editFormError }}</p>
-          </div>
-
-          <!-- Teacher-Editable Field 3: Teacher Remarks -->
-          <div class="form-group">
-            <label class="form-label">Teacher Remarks</label>
-            <textarea
-              v-model="editingRecord.remarks"
-              rows="3"
-              class="form-textarea"
-              placeholder="Enter remarks, observations, or recommendations..."
-            ></textarea>
-          </div>
-
-          <div class="modal-actions-footer">
-            <button type="button" class="btn btn-secondary" @click="editingRecord = null">
-              Cancel
-            </button>
-            <button type="submit" class="btn btn-primary" :disabled="savingRecord">
-              {{ savingRecord ? 'Saving...' : 'Save Changes' }}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <EditLearnerRecordModal
+      v-if="!isArchivedSchoolYear"
+      :record="editingRecord"
+      :fallback-learner-name="selectedLearner?.name || ''"
+      :saving="savingRecord"
+      :error-message="editFormError"
+      :school-year-start-date="activeSchoolYearDates.startDate"
+      :school-year-end-date="activeSchoolYearDates.endDate"
+      @close="editingRecord = null"
+      @save="saveEditedRecord"
+      @clear-error="editFormError = ''"
+      @validation-error="(msg) => { if (msg) showToast(msg, 'error'); }"
+    />
 
     <!-- ============================================================ -->
     <!-- MODAL: ADD LEARNER RECORD                                    -->
     <!-- ============================================================ -->
     <AddLearnerRecordModal
+      v-if="!isArchivedSchoolYear"
       v-model="isAddingRecord"
       :mode="addRecordMode"
       :record="newRecord"
       :fallback-learner-name="selectedLearner?.name || ''"
       :saving="savingRecord"
       :error-message="addFormError"
+      :school-year-start-date="activeSchoolYearDates.startDate"
+      :school-year-end-date="activeSchoolYearDates.endDate"
       @close="closeAddRecordModal"
       @save="saveNewRecord"
       @clear-error="addFormError = ''"
+      @validation-error="(msg) => msg && showToast(msg, 'error')"
     />
     <!-- Delete Learner Record Confirmation Card -->
     <DeleteConfirmModal
+      v-if="!isArchivedSchoolYear"
       :show="showDeleteRecordModal"
       title="Delete Learner Record"
       :message="deleteRecordConfirmMessage"
@@ -719,17 +580,19 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, watch } from 'vue';
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { useClcData } from '../composables/useClcData.js';
 import { useToast } from '../composables/useToast.js';
 import PageHeader from '../components/PageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
-import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import AddLearnerRecordModal from '../components/AddLearnerRecordModal.vue';
+import EditLearnerRecordModal from '../components/EditLearnerRecordModal.vue';
 import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
-import { getAssignedLearners } from '../api/learners.js';
+import { deriveModuleCodeFromStrand } from '../utils/alsFormatters.js';
+import { getAssignedLearners, getLearner } from '../api/learners.js';
+import { getSchoolYears } from '../api/schoolYears.js';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { getRecords, getRecordContext, createRecord, updateRecord, deleteRecord } from '../api/records.js';
 
@@ -824,13 +687,17 @@ const isAnyLearnerFilterActive = computed(() => {
 });
 
 // Currently selected learner object for Individual Learner Records view
+const directLoadedLearner = ref(null);
 const selectedLearner = computed(() => {
   if (!selectedLearnerId.value) return null;
-  return (
-    assignedLearnersList.value.find(
-      (l) => Number(l.id) === Number(selectedLearnerId.value)
-    ) || null
+  const fromList = assignedLearnersList.value.find(
+    (l) => Number(l.id) === Number(selectedLearnerId.value)
   );
+  if (fromList) return fromList;
+  if (directLoadedLearner.value && Number(directLoadedLearner.value.id) === Number(selectedLearnerId.value)) {
+    return directLoadedLearner.value;
+  }
+  return null;
 });
 
 // Aggregate records across all assigned CLCs (for fallback and local sync)
@@ -916,24 +783,36 @@ const filteredLearnerRecords = computed(() => {
   return list;
 });
 
+function buildPreservedQuery(extra = {}) {
+  const q = {};
+  if (selectedSchoolYearId.value) {
+    q.schoolYearId = String(selectedSchoolYearId.value);
+  }
+  const searchVal = learnersSearchQuery.value.trim();
+  if (searchVal) {
+    q.q = searchVal;
+  }
+  return { ...q, ...extra };
+}
+
 function selectLearnerForRecords(learner) {
   if (!learner || !learner.id) return;
   selectedLearnerId.value = Number(learner.id);
+  directLoadedLearner.value = learner;
   recordsSearchQuery.value = '';
   const targetPath = `/dashboard/records/${learner.id}`;
-  if (route.path !== targetPath) {
-    router.push(targetPath).catch(() => {});
-  }
+  const query = buildPreservedQuery();
+  router.push({ path: targetPath, query }).catch(() => {});
   fetchRecordsForSelectedLearner();
 }
 
 function backToRecordsList() {
   selectedLearnerId.value = null;
+  directLoadedLearner.value = null;
   recordsSearchQuery.value = '';
   recordsError.value = '';
-  if (route.params.learnerId) {
-    router.push('/dashboard/records').catch(() => {});
-  }
+  const query = buildPreservedQuery();
+  router.push({ path: '/dashboard/records', query }).catch(() => {});
 }
 
 function clearFilters() {
@@ -980,6 +859,10 @@ function openViewRecordModal(record) {
 }
 
 function openEditRecordModal(record) {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school year records are view-only and cannot be edited.', 'error');
+    return;
+  }
   editFormError.value = '';
   const initialAssessment =
     record.assessment === 'Mastered' || record.assessment === 'Not Mastered'
@@ -992,6 +875,8 @@ function openEditRecordModal(record) {
     ...record,
     learnerName: record.learnerName || selectedLearner.value?.name || '',
     moduleId: record.moduleId || null,
+    learningAreaId: record.learningAreaId || null,
+    moduleCode: record.moduleCode || '',
     moduleTitle: record.moduleTitle || '',
     strandName: record.strandName || '',
     selfAssessment: '',
@@ -999,8 +884,10 @@ function openEditRecordModal(record) {
     preTestTotal: record.preTestTotal != null ? record.preTestTotal : null,
     postTestScore: record.postTestScore != null ? record.postTestScore : null,
     postTestTotal: record.postTestTotal != null ? record.postTestTotal : null,
-    dateStarted: record.dateStarted || '',
-    dateFinished: record.dateFinished || record.dateCompleted || '',
+    dateStarted: record.dateStarted ? String(record.dateStarted).split('T')[0] : '',
+    dateFinished: (record.dateFinished || record.dateCompleted)
+      ? String(record.dateFinished || record.dateCompleted).split('T')[0]
+      : '',
     otherActivities: record.otherActivities || '',
     assessment: initialAssessment,
     moduleStatus: initialAssessment,
@@ -1010,6 +897,17 @@ function openEditRecordModal(record) {
 
 async function saveEditedRecord() {
   if (!editingRecord.value) return;
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school year records are view-only and cannot be updated.', 'error');
+    editingRecord.value = null;
+    return;
+  }
+
+  editFormError.value = '';
+  const trimmedTitle = String(editingRecord.value.moduleTitle || '').trim();
+  const trimmedStrand = String(editingRecord.value.strandName || '').trim();
+  const dStart = String(editingRecord.value.dateStarted || '').trim();
+  const dEnd = String(editingRecord.value.dateFinished || '').trim();
 
   const chosenAssessment = (editingRecord.value.assessment || '').trim();
   if (chosenAssessment !== 'Mastered' && chosenAssessment !== 'Not Mastered') {
@@ -1018,14 +916,14 @@ async function saveEditedRecord() {
   }
 
   savingRecord.value = true;
-  editFormError.value = '';
 
   const updatePayload = {
-    learnerId: Number(editingRecord.value.learnerId || selectedLearnerId.value),
-    learnerName: editingRecord.value.learnerName || selectedLearner.value?.name || '',
+    schoolYearId: selectedSchoolYearId.value ? Number(selectedSchoolYearId.value) : undefined,
     moduleId: editingRecord.value.moduleId || null,
-    moduleTitle: editingRecord.value.moduleTitle || '',
-    strandName: editingRecord.value.strandName || '',
+    learningAreaId: editingRecord.value.learningAreaId || null,
+    moduleCode: editingRecord.value.moduleCode || '',
+    moduleTitle: trimmedTitle,
+    strandName: trimmedStrand,
     selfAssessment: '',
     preTestScore:
       editingRecord.value.preTestScore != null && editingRecord.value.preTestScore !== ''
@@ -1043,9 +941,9 @@ async function saveEditedRecord() {
       editingRecord.value.postTestTotal != null && editingRecord.value.postTestTotal !== ''
         ? Number(editingRecord.value.postTestTotal)
         : null,
-    dateStarted: editingRecord.value.dateStarted || '',
-    dateFinished: editingRecord.value.dateFinished || '',
-    dateCompleted: editingRecord.value.dateFinished || editingRecord.value.dateCompleted || '',
+    dateStarted: dStart,
+    dateFinished: dEnd,
+    dateCompleted: dEnd,
     otherActivities: editingRecord.value.otherActivities ? editingRecord.value.otherActivities.trim() : '',
     assessment: chosenAssessment,
     moduleStatus: chosenAssessment,
@@ -1055,7 +953,12 @@ async function saveEditedRecord() {
   try {
     await updateRecord(editingRecord.value.id, updatePayload);
   } catch (err) {
-    console.warn('API update failed, updating local clcData:', err);
+    console.warn('API update failed:', err);
+    const errMsg = err?.response?.data?.error || 'Failed to update learner record. Please try again.';
+    editFormError.value = errMsg;
+    showToast(errMsg, 'error');
+    savingRecord.value = false;
+    return;
   } finally {
     savingRecord.value = false;
   }
@@ -1085,6 +988,10 @@ const deleteRecordConfirmMessage = computed(() => {
 
 function confirmDeleteRecord(record) {
   if (!record) return;
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school year records are view-only and cannot be deleted.', 'error');
+    return;
+  }
   deletingRecordTarget.value = record;
   showDeleteRecordModal.value = true;
 }
@@ -1098,6 +1005,12 @@ function cancelDeleteRecord() {
 async function executeDeleteRecord() {
   const record = deletingRecordTarget.value;
   if (!record || deletingRecordBusy.value) return;
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school year records are view-only and cannot be deleted.', 'error');
+    showDeleteRecordModal.value = false;
+    deletingRecordTarget.value = null;
+    return;
+  }
   deletingRecordBusy.value = true;
   try {
     await deleteRecord(record.id);
@@ -1120,26 +1033,101 @@ async function executeDeleteRecord() {
   }
 }
 
-const selectedSchoolYearId = ref('');
+const schoolYearsList = ref([]);
+const selectedSchoolYearId = ref(route.query.schoolYearId ? String(route.query.schoolYearId) : '');
 const activeSchoolYearId = ref('');
-const selectedSchoolYearObj = ref(null);
+const manualSchoolYearObj = ref(null);
+const schoolYearsInitialized = ref(false);
+
+const selectedSchoolYearObj = computed(() => {
+  if (selectedSchoolYearId.value) {
+    const found = schoolYearsList.value.find(
+      (s) => String(s.id) === String(selectedSchoolYearId.value)
+    );
+    if (found) return found;
+  }
+  if (
+    manualSchoolYearObj.value &&
+    (!selectedSchoolYearId.value || String(manualSchoolYearObj.value.id) === String(selectedSchoolYearId.value))
+  ) {
+    return manualSchoolYearObj.value;
+  }
+  return null;
+});
+
 const isArchivedSchoolYear = computed(() => selectedSchoolYearObj.value?.status === 'ARCHIVED');
+
+const activeSchoolYearDates = computed(() => {
+  const sy =
+    (selectedSchoolYearObj.value?.status === 'ACTIVE' ? selectedSchoolYearObj.value : null) ||
+    schoolYearsList.value.find((s) => s.status === 'ACTIVE') ||
+    null;
+  return {
+    startDate: sy?.startDate ? String(sy.startDate).slice(0, 10) : '',
+    endDate: sy?.endDate ? String(sy.endDate).slice(0, 10) : '',
+  };
+});
+
+const selectedSchoolYearLabel = computed(() => {
+  const sy = selectedSchoolYearObj.value;
+  if (!sy || !sy.name) return '';
+  if (sy.status === 'ARCHIVED') {
+    return `SY ${sy.name} — Archived (View Only)`;
+  }
+  if (sy.status === 'ACTIVE') {
+    return `SY ${sy.name} — Active`;
+  }
+  return `SY ${sy.name} — ${sy.statusLabel || sy.status}`;
+});
+
+function syncSchoolYearQueryParam() {
+  if (!selectedSchoolYearId.value) return;
+  const currentQ = route.query.schoolYearId ? String(route.query.schoolYearId) : '';
+  if (currentQ !== String(selectedSchoolYearId.value)) {
+    const nextQuery = { ...route.query, schoolYearId: String(selectedSchoolYearId.value) };
+    router.replace({ path: route.path, query: nextQuery }).catch(() => {});
+  }
+}
 
 function clearLearnersFilters() {
   learnersSearchQuery.value = '';
   if (activeSchoolYearId.value) {
     selectedSchoolYearId.value = activeSchoolYearId.value;
+    const activeObj = schoolYearsList.value.find((s) => String(s.id) === String(activeSchoolYearId.value));
+    if (activeObj) manualSchoolYearObj.value = activeObj;
   }
+  const nextQuery = selectedSchoolYearId.value ? { schoolYearId: String(selectedSchoolYearId.value) } : {};
+  router.replace({ path: '/dashboard/records', query: nextQuery }).catch(() => {});
   loadTeacherLearners();
 }
 
 function onSchoolYearChange(syObj) {
-  selectedSchoolYearObj.value = syObj || null;
-  learnersSearchQuery.value = '';
+  if (syObj) {
+    manualSchoolYearObj.value = syObj;
+    selectedSchoolYearId.value = String(syObj.id);
+    if (!schoolYearsList.value.some((s) => String(s.id) === String(syObj.id))) {
+      schoolYearsList.value = [...schoolYearsList.value, syObj];
+    }
+  }
+  syncSchoolYearQueryParam();
   loadTeacherLearners();
   if (selectedLearnerId.value) {
-    loadLearnerRecords();
+    fetchRecordsForSelectedLearner();
   }
+}
+
+function mapLearnerItem(l) {
+  return {
+    id: Number(l.id),
+    name: l.name || l.fullName || `${l.firstName || ''} ${l.lastName || ''}`.trim() || 'Learner',
+    lrn: l.lrn || '',
+    level: l.level === 'Unavailable' ? 'Unavailable' : formatAlsLevel(l.level),
+    learningCenter: l.learningCenter && l.learningCenter !== '—' ? l.learningCenter : (l.center ? l.center.name : ''),
+    learningCenterId: l.learningCenterId,
+    assignedTeacher: l.assignedTeacher && l.assignedTeacher !== '—' ? l.assignedTeacher : (l.teacher && l.teacher !== '—' ? l.teacher : ''),
+    assignedTeacherId: l.assignedTeacherId || null,
+    profilePhoto: l.profilePhoto || null,
+  };
 }
 
 async function loadTeacherLearners() {
@@ -1155,15 +1143,7 @@ async function loadTeacherLearners() {
     if (selectedSchoolYearId.value) params.schoolYearId = selectedSchoolYearId.value;
     const { data } = await getAssignedLearners(params);
     if (Array.isArray(data)) {
-      assignedLearnersList.value = data.map((l) => ({
-        id: Number(l.id),
-        name: l.name || l.fullName || `${l.firstName || ''} ${l.lastName || ''}`.trim() || 'Learner',
-        lrn: l.lrn || '',
-        level: formatAlsLevel(l.level),
-        learningCenter: l.learningCenter && l.learningCenter !== '—' ? l.learningCenter : (l.center ? l.center.name : ''),
-        learningCenterId: l.learningCenterId,
-        profilePhoto: l.profilePhoto || null,
-      }));
+      assignedLearnersList.value = data.map(mapLearnerItem);
     } else {
       assignedLearnersList.value = [];
     }
@@ -1173,6 +1153,62 @@ async function loadTeacherLearners() {
     assignedLearnersList.value = [];
   } finally {
     loadingLearners.value = false;
+  }
+}
+
+async function ensureSelectedLearnerLoaded(lid) {
+  if (!lid || isNaN(lid)) return;
+  const fromList = assignedLearnersList.value.find((l) => Number(l.id) === Number(lid));
+  if (fromList) {
+    directLoadedLearner.value = fromList;
+    return;
+  }
+  try {
+    const params = {};
+    if (selectedSchoolYearId.value) params.schoolYearId = selectedSchoolYearId.value;
+    const { data } = await getLearner(lid, params);
+    if (data && data.id) {
+      directLoadedLearner.value = mapLearnerItem(data);
+    }
+  } catch (err) {
+    console.error('Could not load selected learner for school year:', err);
+    const errMsg = err.response?.data?.error || 'Unable to load learner information for the selected school year.';
+    recordsError.value = errMsg;
+    showToast(errMsg, 'error');
+    directLoadedLearner.value = null;
+  }
+}
+
+async function initializeSchoolYearsContext() {
+  try {
+    const res = await getSchoolYears();
+    const list = Array.isArray(res.data) ? res.data : [];
+    schoolYearsList.value = list;
+    const activeSy = list.find((s) => s.status === 'ACTIVE') || list[0] || null;
+    if (activeSy) {
+      activeSchoolYearId.value = String(activeSy.id);
+    }
+
+    const querySyId = route.query.schoolYearId ? String(route.query.schoolYearId).trim() : '';
+    if (querySyId) {
+      const matched = list.find((s) => String(s.id) === querySyId);
+      if (matched) {
+        selectedSchoolYearId.value = String(matched.id);
+        manualSchoolYearObj.value = matched;
+      } else {
+        // Keep query value so backend validates and surfaces error if invalid
+        selectedSchoolYearId.value = querySyId;
+        manualSchoolYearObj.value = null;
+      }
+    } else if (activeSy) {
+      selectedSchoolYearId.value = String(activeSy.id);
+      manualSchoolYearObj.value = activeSy;
+      syncSchoolYearQueryParam();
+    }
+  } catch (err) {
+    console.error('Failed to load school years in RecordsView:', err);
+  } finally {
+    schoolYearsInitialized.value = true;
   }
 }
 
@@ -1214,6 +1250,10 @@ async function handleRouteContextAndOpenModal() {
   const fromReview = route.query.fromReview === '1' || Boolean(qSubId || (qModId && mode !== 'view'));
 
   if (fromReview) {
+    if (isArchivedSchoolYear.value) {
+      showToast('Archived school year records are view-only and cannot be modified.', 'error');
+      return;
+    }
     await populateAndOpenAddRecordModal({
       learnerId: lid,
       moduleId: qModId || undefined,
@@ -1222,37 +1262,73 @@ async function handleRouteContextAndOpenModal() {
   }
 }
 
+function handleSchoolYearUpdatedEvent() {
+  initializeSchoolYearsContext();
+}
+
+function handleStorageEvent(e) {
+  if (e.key === 'als_school_year_updated_at') {
+    initializeSchoolYearsContext();
+  }
+}
+
 onMounted(async () => {
+  window.addEventListener('als-school-year-changed', handleSchoolYearUpdatedEvent);
+  window.addEventListener('storage', handleStorageEvent);
+  if (route.query.q && typeof route.query.q === 'string') {
+    learnersSearchQuery.value = route.query.q;
+  }
+  await initializeSchoolYearsContext();
   await loadTeacherLearners();
   if (route.params.learnerId) {
     const lid = Number(route.params.learnerId);
     if (!isNaN(lid)) {
       selectedLearnerId.value = lid;
+      await ensureSelectedLearnerLoaded(lid);
       await fetchRecordsForSelectedLearner();
       await handleRouteContextAndOpenModal();
     }
   }
 });
 
+onBeforeUnmount(() => {
+  window.removeEventListener('als-school-year-changed', handleSchoolYearUpdatedEvent);
+  window.removeEventListener('storage', handleStorageEvent);
+});
+
 watch(
   () => teacherId.value,
   async (newTid, oldTid) => {
-    if (newTid && newTid !== oldTid && assignedLearnersList.value.length === 0) {
+    if (newTid && newTid !== oldTid && schoolYearsInitialized.value && assignedLearnersList.value.length === 0) {
       await loadTeacherLearners();
     }
   }
 );
 
 watch(
-  () => [route.params.learnerId, route.query.moduleId, route.query.submissionId, route.query.fromReview],
-  async ([newLearnerId, newModId, newSubId, newFromReview], [oldLearnerId, oldModId, oldSubId, oldFromReview]) => {
+  () => [route.params.learnerId, route.query.schoolYearId, route.query.moduleId, route.query.submissionId, route.query.fromReview],
+  async ([newLearnerId, newSyId, newModId, newSubId, newFromReview], [oldLearnerId, oldSyId, oldModId, oldSubId, oldFromReview]) => {
+    if (!schoolYearsInitialized.value) return;
+
+    let syChanged = false;
+    const normalizedNewSy = newSyId ? String(newSyId).trim() : '';
+    if (normalizedNewSy && normalizedNewSy !== String(selectedSchoolYearId.value)) {
+      selectedSchoolYearId.value = normalizedNewSy;
+      const matched = schoolYearsList.value.find((s) => String(s.id) === normalizedNewSy);
+      manualSchoolYearObj.value = matched || null;
+      syChanged = true;
+      await loadTeacherLearners();
+    }
+
     if (!newLearnerId) {
       selectedLearnerId.value = null;
+      directLoadedLearner.value = null;
       recordsSearchQuery.value = '';
     } else {
       const lid = Number(newLearnerId);
-      if (!isNaN(lid) && lid !== selectedLearnerId.value) {
+      if (!isNaN(lid) && (lid !== selectedLearnerId.value || syChanged)) {
         selectedLearnerId.value = lid;
+        await ensureSelectedLearnerLoaded(lid);
         await fetchRecordsForSelectedLearner();
       }
       if (
@@ -1308,6 +1384,8 @@ function clearReviewQueryParams() {
   if (route.query.moduleId || route.query.submissionId || route.query.fromReview) {
     const preserved = {};
     if (route.query.returnTo) preserved.returnTo = route.query.returnTo;
+    if (route.query.schoolYearId) preserved.schoolYearId = route.query.schoolYearId;
+    if (route.query.q) preserved.q = route.query.q;
     router.replace({ path: route.path, query: preserved }).catch(() => {});
   }
 }
@@ -1319,6 +1397,10 @@ function closeAddRecordModal() {
 }
 
 async function populateAndOpenAddRecordModal({ learnerId, moduleId, submissionId }) {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school year records are view-only and cannot be modified.', 'error');
+    return;
+  }
   addFormError.value = '';
   addRecordMode.value = 'submission';
   const targetLearner =
@@ -1406,6 +1488,10 @@ async function populateAndOpenAddRecordModal({ learnerId, moduleId, submissionId
 }
 
 function openAddRecordModal(preselectedLearner = null) {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school year records are view-only and cannot be modified.', 'error');
+    return;
+  }
   addFormError.value = '';
   addRecordMode.value = 'manual';
   clearReviewQueryParams();
@@ -1424,6 +1510,8 @@ function openAddRecordModal(preselectedLearner = null) {
   newRecord.learningCenter = targetLearner?.learningCenter || '';
   newRecord.learningCenterId = targetLearner?.learningCenterId || null;
   newRecord.moduleId = null;
+  newRecord.learningAreaId = null;
+  newRecord.moduleCode = '';
   newRecord.moduleTitle = '';
   newRecord.strandName = '';
   newRecord.dateStarted = '';
@@ -1441,6 +1529,11 @@ function openAddRecordModal(preselectedLearner = null) {
 }
 
 async function saveNewRecord() {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school year records are view-only and cannot be modified.', 'error');
+    isAddingRecord.value = false;
+    return;
+  }
   if (!newRecord.learnerId || !newRecord.learnerName) {
     addFormError.value = 'Learner information is missing.';
     return;
@@ -1519,6 +1612,7 @@ async function saveNewRecord() {
   const tid = teacherId.value;
   const recordPayload = {
     mode: addRecordMode.value,
+    schoolYearId: selectedSchoolYearId.value ? Number(selectedSchoolYearId.value) : undefined,
     submissionId: newRecord.submissionId || null,
     teacherId: tid,
     learnerId: Number(newRecord.learnerId),
@@ -1528,6 +1622,8 @@ async function saveNewRecord() {
     learningCenter: newRecord.learningCenter || assignedCenters.value?.[0]?.name || '',
     learningCenterId: newRecord.learningCenterId || null,
     moduleId: newRecord.moduleId || null,
+    learningAreaId: newRecord.learningAreaId || null,
+    moduleCode: newRecord.moduleCode || '',
     moduleTitle: String(newRecord.moduleTitle).trim(),
     strandName: newRecord.strandName || '',
     dateStarted: newRecord.dateStarted || '',
@@ -1561,10 +1657,12 @@ async function saveNewRecord() {
     savedRes = await createRecord(recordPayload);
   } catch (err) {
     console.warn('API create/upsert failed:', err);
-    addFormError.value =
+    const errMsg =
       err?.response?.data?.error ||
       err?.message ||
       'Failed to save learner record. Please try again.';
+    addFormError.value = errMsg;
+    showToast(errMsg, 'error');
     savingRecord.value = false;
     return;
   }
@@ -1828,7 +1926,8 @@ async function saveNewRecord() {
   color: #092440;
   background: #ffffff;
   outline: none;
-  width: 260px;
+  width: 340px;
+  max-width: 100%;
   height: 42px;
   min-height: 42px;
   box-sizing: border-box;
@@ -2182,11 +2281,58 @@ async function saveNewRecord() {
   gap: 0.85rem;
 }
 
+.learner-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.2rem;
+}
+
 .selected-learner-title {
   font-size: 1.3rem;
   font-weight: 700;
   color: #092440;
-  margin: 0 0 0.15rem;
+  margin: 0;
+}
+
+.sy-context-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.24rem 0.65rem;
+  border-radius: 9999px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.sy-context-pill.is-active {
+  background: #eff6ff;
+  color: #103C78;
+  border: 1px solid #bfdbfe;
+}
+
+.sy-context-pill.is-active .sy-pill-dot {
+  background: #16a34a;
+}
+
+.sy-context-pill.is-archived {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.sy-context-pill.is-archived .sy-pill-dot {
+  background: #d97706;
+}
+
+.sy-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .selected-learner-subtitle {
@@ -2197,7 +2343,7 @@ async function saveNewRecord() {
 
 .learner-meta-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
   padding-top: 1rem;
   border-top: 1px solid #f1f5f9;
@@ -2453,31 +2599,153 @@ async function saveNewRecord() {
   position: relative;
 }
 
-.record-details-modal,
+.modal-overlay.record-edit-overlay {
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow: hidden;
+}
+
 .record-edit-modal {
+  width: 100%;
   max-width: 620px;
+  max-height: 90vh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.record-edit-modal .modal-header {
+  flex-shrink: 0;
+  background: #ffffff;
+}
+
+.record-edit-modal .modal-actions-footer {
+  flex-shrink: 0;
+  background: #ffffff;
+}
+
+.record-modal-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 1.25rem 1.75rem;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #f1f5f9;
+}
+
+.record-modal-scroll-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.record-modal-scroll-body::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 999px;
+  margin: 6px 0;
+}
+
+.record-modal-scroll-body::-webkit-scrollbar-thumb {
+  background-color: #94a3b8;
+  border-radius: 999px;
+}
+
+.record-modal-scroll-body::-webkit-scrollbar-thumb:hover {
+  background-color: #64748b;
+}
+
+.form-group-last {
+  margin-bottom: 0.25rem;
+}
+
+.score-input-split {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.score-num-in {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.slash-div {
+  font-weight: 700;
+  color: #64748b;
+  font-size: 1rem;
 }
 
 .modal-overlay.record-view-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
   align-items: center;
+  justify-content: center;
+  padding: 1.25rem 1rem;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .record-details-modal {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 780px;
   max-height: 88vh;
   margin: 0 auto;
+  padding: 0;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .record-details-modal .modal-header {
   flex-shrink: 0;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.75rem 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  background: #ffffff;
+}
+
+.record-details-modal .modal-header > div {
+  min-width: 0;
+  text-align: left;
+}
+
+.record-details-modal .modal-close-btn {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.record-details-modal .modal-close-btn:hover {
+  background-color: #f1f5f9;
+  color: #092440;
 }
 
 .record-details-modal .record-modal-body {
+  display: block;
   flex: 1 1 auto;
   min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 1.25rem 1.75rem;
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
@@ -2505,20 +2773,52 @@ async function saveNewRecord() {
   background: #94a3b8;
 }
 
+.record-details-modal .modal-section-card {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 1.25rem;
+}
+
 .record-details-modal .modal-section-card:last-child {
   margin-bottom: 0;
 }
 
+.record-details-modal .info-two-col {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.record-details-modal .info-two-col > div {
+  min-width: 0;
+}
+
+.record-details-modal .summary-value {
+  display: block;
+  word-break: break-word;
+}
+
 .record-details-modal .modal-actions-footer {
   flex-shrink: 0;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
   justify-content: flex-end;
-  padding: 1rem 1.75rem 1.25rem;
+  gap: 0.75rem;
+  padding: 1rem 1.75rem 1.15rem;
+  border-top: 1px solid #f1f5f9;
   background: #ffffff;
 }
 
 @media (max-width: 640px) {
+  .modal-overlay.record-view-overlay {
+    padding: 0.75rem;
+  }
+
   .record-details-modal {
+    max-width: 100%;
     max-height: 90vh;
+    border-radius: 12px;
   }
 
   .record-details-modal .modal-header {
@@ -2569,9 +2869,14 @@ async function saveNewRecord() {
   line-height: 1;
 }
 
-.record-modal-body,
 .record-edit-form {
-  padding: 1.25rem 1.75rem;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
 }
 
 .modal-section-card {

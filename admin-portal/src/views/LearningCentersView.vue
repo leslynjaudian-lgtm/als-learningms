@@ -1,17 +1,5 @@
 <template>
   <div class="page-container">
-    <!-- Toast notifications -->
-    <div class="toast-container">
-      <div
-        v-for="toast in toasts"
-        :key="toast.id"
-        class="toast"
-        :class="[`toast-${toast.type}`, { 'toast-exit': toast.exiting }]"
-      >
-        {{ toast.message }}
-      </div>
-    </div>
-
     <!-- Standardized Page Header -->
     <PageHeader
       title="Learning Centers"
@@ -22,7 +10,7 @@
       ]"
     >
       <template #actions>
-        <button class="btn btn-primary" @click="openAddModal">
+        <button v-if="!isArchivedSchoolYear" class="btn btn-primary" @click="openAddModal">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
@@ -36,7 +24,7 @@
       <div class="std-filter-row">
         <SchoolYearFilter
           v-model="selectedSchoolYearId"
-          @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+          @active-loaded="onActiveSchoolYearLoaded"
           @change="onSchoolYearChange"
         />
 
@@ -124,12 +112,12 @@
                       <circle cx="12" cy="12" r="3"/>
                     </svg>
                   </button>
-                  <button type="button" class="btn-icon btn-icon-edit" title="Edit" aria-label="Edit Center" @click="openEditModal(center)">
+                  <button v-if="!isArchivedSchoolYear" type="button" class="btn-icon btn-icon-edit" title="Edit" aria-label="Edit Center" @click="openEditModal(center)">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
                     </svg>
                   </button>
-                  <button type="button" class="btn-icon btn-icon-danger" title="Delete" aria-label="Delete Center" @click="openDeleteConfirm(center)">
+                  <button v-if="!isArchivedSchoolYear" type="button" class="btn-icon btn-icon-danger" title="Delete" aria-label="Delete Center" @click="openDeleteConfirm(center)">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="3 6 5 6 21 6"/>
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -157,7 +145,7 @@
     </div>
 
     <!-- Add / Edit Modal -->
-    <div v-if="showFormModal" class="modal-overlay" @click.self="closeFormModal">
+    <div v-if="showFormModal && !isArchivedSchoolYear" class="modal-overlay" @click.self="closeFormModal">
       <div class="modal modal-learning-center">
         <!-- Modal Header -->
         <div class="modal-header-custom">
@@ -355,10 +343,34 @@ const filteredCenters = computed(() => {
   });
 });
 
-const selectedSchoolYearId = ref('');
+const selectedSchoolYearId = ref(route.query.schoolYearId ? String(route.query.schoolYearId) : '');
 const activeSchoolYearId = ref('');
+const activeSchoolYearObj = ref(null);
+const selectedSchoolYearObj = ref(null);
+const isArchivedSchoolYear = computed(() => selectedSchoolYearObj.value?.status === 'ARCHIVED');
 
-function onSchoolYearChange() {
+function syncSchoolYearQuery(syId) {
+  if (!syId) return;
+  const cur = route.query.schoolYearId ? String(route.query.schoolYearId) : '';
+  if (cur !== String(syId)) {
+    router.replace({ path: route.path, query: { ...route.query, schoolYearId: String(syId) } }).catch(() => {});
+  }
+}
+
+function onActiveSchoolYearLoaded(sy) {
+  activeSchoolYearId.value = String(sy.id);
+  activeSchoolYearObj.value = sy;
+  if (!selectedSchoolYearObj.value && (!selectedSchoolYearId.value || String(selectedSchoolYearId.value) === String(sy.id))) {
+    selectedSchoolYearObj.value = sy;
+  }
+}
+
+function onSchoolYearChange(syObj) {
+  selectedSchoolYearObj.value = syObj || null;
+  if (syObj?.id) {
+    selectedSchoolYearId.value = String(syObj.id);
+    syncSchoolYearQuery(syObj.id);
+  }
   selectedStatus.value = '';
   fetchCenters();
 }
@@ -368,6 +380,8 @@ function clearFilters() {
   selectedStatus.value = '';
   if (activeSchoolYearId.value) {
     selectedSchoolYearId.value = activeSchoolYearId.value;
+    selectedSchoolYearObj.value = activeSchoolYearObj.value;
+    syncSchoolYearQuery(activeSchoolYearId.value);
   }
   fetchCenters();
 }
@@ -396,12 +410,20 @@ function resetForm() {
 }
 
 function openAddModal() {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    return;
+  }
   editingCenter.value = null;
   resetForm();
   showFormModal.value = true;
 }
 
 function openEditModal(center) {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    return;
+  }
   editingCenter.value = center;
   form.name = center.name;
   form.address = center.address || '';
@@ -417,15 +439,24 @@ function closeFormModal() {
 }
 
 async function submitForm() {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    showFormModal.value = false;
+    return;
+  }
   if (!form.name.trim()) return;
 
   submitting.value = true;
   try {
+    const payload = {
+      ...form,
+      schoolYearId: selectedSchoolYearId.value ? Number(selectedSchoolYearId.value) : undefined,
+    };
     if (editingCenter.value) {
-      await updateLearningCenter(editingCenter.value.id, { ...form });
+      await updateLearningCenter(editingCenter.value.id, payload);
       showToast(`"${form.name}" updated successfully.`);
     } else {
-      await createLearningCenter({ ...form });
+      await createLearningCenter(payload);
       showToast(`"${form.name}" added successfully.`);
     }
     showFormModal.value = false;
@@ -439,6 +470,10 @@ async function submitForm() {
 }
 
 function openDeleteConfirm(center) {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    return;
+  }
   deletingCenter.value = center;
   showDeleteModal.value = true;
 }
@@ -450,10 +485,16 @@ function closeDeleteModal() {
 
 async function confirmDelete() {
   if (!deletingCenter.value) return;
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    showDeleteModal.value = false;
+    return;
+  }
 
   submitting.value = true;
   try {
-    await deleteLearningCenter(deletingCenter.value.id);
+    const params = selectedSchoolYearId.value ? { schoolYearId: selectedSchoolYearId.value } : {};
+    await deleteLearningCenter(deletingCenter.value.id, params);
     showToast(`"${deletingCenter.value.name}" deleted.`);
     showDeleteModal.value = false;
     await fetchCenters();

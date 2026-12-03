@@ -2522,16 +2522,24 @@ onBeforeUnmount(() => {
 .module-use-preview-table th {
   position: sticky;
   top: 0;
-  background-color: #f8fafc;
+  background-color: var(--table-header-bg, #103C78);
   padding: 0.75rem 0.85rem;
   font-size: 0.76rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: #475569;
-  border-bottom: 1px solid #cbd5e1;
-  border-right: 1px solid #e2e8f0;
+  color: var(--table-header-text, #ffffff);
+  border-bottom: 1px solid var(--table-header-bottom-border, #0D3163);
+  border-right: 1px solid var(--table-header-border, rgba(255, 255, 255, 0.16));
   white-space: nowrap;
+}
+
+.module-use-preview-table thead tr:first-child th:first-child {
+  border-top-left-radius: 7px;
+}
+
+.module-use-preview-table thead tr:first-child th:last-child {
+  border-top-right-radius: 7px;
 }
 
 .module-use-preview-table th:last-child {

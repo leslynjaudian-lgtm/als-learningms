@@ -62,26 +62,41 @@
               />
             </div>
 
-            <!-- 3. Learning Strand -->
-            <div class="form-group">
-              <label class="form-label">
-                Learning Strand <span class="req">*</span>
-              </label>
-              <select
-                v-model="record.strandName"
-                class="form-select custom-select-arrow"
-                required
-                @change="emit('clear-error')"
-              >
-                <option value="" disabled>Select Learning Strand</option>
-                <option
-                  v-for="strandOpt in resolvedStrandOptions"
-                  :key="strandOpt"
-                  :value="strandOpt"
+            <!-- 3. Learning Strand & Auto-Retrieved Learning Strand Code -->
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">
+                  Learning Strand <span class="req">*</span>
+                </label>
+                <select
+                  v-model="record.strandName"
+                  class="form-select custom-select-arrow"
+                  required
+                  @change="onStrandChange"
                 >
-                  {{ strandOpt }}
-                </option>
-              </select>
+                  <option value="" disabled>Select Learning Strand</option>
+                  <option
+                    v-for="strandOpt in resolvedStrandOptions"
+                    :key="strandOpt.key"
+                    :value="strandOpt.name"
+                  >
+                    {{ strandOpt.name }}
+                  </option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Learning Strand Code</label>
+                <LockedFieldTooltip message="Automatically retrieved from the selected Learning Strand.">
+                  <input
+                    :value="record.moduleCode || '—'"
+                    type="text"
+                    class="form-input is-readonly-field"
+                    readonly
+                    title="Automatically retrieved from the selected Learning Strand."
+                  />
+                </LockedFieldTooltip>
+              </div>
             </div>
 
             <!-- 4 & 5. Date Started & Date Finished (2-Column Grid) -->
@@ -94,8 +109,14 @@
                   v-model="record.dateStarted"
                   aria-label="Date Started"
                   placeholder="MM/DD/YYYY"
-                  @change="dateValidationError = ''; emit('clear-error')"
-                  @validation-error="(msg) => { dateValidationError = msg || ''; }"
+                  :min-date="schoolYearStartDate"
+                  :max-date="schoolYearEndDate"
+                  :calendar-min-date="schoolYearStartDate"
+                  :calendar-max-date="schoolYearEndDate"
+                  min-error-message="Date Started must be within the active school year."
+                  max-error-message="Date Started must be within the active school year."
+                  @change="onDateStartedChange"
+                  @validation-error="onDatePickerValidationError"
                 />
               </div>
 
@@ -107,9 +128,14 @@
                   v-model="record.dateFinished"
                   aria-label="Date Finished"
                   placeholder="MM/DD/YYYY"
-                  :min-date="record.dateStarted"
+                  :min-date="dateFinishedMinDate"
+                  :max-date="schoolYearEndDate"
+                  :calendar-min-date="schoolYearStartDate"
+                  :calendar-max-date="schoolYearEndDate"
+                  :min-error-message="dateFinishedMinErrorMessage"
+                  max-error-message="The selected date is outside the active school year."
                   @change="dateValidationError = ''; emit('clear-error')"
-                  @validation-error="(msg) => { dateValidationError = msg || ''; }"
+                  @validation-error="onDatePickerValidationError"
                 />
               </div>
             </div>
@@ -259,8 +285,10 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, onBeforeUnmount } from 'vue';
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import CustomDatePicker from './CustomDatePicker.vue';
+import LockedFieldTooltip from './LockedFieldTooltip.vue';
+import { getLearningAreas } from '../api/learningAreas.js';
 
 const props = defineProps({
   modelValue: {
@@ -287,27 +315,123 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  schoolYearStartDate: {
+    type: String,
+    default: '',
+  },
+  schoolYearEndDate: {
+    type: String,
+    default: '',
+  },
 });
 
-const emit = defineEmits(['update:modelValue', 'close', 'save', 'clear-error']);
+const emit = defineEmits(['update:modelValue', 'close', 'save', 'clear-error', 'validation-error']);
 
-const learningStrandOptions = [
-  'Communication Skills (English)',
-  'Communication Skills (Filipino)',
-  'Scientific & Critical Thinking Skills',
-  'Mathematical & Problem Solving Skills',
-  'Life and Career Skills',
-  'Understanding Self & Society',
-  'Digital Citizenship',
-];
+const dbLearningAreas = ref([]);
+
+function normalizeStrandKey(val) {
+  return String(val || '')
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[-–—]/g, ' ')
+    .replace(/\bthe\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function findMatchingLearningArea({ learningAreaId, strandName }) {
+  const list = dbLearningAreas.value;
+  if (!list.length) return null;
+  if (learningAreaId != null && learningAreaId !== '') {
+    const byId = list.find((a) => Number(a.id) === Number(learningAreaId));
+    if (byId) return byId;
+  }
+  const trimmed = String(strandName || '').trim();
+  if (!trimmed) return null;
+  const exact = list.find((a) => String(a.name || '').trim().toLowerCase() === trimmed.toLowerCase());
+  if (exact) return exact;
+  const norm = normalizeStrandKey(trimmed);
+  return list.find((a) => normalizeStrandKey(a.name) === norm) || null;
+}
+
+function syncStrandCodeFromDb() {
+  if (!props.record) return;
+  const matched = findMatchingLearningArea({
+    learningAreaId: props.record.learningAreaId,
+    strandName: props.record.strandName,
+  });
+  if (matched) {
+    props.record.learningAreaId = matched.id;
+    props.record.strandName = matched.name;
+    props.record.moduleCode = matched.code || '';
+  } else if (!props.record.strandName) {
+    props.record.learningAreaId = null;
+    props.record.moduleCode = '';
+  }
+}
+
+async function loadLearningAreasFromDb() {
+  try {
+    const { data } = await getLearningAreas();
+    dbLearningAreas.value = Array.isArray(data) ? data : [];
+    syncStrandCodeFromDb();
+  } catch (err) {
+    console.warn('Could not load learning areas for Add Record modal:', err);
+  }
+}
 
 const resolvedStrandOptions = computed(() => {
+  const activeAreas = dbLearningAreas.value
+    .filter((a) => String(a.status || 'Active').toLowerCase() === 'active')
+    .map((a) => ({ key: `area_${a.id}`, id: a.id, name: a.name, code: a.code }));
+
   const current = String(props.record?.strandName || '').trim();
-  if (current && !learningStrandOptions.includes(current)) {
-    return [...learningStrandOptions, current];
+  if (current && !activeAreas.some((a) => a.name.toLowerCase() === current.toLowerCase())) {
+    const matchedAny = findMatchingLearningArea({
+      learningAreaId: props.record?.learningAreaId,
+      strandName: current,
+    });
+    activeAreas.push({
+      key: matchedAny ? `area_${matchedAny.id}` : `legacy_${current}`,
+      id: matchedAny?.id || null,
+      name: matchedAny?.name || current,
+      code: matchedAny?.code || props.record?.moduleCode || '',
+    });
   }
-  return learningStrandOptions;
+  return activeAreas;
 });
+
+function onStrandChange() {
+  emit('clear-error');
+  if (!props.record) return;
+  const matched = findMatchingLearningArea({ strandName: props.record.strandName });
+  if (matched) {
+    props.record.learningAreaId = matched.id;
+    props.record.strandName = matched.name;
+    props.record.moduleCode = matched.code || '';
+  } else {
+    props.record.learningAreaId = null;
+    props.record.moduleCode = '';
+  }
+}
+
+onMounted(() => {
+  loadLearningAreasFromDb();
+});
+
+watch(
+  () => [props.modelValue, props.record?.strandName, props.record?.learningAreaId],
+  ([isOpen]) => {
+    if (isOpen) {
+      if (dbLearningAreas.value.length === 0) {
+        loadLearningAreasFromDb();
+      } else {
+        syncStrandCodeFromDb();
+      }
+    }
+  }
+);
 
 function selectAssessment(val) {
   props.record.assessment = val;
@@ -316,6 +440,45 @@ function selectAssessment(val) {
 
 const dateValidationError = ref('');
 const scoreValidationError = ref('');
+
+const dateFinishedMinDate = computed(() => {
+  const syStart = props.schoolYearStartDate || '';
+  const started = props.record?.dateStarted || '';
+  if (syStart && started) return started > syStart ? started : syStart;
+  return started || syStart;
+});
+
+const dateFinishedMinErrorMessage = computed(() => {
+  if (props.record?.dateStarted && (!props.schoolYearStartDate || props.record.dateStarted >= props.schoolYearStartDate)) {
+    return 'Date Finished cannot be earlier than Date Started.';
+  }
+  return 'The selected date is outside the active school year.';
+});
+
+function onDateStartedChange(newStart) {
+  dateValidationError.value = '';
+  emit('clear-error');
+  // If Date Started changed and existing Date Finished is now earlier, clear Date Finished
+  if (newStart && props.record?.dateFinished && props.record.dateFinished < newStart) {
+    props.record.dateFinished = '';
+  }
+}
+
+function onDatePickerValidationError(msg) {
+  dateValidationError.value = msg || '';
+  if (msg) {
+    emit('validation-error', msg);
+  }
+}
+
+watch(
+  () => props.record?.dateStarted,
+  (newStart) => {
+    if (newStart && props.record?.dateFinished && props.record.dateFinished < newStart) {
+      props.record.dateFinished = '';
+    }
+  }
+);
 
 function validateScorePair(label, scoreVal, totalVal) {
   const hasScore = scoreVal !== null && scoreVal !== undefined && scoreVal !== '';
@@ -348,29 +511,54 @@ function handleFormSubmit() {
   dateValidationError.value = '';
   scoreValidationError.value = '';
 
-  if (props.mode === 'manual' && (!props.record.dateStarted || !props.record.dateFinished)) {
-    dateValidationError.value = 'Please enter both Date Started and Date Finished (MM/DD/YYYY).';
+  const syStart = props.schoolYearStartDate || '';
+  const syEnd = props.schoolYearEndDate || '';
+  const dStart = props.record.dateStarted || '';
+  const dEnd = props.record.dateFinished || '';
+
+  if (props.mode === 'manual' && (!dStart || !dEnd)) {
+    const msg = 'Please enter both Date Started and Date Finished (MM/DD/YYYY).';
+    dateValidationError.value = msg;
+    emit('validation-error', msg);
     return;
   }
 
-  if (
-    props.record.dateStarted &&
-    props.record.dateFinished &&
-    props.record.dateFinished < props.record.dateStarted
-  ) {
-    dateValidationError.value = 'Date Finished cannot be earlier than Date Started.';
+  if (dStart) {
+    if ((syStart && dStart < syStart) || (syEnd && dStart > syEnd)) {
+      const msg = 'Date Started must be within the active school year.';
+      dateValidationError.value = msg;
+      emit('validation-error', msg);
+      return;
+    }
+  }
+
+  if (dEnd) {
+    if ((syStart && dEnd < syStart) || (syEnd && dEnd > syEnd)) {
+      const msg = 'The selected date is outside the active school year.';
+      dateValidationError.value = msg;
+      emit('validation-error', msg);
+      return;
+    }
+  }
+
+  if (dStart && dEnd && dEnd < dStart) {
+    const msg = 'Date Finished cannot be earlier than Date Started.';
+    dateValidationError.value = msg;
+    emit('validation-error', msg);
     return;
   }
 
   const preErr = validateScorePair('Pre-Test', props.record.preTestScore, props.record.preTestTotal);
   if (preErr) {
     scoreValidationError.value = preErr;
+    emit('validation-error', preErr);
     return;
   }
 
   const postErr = validateScorePair('Post-Test', props.record.postTestScore, props.record.postTestTotal);
   if (postErr) {
     scoreValidationError.value = postErr;
+    emit('validation-error', postErr);
     return;
   }
 

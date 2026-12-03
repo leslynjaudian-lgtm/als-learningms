@@ -18,6 +18,7 @@ import notificationRoutes from './notifications.js';
 import translationRoutes from './translations.js';
 import dictionaryRoutes from './dictionary.js';
 import schoolYearRoutes from './schoolYears.js';
+import achievementRoutes from './achievements.js';
 
 const router = Router();
 
@@ -54,5 +55,6 @@ router.use('/notifications', notificationRoutes);
 router.use('/translations', translationRoutes);
 router.use('/dictionary', dictionaryRoutes);
 router.use('/school-years', schoolYearRoutes);
+router.use('/achievements', achievementRoutes);
 
 export default router;

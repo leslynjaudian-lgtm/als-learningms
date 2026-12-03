@@ -1,33 +1,31 @@
 <template>
   <div class="page-container">
-    <!-- Toast Notifications -->
-    <div class="toast-container">
-      <div
-        v-for="toast in toasts"
-        :key="toast.id"
-        class="toast"
-        :class="[`toast-${toast.type}`, { 'toast-exit': toast.exiting }]"
-      >
-        {{ toast.message }}
-      </div>
-    </div>
-
     <!-- Standardized Page Header -->
     <PageHeader
-      title="Teachers / Implementors"
-      description="Manage ALS teachers and implementors."
+      title="Teachers"
+      description="Manage ALS teachers."
       :breadcrumbs="[
         { label: 'Dashboard', to: '/dashboard' },
         { label: 'Teachers' },
       ]"
     >
       <template #actions>
-        <button class="btn btn-primary" @click="openAddModal">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-          </svg>
-          <span>Add Teacher</span>
-        </button>
+        <div v-if="!isArchivedSchoolYear" class="header-action-group">
+          <router-link to="/dashboard/teachers/archive" class="btn btn-archive-outline">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="21 8 21 21 3 21 3 8" />
+              <rect x="1" y="3" width="22" height="5" rx="1" />
+              <line x1="10" y1="12" x2="14" y2="12" />
+            </svg>
+            <span>Archive</span>
+          </router-link>
+          <button class="btn btn-primary" @click="openAddModal">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span>Add Teacher</span>
+          </button>
+        </div>
       </template>
     </PageHeader>
 
@@ -36,7 +34,7 @@
       <div class="std-filter-row">
         <SchoolYearFilter
           v-model="selectedSchoolYearId"
-          @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+          @active-loaded="onActiveSchoolYearLoaded"
           @change="onSchoolYearChange"
         />
 
@@ -104,7 +102,7 @@
     </div>
 
     <!-- Notice for existing teachers assigned to "Both" (manual reassignment) -->
-    <div v-if="!loading && !loadError && teachersWithBothLevel.length > 0" class="both-level-warning-banner">
+    <div v-if="!loading && !loadError && !isArchivedSchoolYear && teachersWithBothLevel.length > 0" class="both-level-warning-banner">
       <div class="both-warning-content">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
@@ -134,33 +132,44 @@
     <!-- Table Card -->
     <div v-else class="table-card">
       <div class="table-wrapper">
-        <table class="data-table">
+        <table class="data-table teachers-data-table">
           <thead>
             <tr>
-              <th style="width: 50px;">No.</th>
-              <th>Name</th>
-              <th>Username</th>
-              <th>Position</th>
-              <th>Learning Center</th>
-              <th>Status</th>
-              <th class="th-actions">Actions</th>
+              <th class="col-teacher-no">No.</th>
+              <th class="col-teacher-name">Name</th>
+              <th class="col-teacher-username">Username</th>
+              <th class="col-teacher-clc">Learning Center</th>
+              <th class="col-teacher-level">Assigned ALS Level</th>
+              <th class="col-teacher-status">Status</th>
+              <th class="th-actions col-teacher-actions">Actions</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(teacher, idx) in filteredTeachers" :key="teacher.id">
-              <td>{{ idx + 1 }}</td>
-              <td class="table-cell-name">{{ teacher.name }}</td>
-              <td style="font-family: monospace; font-size: 0.85rem; font-weight: 400; color: var(--color-text);">
+              <td class="col-teacher-no">{{ idx + 1 }}</td>
+              <td class="table-cell-name col-teacher-name">{{ teacher.name }}</td>
+              <td class="col-teacher-username teacher-username-cell">
                 {{ teacher.username || '—' }}
               </td>
-              <td>{{ teacher.position || 'ALS Teacher' }}</td>
-              <td>{{ teacher.learningCenter }}</td>
-              <td>
-                <span class="badge" :class="teacher.status === 'Active' ? 'badge-success' : 'badge-muted'">
-                  {{ teacher.status }}
+              <td class="col-teacher-clc">{{ teacher.learningCenter || '—' }}</td>
+              <td class="col-teacher-level">
+                <div v-if="getAssignedAlsLevels(teacher).length > 0" class="als-level-list">
+                  <span
+                    v-for="lvl in getAssignedAlsLevels(teacher)"
+                    :key="lvl"
+                    class="als-level-text"
+                  >
+                    {{ lvl }}
+                  </span>
+                </div>
+                <span v-else class="als-level-unassigned">Not Assigned</span>
+              </td>
+              <td class="col-teacher-status">
+                <span class="badge" :class="normalizeTeacherStatus(teacher.status) === 'Active' ? 'badge-success' : 'badge-muted'">
+                  {{ normalizeTeacherStatus(teacher.status) }}
                 </span>
               </td>
-              <td class="td-actions">
+              <td class="td-actions col-teacher-actions">
                 <div class="cell-actions">
                   <button type="button" class="btn-icon btn-icon-view" title="View" aria-label="View Teacher" @click="openViewModal(teacher)">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -168,12 +177,26 @@
                       <circle cx="12" cy="12" r="3"/>
                     </svg>
                   </button>
-                  <button type="button" class="btn-icon btn-icon-edit" title="Edit" aria-label="Edit Teacher" @click="openEditModal(teacher)">
+                  <button
+                    v-if="!isArchivedSchoolYear"
+                    type="button"
+                    class="btn-icon btn-icon-edit"
+                    title="Edit"
+                    aria-label="Edit Teacher"
+                    @click="openEditModal(teacher)"
+                  >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
                     </svg>
                   </button>
-                  <button type="button" class="btn-icon btn-icon-danger" title="Delete" aria-label="Delete Teacher" @click="openDeleteModal(teacher)">
+                  <button
+                    v-if="!isArchivedSchoolYear"
+                    type="button"
+                    class="btn-icon btn-icon-danger"
+                    title="Delete Teacher"
+                    aria-label="Delete Teacher"
+                    @click="openArchiveModal(teacher)"
+                  >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="3 6 5 6 21 6"/>
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -441,13 +464,13 @@
             </div>
             <div class="detail-item">
               <span class="detail-label">Assigned ALS Level</span>
-              <span class="detail-value">{{ viewingTeacher?.programLevel || viewingTeacher?.specialization || '—' }}</span>
+              <span class="detail-value">{{ formatAssignedAlsLevelDisplay(viewingTeacher) }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Status</span>
               <span class="detail-value">
-                <span class="badge" :class="viewingTeacher?.status === 'Active' ? 'badge-success' : 'badge-muted'">
-                  {{ viewingTeacher?.status || 'Active' }}
+                <span class="badge" :class="normalizeTeacherStatus(viewingTeacher?.status) === 'Active' ? 'badge-success' : 'badge-muted'">
+                  {{ normalizeTeacherStatus(viewingTeacher?.status) }}
                 </span>
               </span>
             </div>
@@ -471,25 +494,28 @@
       </div>
     </div>
 
-    <!-- Delete Confirmation Modal -->
-    <DeleteConfirmModal
-      :show="showDeleteModal"
-      title="Delete Teacher"
-      message="Are you sure you want to delete this teacher?"
-      :item-name="deletingTeacher?.name || ''"
-      :loading="deleting"
-      @confirm="confirmDeleteTeacher"
-      @cancel="closeDeleteModal"
+    <!-- Delete Confirmation Modal (Soft Delete -> Archive) -->
+    <AccountActionConfirmModal
+      :show="showArchiveModal"
+      variant="delete"
+      title="Delete Teacher?"
+      message="Are you sure you want to delete this teacher? The teacher will be moved to the Archive and can be restored when needed."
+      cancel-text="Cancel"
+      confirm-text="Delete Teacher"
+      loading-text="Deleting…"
+      :loading="archiving"
+      @confirm="confirmArchiveTeacher"
+      @cancel="closeArchiveModal"
     />
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
 import { useToast } from '../composables/useToast.js';
-import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
+import AccountActionConfirmModal from '../components/AccountActionConfirmModal.vue';
 import { getLearningCenters } from '../api/learningCenters.js';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
@@ -497,46 +523,58 @@ import {
   getTeachers,
   registerTeacher,
   updateTeacher,
-  deleteTeacher,
+  archiveTeacher,
   getNextTeacherUsername,
   checkTeacherUsername,
 } from '../api/teachers.js';
 
-// Delete Modal state
-const showDeleteModal = ref(false);
-const deletingTeacher = ref(null);
-const deleting = ref(false);
+// Archive Modal state
+const showArchiveModal = ref(false);
+const archivingTeacher = ref(null);
+const archiving = ref(false);
 
-function openDeleteModal(teacher) {
-  deletingTeacher.value = teacher;
-  showDeleteModal.value = true;
+function openArchiveModal(teacher) {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    return;
+  }
+  archivingTeacher.value = teacher;
+  showArchiveModal.value = true;
 }
 
-function closeDeleteModal() {
-  if (deleting.value) return;
-  showDeleteModal.value = false;
-  deletingTeacher.value = null;
+function closeArchiveModal() {
+  if (archiving.value) return;
+  showArchiveModal.value = false;
+  archivingTeacher.value = null;
 }
 
-async function confirmDeleteTeacher() {
-  if (!deletingTeacher.value) return;
-  deleting.value = true;
-  const name = deletingTeacher.value.name || 'Teacher';
-  const id = deletingTeacher.value.id;
+async function confirmArchiveTeacher() {
+  if (!archivingTeacher.value) return;
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    showArchiveModal.value = false;
+    archivingTeacher.value = null;
+    return;
+  }
+  archiving.value = true;
+  const id = archivingTeacher.value.id;
   try {
-    await deleteTeacher(id);
-    showToast(`Teacher "${name}" deleted successfully.`);
-    showDeleteModal.value = false;
-    deletingTeacher.value = null;
+    const payload = selectedSchoolYearId.value ? { schoolYearId: Number(selectedSchoolYearId.value) } : {};
+    await archiveTeacher(id, payload);
+    showToast('Teacher deleted successfully and moved to the Archive.');
+    showArchiveModal.value = false;
+    archivingTeacher.value = null;
     await loadTeachers();
   } catch (err) {
-    console.error('Failed to delete teacher:', err);
+    console.error('Failed to archive teacher:', err);
     showToast(
-      err.response?.data?.error || `Failed to delete teacher "${name}".`,
+      err.response?.data?.error || 'Failed to archive teacher. Please try again.',
       'error'
     );
+    showArchiveModal.value = false;
+    archivingTeacher.value = null;
   } finally {
-    deleting.value = false;
+    archiving.value = false;
   }
 }
 
@@ -576,6 +614,33 @@ const teacherForm = reactive({
 const toasts = ref([]);
 const { showToast } = useToast();
 
+function normalizeTeacherStatus(rawStatus) {
+  const norm = String(rawStatus || 'Active').trim().toLowerCase();
+  return norm === 'inactive' ? 'Inactive' : 'Active';
+}
+
+function getAssignedAlsLevels(teacher) {
+  const rawVal = teacher?.assignedAlsLevel ?? teacher?.programLevel ?? teacher?.specialization ?? '';
+  const trimmed = String(rawVal || '').trim();
+  if (!trimmed || trimmed === '—' || trimmed.toLowerCase() === 'not assigned' || trimmed.toLowerCase() === 'unassigned') {
+    return [];
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower === 'both') {
+    return ['A&E Elementary', 'A&E Junior High'];
+  }
+  const levels = [];
+  if (lower.includes('elem')) levels.push('A&E Elementary');
+  if (lower.includes('junior') || lower.includes('jhs') || lower.includes('sec')) levels.push('A&E Junior High');
+  if (levels.length > 0) return levels;
+  return [trimmed];
+}
+
+function formatAssignedAlsLevelDisplay(teacher) {
+  const levels = getAssignedAlsLevels(teacher);
+  return levels.length > 0 ? levels.join(', ') : 'Not Assigned';
+}
+
 const teachersWithBothLevel = computed(() =>
   teachers.value.filter(
     (t) => String(t.programLevel || t.specialization || '').trim().toLowerCase() === 'both'
@@ -586,17 +651,20 @@ const teachersWithBothLevel = computed(() =>
 const filteredTeachers = computed(() => {
   return teachers.value.filter((teacher) => {
     const query = searchQuery.value.toLowerCase().trim();
+    const levelDisplay = formatAssignedAlsLevelDisplay(teacher).toLowerCase();
     const matchesQuery =
       !query ||
       (teacher.name && teacher.name.toLowerCase().includes(query)) ||
       (teacher.username && teacher.username.toLowerCase().includes(query)) ||
-      (teacher.email && teacher.email.toLowerCase().includes(query));
+      (teacher.email && teacher.email.toLowerCase().includes(query)) ||
+      (teacher.learningCenter && teacher.learningCenter.toLowerCase().includes(query)) ||
+      levelDisplay.includes(query);
 
     const matchesCenter =
       !selectedCenter.value || teacher.learningCenter === selectedCenter.value;
 
     const matchesStatus =
-      !selectedStatus.value || teacher.status === selectedStatus.value;
+      !selectedStatus.value || normalizeTeacherStatus(teacher.status) === selectedStatus.value;
 
     return matchesQuery && matchesCenter && matchesStatus;
   });
@@ -615,6 +683,10 @@ function openViewModal(teacher) {
 }
 
 function openEditModal(teacher) {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    return;
+  }
   editingTeacher.value = teacher;
   formError.value = '';
   showPassword.value = false;
@@ -643,6 +715,10 @@ function openEditModal(teacher) {
 }
 
 async function openAddModal() {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    return;
+  }
   editingTeacher.value = null;
   formError.value = '';
   showPassword.value = false;
@@ -685,10 +761,36 @@ async function loadCenters() {
   }
 }
 
-const selectedSchoolYearId = ref('');
+const route = useRoute();
+const router = useRouter();
+const selectedSchoolYearId = ref(route.query.schoolYearId ? String(route.query.schoolYearId) : '');
 const activeSchoolYearId = ref('');
+const activeSchoolYearObj = ref(null);
+const selectedSchoolYearObj = ref(null);
+const isArchivedSchoolYear = computed(() => selectedSchoolYearObj.value?.status === 'ARCHIVED');
 
-function onSchoolYearChange() {
+function syncSchoolYearQuery(syId) {
+  if (!syId) return;
+  const cur = route.query.schoolYearId ? String(route.query.schoolYearId) : '';
+  if (cur !== String(syId)) {
+    router.replace({ path: route.path, query: { ...route.query, schoolYearId: String(syId) } }).catch(() => {});
+  }
+}
+
+function onActiveSchoolYearLoaded(sy) {
+  activeSchoolYearId.value = String(sy.id);
+  activeSchoolYearObj.value = sy;
+  if (!selectedSchoolYearObj.value && (!selectedSchoolYearId.value || String(selectedSchoolYearId.value) === String(sy.id))) {
+    selectedSchoolYearObj.value = sy;
+  }
+}
+
+function onSchoolYearChange(syObj) {
+  selectedSchoolYearObj.value = syObj || null;
+  if (syObj?.id) {
+    selectedSchoolYearId.value = String(syObj.id);
+    syncSchoolYearQuery(syObj.id);
+  }
   selectedCenter.value = '';
   selectedStatus.value = '';
   loadTeachers();
@@ -700,6 +802,8 @@ function clearFilters() {
   selectedStatus.value = '';
   if (activeSchoolYearId.value) {
     selectedSchoolYearId.value = activeSchoolYearId.value;
+    selectedSchoolYearObj.value = activeSchoolYearObj.value;
+    syncSchoolYearQuery(activeSchoolYearId.value);
   }
   loadTeachers();
 }
@@ -724,6 +828,11 @@ async function loadTeachers() {
 // Register Teacher submission
 async function handleRegisterTeacher() {
   formError.value = '';
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    showAddModal.value = false;
+    return;
+  }
 
   // Validation
   if (!teacherForm.firstName.trim()) {
@@ -778,6 +887,7 @@ async function handleRegisterTeacher() {
     try {
       const fullName = `${teacherForm.firstName.trim()} ${teacherForm.lastName.trim()}`;
       const payload = {
+        schoolYearId: selectedSchoolYearId.value ? Number(selectedSchoolYearId.value) : undefined,
         firstName: teacherForm.firstName.trim(),
         lastName: teacherForm.lastName.trim(),
         contactNumber: teacherForm.contactNumber.trim(),
@@ -809,6 +919,7 @@ async function handleRegisterTeacher() {
 
   try {
     const payload = {
+      schoolYearId: selectedSchoolYearId.value ? Number(selectedSchoolYearId.value) : undefined,
       firstName: teacherForm.firstName.trim(),
       lastName: teacherForm.lastName.trim(),
       contactNumber: teacherForm.contactNumber.trim(),
@@ -831,8 +942,6 @@ async function handleRegisterTeacher() {
     submitting.value = false;
   }
 }
-
-const route = useRoute();
 
 function applyTeacherRouteQuery() {
   if (route.query.add === 'true' || route.query.add === '1') {
@@ -865,6 +974,66 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* Teachers Table Column Sizing & Assigned ALS Level Formatting */
+.teachers-data-table .col-teacher-no {
+  width: 56px;
+  white-space: nowrap;
+}
+
+.teachers-data-table .col-teacher-name {
+  min-width: 170px;
+}
+
+.teachers-data-table .col-teacher-username {
+  width: 135px;
+  white-space: nowrap;
+}
+
+.teacher-username-cell {
+  font-family: monospace;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--color-text);
+}
+
+.teachers-data-table .col-teacher-clc {
+  min-width: 155px;
+}
+
+.teachers-data-table .col-teacher-level {
+  min-width: 165px;
+}
+
+.teachers-data-table .col-teacher-status {
+  width: 115px;
+  white-space: nowrap;
+}
+
+.teachers-data-table .col-teacher-actions {
+  width: 120px;
+  white-space: nowrap;
+}
+
+.als-level-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.als-level-text {
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.als-level-unassigned {
+  color: #64748b;
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
 /* Modal Specific Styles matching reference image */
 .modal-register-teacher {
   max-width: 640px;
@@ -1260,5 +1429,26 @@ onMounted(async () => {
 .std-filter-action :deep(.btn-clear-filters) {
   height: 40px;
   min-height: 40px;
+}
+.header-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.btn-archive-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: #ffffff;
+  color: #092440;
+  border: 1px solid #cbd5e1;
+  text-decoration: none;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.btn-archive-outline:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #092440;
 }
 </style>

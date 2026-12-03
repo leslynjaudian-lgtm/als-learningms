@@ -11,8 +11,10 @@ export function getAssignedLearners(params = {}) {
 
 /**
  * Get a single learner by ID.
+ * Supports optional query params: { schoolYearId }
  * @param {number|string} id
+ * @param {Object} params
  */
-export function getLearner(id) {
-  return api.get(`/learners/${id}`);
+export function getLearner(id, params = {}) {
+  return api.get(`/learners/${id}`, { params });
 }

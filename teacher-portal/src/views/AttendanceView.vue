@@ -56,13 +56,18 @@
         <!-- School Year (Read-Only Active SY) -->
         <div class="form-group">
           <label class="form-label" for="session-school-year">School Year</label>
-          <input
-            id="session-school-year"
-            type="text"
-            class="form-control-readonly"
-            :value="activeSchoolYear ? `${activeSchoolYear.name} (Current)` : 'No active school year'"
-            readonly
-          />
+          <LockedFieldTooltip
+            message="Automatically set to the active school year. Cannot be edited."
+            :custom-tooltip="true"
+          >
+            <input
+              id="session-school-year"
+              type="text"
+              class="form-control-readonly"
+              :value="activeSchoolYear ? `${activeSchoolYear.name} (Current)` : 'No active school year'"
+              readonly
+            />
+          </LockedFieldTooltip>
         </div>
 
         <!-- Learning Center (Active SY Assignment) -->
@@ -78,26 +83,36 @@
               {{ c.name }}
             </option>
           </select>
-          <input
+          <LockedFieldTooltip
             v-else
-            id="session-center"
-            type="text"
-            class="form-control-readonly"
-            :value="activeCenterOptions[0]?.name || 'Unassigned'"
-            readonly
-          />
+            message="Based on your assigned learning center. Cannot be edited."
+            :custom-tooltip="true"
+          >
+            <input
+              id="session-center"
+              type="text"
+              class="form-control-readonly"
+              :value="activeCenterOptions[0]?.name || 'Unassigned'"
+              readonly
+            />
+          </LockedFieldTooltip>
         </div>
 
         <!-- ALS Level -->
         <div class="form-group">
           <label class="form-label" for="session-level">ALS Level</label>
-          <input
-            id="session-level"
-            type="text"
-            class="form-control-readonly"
-            :value="teacherAssignedLevel || 'All Assigned Levels'"
-            readonly
-          />
+          <LockedFieldTooltip
+            message="Based on your assigned ALS level. Cannot be edited."
+            :custom-tooltip="true"
+          >
+            <input
+              id="session-level"
+              type="text"
+              class="form-control-readonly"
+              :value="teacherAssignedLevel || 'All Assigned Levels'"
+              readonly
+            />
+          </LockedFieldTooltip>
         </div>
 
         <!-- Date * -->
@@ -408,6 +423,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import PageHeader from '../components/PageHeader.vue';
 import CustomDatePicker from '../components/CustomDatePicker.vue';
+import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { useToast } from '../composables/useToast.js';
 import { getAssignedLearners } from '../api/learners.js';

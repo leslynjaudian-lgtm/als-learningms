@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "nodemon src/index.js",
     "seed": "node seed.js",
+    "seed:teachers": "node seed_teachers.js",
     "start": "node src/index.js",
     "server": "node src/index.js",
     "db:validate": "prisma validate",

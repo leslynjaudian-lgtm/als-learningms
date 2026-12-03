@@ -1,7 +1,4 @@
 import { Router } from 'express';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import prisma from '../config/prisma.js';
 import { authenticate, requireRole } from '../middleware/authMiddleware.js';
 import { formatLearnerName } from './learners.js';
@@ -11,24 +8,7 @@ import {
   getTeacherLearnerIdsForSchoolYear,
   belongsToSchoolYear,
 } from '../utils/schoolYearHelper.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_DIR = path.join(__dirname, '../../data');
-const AF2_FILE = path.join(DATA_DIR, 'af2_records.json');
-
-function readAf2Records() {
-  try {
-    if (fs.existsSync(AF2_FILE)) {
-      const raw = fs.readFileSync(AF2_FILE, 'utf-8');
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    }
-  } catch (err) {
-    console.warn('Could not read AF2 records file in reports route:', err);
-  }
-  return [];
-}
+import { readAf2Records } from '../utils/af2RecordStore.js';
 
 const router = Router();
 
@@ -213,90 +193,8 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
       }
     }
 
-    // Role-based ALS Level authorization scoping for teachers
-    let teacherSpecialization = null;
-    if (userRole === 'TEACHER') {
-      teacherSpecialization = req.user.teacherProfile?.specialization || 'Both';
-    } else if (userRole === 'ADMIN' && req.query.teacherId) {
-      const tid = parseInt(req.query.teacherId, 10);
-      if (!isNaN(tid)) {
-        const tObj = await prisma.teacher.findFirst({
-          where: { OR: [{ id: tid }, { userId: tid }] },
-          select: { specialization: true },
-        });
-        if (tObj) teacherSpecialization = tObj.specialization || 'Both';
-      }
-    }
-
-    if (teacherSpecialization) {
-      const spec = String(teacherSpecialization).toLowerCase().trim();
-      const allowsElem = spec.includes('elem') || spec.includes('both');
-      const allowsJhs = spec.includes('junior') || spec.includes('jhs') || spec.includes('sec') || spec.includes('both');
-
-      if (!allowsElem && !allowsJhs) {
-        return res.json({
-          success: true,
-          meta: {
-            userRole,
-            totalLearners: 0,
-            totalMale: 0,
-            totalFemale: 0,
-            totalMastered: 0,
-            totalNotMastered: 0,
-            totalPending: 0,
-            averageProgress: 0,
-            generatedAt: new Date().toISOString(),
-          },
-          male: [],
-          female: [],
-          all: [],
-        });
-      }
-
-      if (allowsElem && !allowsJhs) {
-        if (learnerWhere.level && learnerWhere.level !== 'ELEMENTARY') {
-          return res.json({
-            success: true,
-            meta: {
-              userRole,
-              totalLearners: 0,
-              totalMale: 0,
-              totalFemale: 0,
-              totalMastered: 0,
-              totalNotMastered: 0,
-              totalPending: 0,
-              averageProgress: 0,
-              generatedAt: new Date().toISOString(),
-            },
-            male: [],
-            female: [],
-            all: [],
-          });
-        }
-        learnerWhere.level = 'ELEMENTARY';
-      } else if (allowsJhs && !allowsElem) {
-        if (learnerWhere.level && learnerWhere.level !== 'JUNIOR') {
-          return res.json({
-            success: true,
-            meta: {
-              userRole,
-              totalLearners: 0,
-              totalMale: 0,
-              totalFemale: 0,
-              totalMastered: 0,
-              totalNotMastered: 0,
-              totalPending: 0,
-              averageProgress: 0,
-              generatedAt: new Date().toISOString(),
-            },
-            male: [],
-            female: [],
-            all: [],
-          });
-        }
-        learnerWhere.level = 'JUNIOR';
-      }
-    }
+    // Assigned learners are scoped authoritatively by teacher assignment for the school year
+    // (do not filter out reassigned learners based on teacher.specialization)
 
     // 2. Fetch learners matching criteria with their relations
     // NOTE: Date filtering (fromDate / toDate) applies strictly to learning performance records, NOT to learner enrollment!
@@ -631,10 +529,18 @@ router.get('/module-progress/learner/:id', authenticate, requireRole(['ADMIN', '
       }
     }
 
-    // Load saved records strictly for this learner from authoritative saved AF2 records
+    // Load saved records strictly for this learner and selected school year from authoritative saved AF2 records
     const rawSavedRecords = readAf2Records();
+    const hasArchivedForDetail = (await prisma.schoolYear.count({ where: { status: 'ARCHIVED' } })) > 0;
     const allSavedRecords = resolvedSy
-      ? rawSavedRecords.filter((r) => !r.schoolYearId || Number(r.schoolYearId) === Number(resolvedSy.id))
+      ? rawSavedRecords.filter((r) =>
+          belongsToSchoolYear(
+            r,
+            resolvedSy,
+            r.dateFinished || r.dateCompleted || r.dateStarted || r.createdAt,
+            hasArchivedForDetail
+          )
+        )
       : rawSavedRecords;
     const { fromDate, toDate } = req.query;
 

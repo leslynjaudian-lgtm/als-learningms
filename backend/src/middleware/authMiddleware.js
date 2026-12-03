@@ -46,6 +46,16 @@ export async function authenticate(req, res, next) {
       return res.status(401).json({ error: 'Account not found or inactive.' });
     }
 
+    if (
+      (user.role === 'TEACHER' && user.teacherProfile?.isArchived) ||
+      (user.role === 'LEARNER' && user.learnerProfile?.isArchived)
+    ) {
+      return res.status(401).json({
+        error: 'Your account has been archived. Please contact the ALS Administrator.',
+        code: 'ACCOUNT_ARCHIVED',
+      });
+    }
+
     // Invalidate tokens issued prior to a password reset or password change
     if (decoded.iat) {
       const invalidatedSetting = await prisma.systemSetting.findUnique({
@@ -130,7 +140,11 @@ export async function optionalAuth(req, res, next) {
         },
       },
     });
-    if (user && user.status === 'ACTIVE') {
+    const isArchivedAccount =
+      (user?.role === 'TEACHER' && user.teacherProfile?.isArchived) ||
+      (user?.role === 'LEARNER' && user.learnerProfile?.isArchived);
+
+    if (user && user.status === 'ACTIVE' && !isArchivedAccount) {
       req.user = {
         id: user.id,
         userId: user.id,

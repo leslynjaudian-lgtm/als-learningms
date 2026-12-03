@@ -7,7 +7,13 @@ import { calculateModuleProgress } from '../utils/progressCalculator.js';
 import { getLearnerPagesRead, getLearnerReadingState } from '../utils/readingPagesStore.js';
 import { notifyNewLearnerRegistered, notifyLearnerAssigned } from '../services/notificationService.js';
 import {
+  readReassignmentHistory,
+  recordLearnerReassignment,
+} from '../utils/reassignmentHistoryStore.js';
+import {
   resolveSchoolYear,
+  validateSchoolYearParam,
+  isArchivedSchoolYear,
   getActiveSchoolYear,
   getTeacherSchoolYearAssignment,
 } from '../utils/schoolYearHelper.js';
@@ -38,6 +44,88 @@ export function formatLearnerName(l) {
     return `${lastPart}, ${rest}`;
   }
   return '';
+}
+
+function normalizeAlsLevelKey(val) {
+  if (!val) return null;
+  const s = String(val).trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'both' || (s.includes('elem') && (s.includes('jun') || s.includes('high') || s.includes('sec')))) {
+    return 'BOTH';
+  }
+  if (s.includes('elem')) return 'ELEMENTARY';
+  if (s.includes('jun') || s.includes('sec') || s.includes('high')) return 'JUNIOR';
+  return null;
+}
+
+/**
+ * Validate that an assigned teacher is eligible for the learner's Learning Center,
+ * ALS Level, and active School Year (Active status, non-archived).
+ */
+async function validateAssignedTeacherForLearner({ teacherId, learningCenterId, level, schoolYear }) {
+  const parsedId = parseInt(teacherId, 10);
+  if (isNaN(parsedId)) {
+    return { status: 400, error: 'Invalid assigned teacher ID.' };
+  }
+
+  const teacher = await prisma.teacher.findUnique({
+    where: { id: parsedId },
+    include: {
+      learningCenter: { select: { id: true, name: true } },
+    },
+  });
+
+  if (!teacher) {
+    return { status: 404, error: 'Selected assigned teacher does not exist.' };
+  }
+
+  if (teacher.isArchived) {
+    return { status: 400, error: 'Archived teachers cannot be assigned to a learner.' };
+  }
+
+  const teacherStatus = String(teacher.status || 'Active').trim().toLowerCase();
+  if (teacherStatus !== 'active') {
+    return { status: 400, error: 'Only active teachers can be assigned to a learner.' };
+  }
+
+  const targetSy = schoolYear || (await getActiveSchoolYear());
+  let syAssignment = null;
+  if (targetSy) {
+    syAssignment = await prisma.teacherSchoolYearAssignment.findUnique({
+      where: {
+        teacherId_schoolYearId: {
+          teacherId: teacher.id,
+          schoolYearId: targetSy.id,
+        },
+      },
+    });
+    if (
+      syAssignment &&
+      syAssignment.assignmentStatus &&
+      String(syAssignment.assignmentStatus).trim().toLowerCase() !== 'active'
+    ) {
+      return { status: 400, error: 'Selected teacher is not active in the current school year.' };
+    }
+  }
+
+  const effectiveCenterId = syAssignment?.learningCenterId ?? teacher.learningCenterId ?? null;
+  if (!effectiveCenterId || Number(effectiveCenterId) !== Number(learningCenterId)) {
+    return {
+      status: 400,
+      error: 'Selected teacher does not belong to the chosen Learning Center for the active school year.',
+    };
+  }
+
+  const effectiveTeacherLevel = normalizeAlsLevelKey(syAssignment?.alsLevel ?? teacher.specialization);
+  const learnerLevelKey = normalizeAlsLevelKey(level);
+  if (learnerLevelKey && effectiveTeacherLevel !== 'BOTH' && effectiveTeacherLevel !== learnerLevelKey) {
+    return {
+      status: 400,
+      error: 'Selected teacher is not assigned to the chosen ALS Level for the active school year.',
+    };
+  }
+
+  return { teacher, teacherId: teacher.id };
 }
 
 function safeIsoDate(val) {
@@ -90,6 +178,9 @@ function formatLearner(l) {
     progressRecords: l.progressRecords || [],
     profilePhoto: l.user?.profilePhoto || null,
     status: l.status || 'Active',
+    isArchived: Boolean(l.isArchived),
+    archivedAt: l.archivedAt || null,
+    archivedBy: l.archivedBy || null,
     dateRegistered: safeIsoDate(l.dateRegistered || l.createdAt),
     createdAt: l.createdAt,
     updatedAt: l.updatedAt,
@@ -380,11 +471,15 @@ router.get('/me/progress', authenticate, requireRole(['LEARNER', 'ADMIN', 'TEACH
 router.get('/', optionalAuth, async (req, res, next) => {
   try {
     const { teacherId, learningCenterId, level, schoolYearId, includeInactive } = req.query;
-    const resolvedSy = await resolveSchoolYear(schoolYearId);
+    const { schoolYear: resolvedSy, error: syError, status: syStatus } = await validateSchoolYearParam(schoolYearId);
+    if (syError) {
+      return res.status(syStatus).json({ error: syError });
+    }
+    const isArchivedSy = isArchivedSchoolYear(resolvedSy);
 
     // If an explicit schoolYearId is provided or an ARCHIVED school year is selected,
     // query via LearnerSchoolYearAssignment to preserve historical assignments accurately.
-    if (resolvedSy && (schoolYearId || resolvedSy.status === 'ARCHIVED')) {
+    if (resolvedSy && (schoolYearId || isArchivedSy)) {
       const assignWhere = { schoolYearId: resolvedSy.id };
       let teacherSpec = null;
 
@@ -400,7 +495,12 @@ router.get('/', optionalAuth, async (req, res, next) => {
           }
         }
         const tAssign = await getTeacherSchoolYearAssignment(currentTeacherId, resolvedSy);
-        teacherSpec = tAssign?.alsLevel || req.user.teacherProfile?.specialization || null;
+        if (isArchivedSy && !tAssign) {
+          return res.json([]);
+        }
+        teacherSpec = isArchivedSy
+          ? (tAssign?.alsLevel || null)
+          : (tAssign?.alsLevel || req.user.teacherProfile?.specialization || null);
         assignWhere.teacherId = currentTeacherId;
       } else if (req.user && req.user.role === 'LEARNER') {
         assignWhere.learnerId = req.user.profileId;
@@ -413,7 +513,12 @@ router.get('/', optionalAuth, async (req, res, next) => {
         });
         if (!resolvedTeacher) return res.json([]);
         const tAssign = await getTeacherSchoolYearAssignment(resolvedTeacher.id, resolvedSy);
-        teacherSpec = tAssign?.alsLevel || resolvedTeacher.specialization || null;
+        if (isArchivedSy && !tAssign) {
+          return res.json([]);
+        }
+        teacherSpec = isArchivedSy
+          ? (tAssign?.alsLevel || null)
+          : (tAssign?.alsLevel || resolvedTeacher.specialization || null);
         assignWhere.teacherId = resolvedTeacher.id;
       } else if (req.query.portal === 'teacher') {
         return res.json([]);
@@ -438,19 +543,8 @@ router.get('/', optionalAuth, async (req, res, next) => {
         }
       }
 
-      if (teacherSpec) {
-        const spec = String(teacherSpec).toLowerCase().trim();
-        const allowsElem = spec.includes('elem') || spec.includes('both');
-        const allowsJhs = spec.includes('junior') || spec.includes('jhs') || spec.includes('sec') || spec.includes('both');
-        if (!allowsElem && !allowsJhs) return res.json([]);
-        if (allowsElem && !allowsJhs) {
-          if (assignWhere.level && assignWhere.level !== 'ELEMENTARY') return res.json([]);
-          assignWhere.level = 'ELEMENTARY';
-        } else if (allowsJhs && !allowsElem) {
-          if (assignWhere.level && assignWhere.level !== 'JUNIOR') return res.json([]);
-          assignWhere.level = 'JUNIOR';
-        }
-      }
+      // Teacher's assigned learners are determined authoritatively by assignWhere.teacherId
+      // (do not filter out learners assigned to this teacher based on teacher.specialization)
 
       const syAssignments = await prisma.learnerSchoolYearAssignment.findMany({
         where: assignWhere,
@@ -471,23 +565,25 @@ router.get('/', optionalAuth, async (req, res, next) => {
         orderBy: { learner: { fullName: 'asc' } },
       });
 
-      const formatted = syAssignments.map((sa) =>
-        formatLearner({
-          ...sa.learner,
-          status: sa.enrollmentStatus || sa.learner.status,
-          level: sa.level,
-          learningCenterId: sa.learningCenterId,
-          learningCenter: sa.learningCenter,
-          assignedTeacherId: sa.teacherId,
-          assignedTeacher: sa.teacher,
-          continuationStatus: sa.continuationStatus,
-          schoolYearId: sa.schoolYearId,
-        })
-      );
+      const formatted = syAssignments
+        .filter((sa) => isArchivedSy || !sa.learner?.isArchived)
+        .map((sa) =>
+          formatLearner({
+            ...sa.learner,
+            status: sa.enrollmentStatus || sa.learner.status,
+            level: sa.level,
+            learningCenterId: sa.learningCenterId,
+            learningCenter: sa.learningCenter,
+            assignedTeacherId: sa.teacherId,
+            assignedTeacher: sa.teacher,
+            continuationStatus: sa.continuationStatus,
+            schoolYearId: sa.schoolYearId,
+          })
+        );
       return res.json(formatted);
     }
 
-    const where = {};
+    const where = { isArchived: false };
     if (!includeInactive && resolvedSy) {
       where.status = { notIn: ['Completed', 'Inactive', 'INACTIVE', 'COMPLETED'] };
     }
@@ -567,28 +663,8 @@ router.get('/', optionalAuth, async (req, res, next) => {
       }
     }
 
-    // Role-based ALS Level authorization enforcement for teachers
-    if (teacherSpecialization) {
-      const spec = String(teacherSpecialization).toLowerCase().trim();
-      const allowsElem = spec.includes('elem') || spec.includes('both');
-      const allowsJhs = spec.includes('junior') || spec.includes('jhs') || spec.includes('sec') || spec.includes('both');
-
-      if (!allowsElem && !allowsJhs) {
-        return res.json([]);
-      }
-
-      if (allowsElem && !allowsJhs) {
-        if (where.level && where.level !== 'ELEMENTARY') {
-          return res.json([]);
-        }
-        where.level = 'ELEMENTARY';
-      } else if (allowsJhs && !allowsElem) {
-        if (where.level && where.level !== 'JUNIOR') {
-          return res.json([]);
-        }
-        where.level = 'JUNIOR';
-      }
-    }
+    // Teacher's assigned learners are determined authoritatively by assignedTeacherId
+    // (do not exclude learners assigned to this teacher based on teacher.specialization)
 
     const learners = await prisma.learner.findMany({
       where,
@@ -627,6 +703,233 @@ router.get('/', optionalAuth, async (req, res, next) => {
 });
 
 // ---------------------
+// GET /api/learners/archived
+// Retrieve all archived learners (Admin only)
+// ---------------------
+router.get('/archived', authenticate, requireRole('ADMIN'), async (_req, res, next) => {
+  try {
+    const archivedLearners = await prisma.learner.findMany({
+      where: { isArchived: true },
+      include: {
+        user: { select: { username: true, email: true, status: true, profilePhoto: true } },
+        learningCenter: { select: { id: true, name: true, code: true } },
+        assignedTeacher: { select: { id: true, fullName: true } },
+      },
+      orderBy: [{ archivedAt: 'desc' }, { fullName: 'asc' }],
+    });
+
+    res.json(archivedLearners.map(formatLearner));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
+// POST /api/learners/:id/archive
+// Archive a learner account (Admin only, Active SY only, preserves all historical records)
+// ---------------------
+router.post('/:id/archive', authenticate, requireRole('ADMIN'), async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) return res.status(400).json({ error: 'Invalid learner ID' });
+
+    const reqSyId = req.body?.schoolYearId || req.query?.schoolYearId;
+    if (reqSyId) {
+      const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(reqSyId);
+      if (syErr) return res.status(sySt).json({ error: syErr });
+      if (reqSy && reqSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Archived school years are view-only. Accounts can only be archived under the active school year.',
+        });
+      }
+    }
+
+    const learner = await prisma.learner.findUnique({
+      where: { id },
+      include: {
+        user: { select: { id: true, username: true, email: true, status: true, profilePhoto: true } },
+        learningCenter: { select: { id: true, name: true, code: true } },
+        assignedTeacher: { select: { id: true, fullName: true } },
+      },
+    });
+    if (!learner) return res.status(404).json({ error: 'Learner not found.' });
+    if (learner.isArchived) return res.status(400).json({ error: 'Learner is already archived.' });
+
+    const now = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      const archivedLearner = await tx.learner.update({
+        where: { id },
+        data: {
+          isArchived: true,
+          archivedAt: now,
+          archivedBy: req.user.id,
+        },
+        include: {
+          user: { select: { username: true, email: true, status: true, profilePhoto: true } },
+          learningCenter: { select: { id: true, name: true, code: true } },
+          assignedTeacher: { select: { id: true, fullName: true } },
+        },
+      });
+
+      // Invalidate any active learner JWT sessions immediately
+      await tx.systemSetting.upsert({
+        where: { key: `session_invalidated_at_${learner.userId}` },
+        create: {
+          key: `session_invalidated_at_${learner.userId}`,
+          value: String(Date.now()),
+          description: 'Session invalidated when learner account was archived',
+        },
+        update: {
+          value: String(Date.now()),
+        },
+      });
+
+      return archivedLearner;
+    });
+
+    res.json({
+      message: 'Learner archived successfully.',
+      learner: formatLearner(updated),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
+// POST /api/learners/:id/restore
+// Restore an archived learner account (Admin only, validates active SY & assignment)
+// ---------------------
+router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) return res.status(400).json({ error: 'Invalid learner ID' });
+
+    const learner = await prisma.learner.findUnique({
+      where: { id },
+      include: {
+        user: { select: { id: true, username: true, email: true, status: true, profilePhoto: true } },
+        learningCenter: { select: { id: true, name: true, code: true } },
+        assignedTeacher: { select: { id: true, fullName: true, isArchived: true, learningCenterId: true } },
+      },
+    });
+    if (!learner) return res.status(404).json({ error: 'Learner not found.' });
+    if (!learner.isArchived) return res.status(400).json({ error: 'Learner is not archived.' });
+
+    const activeSy = await getActiveSchoolYear();
+    if (!activeSy) {
+      return res.status(400).json({ error: 'No active school year found. Please activate a school year first.' });
+    }
+
+    // Validate Learning Center
+    const rawCenterId =
+      req.body?.learningCenterId !== undefined && req.body.learningCenterId !== ''
+        ? parseInt(req.body.learningCenterId, 10)
+        : learner.learningCenterId;
+
+    const validCenter = rawCenterId && !isNaN(rawCenterId)
+      ? await prisma.learningCenter.findUnique({ where: { id: rawCenterId } })
+      : null;
+
+    if (!validCenter || String(validCenter.status || 'active').toLowerCase() === 'inactive') {
+      return res.status(400).json({
+        error: 'The previous learning center is no longer valid. Please select a valid learning center to restore this learner.',
+        requiresAssignment: true,
+      });
+    }
+
+    // Validate ALS Level
+    let targetLevel = learner.level || 'JUNIOR';
+    if (req.body?.level) {
+      const upper = String(req.body.level).toUpperCase().trim();
+      if (upper === 'ELEMENTARY' || upper.includes('ELEM')) {
+        targetLevel = 'ELEMENTARY';
+      } else if (upper === 'JUNIOR' || upper.includes('JUN') || upper.includes('JHS')) {
+        targetLevel = 'JUNIOR';
+      }
+    }
+
+    // Validate Assigned Teacher (must exist and NOT be archived)
+    const rawTeacherId =
+      req.body?.assignedTeacherId !== undefined && req.body.assignedTeacherId !== ''
+        ? parseInt(req.body.assignedTeacherId, 10)
+        : learner.assignedTeacherId;
+
+    let validTeacher = null;
+    if (rawTeacherId && !isNaN(rawTeacherId)) {
+      validTeacher = await prisma.teacher.findUnique({
+        where: { id: rawTeacherId },
+        select: { id: true, fullName: true, isArchived: true, learningCenterId: true },
+      });
+    }
+
+    if (!validTeacher || validTeacher.isArchived) {
+      return res.status(400).json({
+        error: 'The previous assigned teacher is no longer available or is archived. Please select a valid teacher before restoring this learner.',
+        requiresAssignment: true,
+      });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const restoredLearner = await tx.learner.update({
+        where: { id },
+        data: {
+          isArchived: false,
+          archivedAt: null,
+          archivedBy: null,
+          learningCenterId: validCenter.id,
+          level: targetLevel,
+          assignedTeacherId: validTeacher.id,
+        },
+        include: {
+          user: { select: { username: true, email: true, status: true, profilePhoto: true } },
+          learningCenter: { select: { id: true, name: true, code: true } },
+          assignedTeacher: { select: { id: true, fullName: true } },
+        },
+      });
+
+      // Upsert current active SY enrollment (preventing duplicate enrollment records, never altering past SYs)
+      await tx.learnerSchoolYearAssignment.upsert({
+        where: {
+          learnerId_schoolYearId: {
+            learnerId: id,
+            schoolYearId: activeSy.id,
+          },
+        },
+        create: {
+          learnerId: id,
+          schoolYearId: activeSy.id,
+          learningCenterId: validCenter.id,
+          teacherId: validTeacher.id,
+          level: targetLevel,
+          enrollmentStatus: restoredLearner.status === 'Inactive' ? 'Inactive' : 'Active',
+        },
+        update: {
+          learningCenterId: validCenter.id,
+          teacherId: validTeacher.id,
+          level: targetLevel,
+          enrollmentStatus: restoredLearner.status === 'Inactive' ? 'Inactive' : 'Active',
+        },
+      });
+
+      // Clear archive session invalidation so learner can log in again
+      await tx.systemSetting.deleteMany({
+        where: { key: `session_invalidated_at_${learner.userId}` },
+      });
+
+      return restoredLearner;
+    });
+
+    res.json({
+      message: 'Learner restored successfully.',
+      learner: formatLearner(updated),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
 // GET /api/learners/:id
 // Get a single learner
 // ---------------------
@@ -637,7 +940,14 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid learner ID' });
     }
 
-    const resolvedSy = req.query.schoolYearId ? await resolveSchoolYear(req.query.schoolYearId) : null;
+    let resolvedSy = null;
+    if (req.query.schoolYearId !== undefined && req.query.schoolYearId !== null && String(req.query.schoolYearId).trim() !== '') {
+      const { schoolYear, error: syError, status: syStatus } = await validateSchoolYearParam(req.query.schoolYearId);
+      if (syError) {
+        return res.status(syStatus).json({ error: syError });
+      }
+      resolvedSy = schoolYear;
+    }
 
     const learner = await prisma.learner.findUnique({
       where: { id },
@@ -659,22 +969,34 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
       return res.status(404).json({ error: 'Learner not found' });
     }
 
-    // Role security check: Teacher can inspect their current or historical assigned learner
+    const syAssign = resolvedSy
+      ? await prisma.learnerSchoolYearAssignment.findUnique({
+          where: {
+            learnerId_schoolYearId: { learnerId: id, schoolYearId: resolvedSy.id },
+          },
+          include: {
+            learningCenter: true,
+            teacher: true,
+          },
+        })
+      : null;
+
+    // Role security check: Teacher can inspect learners assigned to them for the requested school year
     if (req.user && req.user.role === 'TEACHER') {
       const currentTeacherId = req.user.profileId;
-      let isAuthorized = learner.assignedTeacherId === currentTeacherId;
-      if (!isAuthorized) {
-        const syWhere = { learnerId: id, teacherId: currentTeacherId };
-        if (resolvedSy) syWhere.schoolYearId = resolvedSy.id;
-        const historicalAssign = await prisma.learnerSchoolYearAssignment.findFirst({
-          where: syWhere,
-          select: { id: true },
-        });
-        isAuthorized = Boolean(historicalAssign);
+      let isAuthorized = false;
+      if (resolvedSy && isArchivedSchoolYear(resolvedSy)) {
+        // Strict per-school-year authorization for archived school years
+        isAuthorized = Boolean(syAssign && syAssign.teacherId === currentTeacherId);
+      } else if (resolvedSy && syAssign) {
+        isAuthorized = syAssign.teacherId === currentTeacherId;
+      } else {
+        // Active school year: enforce current assignment only (previous teacher loses current access)
+        isAuthorized = learner.assignedTeacherId === currentTeacherId;
       }
       if (!isAuthorized) {
         return res.status(403).json({
-          error: 'Access denied. You cannot view learners assigned to another teacher.',
+          error: 'Access denied. You are not authorized to view this learner for the selected school year.',
         });
       }
     }
@@ -687,19 +1009,11 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
     }
 
     if (resolvedSy) {
-      const syAssign = await prisma.learnerSchoolYearAssignment.findUnique({
-        where: {
-          learnerId_schoolYearId: { learnerId: id, schoolYearId: resolvedSy.id },
-        },
-        include: {
-          learningCenter: true,
-          teacher: true,
-        },
-      });
       if (syAssign) {
-        return res.json(
-          formatLearner({
+        return res.json({
+          ...formatLearner({
             ...learner,
+            status: syAssign.enrollmentStatus || learner.status,
             level: syAssign.level,
             learningCenterId: syAssign.learningCenterId,
             learningCenter: syAssign.learningCenter,
@@ -707,8 +1021,32 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
             assignedTeacher: syAssign.teacher,
             continuationStatus: syAssign.continuationStatus,
             schoolYearId: syAssign.schoolYearId,
-          })
-        );
+          }),
+          schoolYearId: resolvedSy.id,
+          schoolYearName: resolvedSy.name,
+          schoolYearStatus: resolvedSy.status,
+        });
+      }
+      // For ARCHIVED school years with no historical assignment, NEVER silently substitute current assignment
+      if (isArchivedSchoolYear(resolvedSy)) {
+        return res.json({
+          ...formatLearner({
+            ...learner,
+            level: null,
+            learningCenterId: null,
+            learningCenter: null,
+            assignedTeacherId: null,
+            assignedTeacher: null,
+          }),
+          level: 'Unavailable',
+          learningCenter: 'Unavailable',
+          assignedTeacher: 'Unavailable',
+          teacher: 'Unavailable',
+          schoolYearId: resolvedSy.id,
+          schoolYearName: resolvedSy.name,
+          schoolYearStatus: resolvedSy.status,
+          historicalAssignmentUnavailable: true,
+        });
       }
     }
 
@@ -724,6 +1062,19 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
 // ---------------------
 router.post('/', optionalAuth, async (req, res, next) => {
   try {
+    const requestedSyId = req.body.schoolYearId ?? req.query.schoolYearId;
+    let activeTargetSy = null;
+    if (requestedSyId !== undefined && requestedSyId !== null && String(requestedSyId).trim() !== '') {
+      const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(requestedSyId);
+      if (syErr) return res.status(sySt).json({ error: syErr });
+      if (reqSy && reqSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Archived school years are view-only. Learners cannot be added under an archived school year.',
+        });
+      }
+      activeTargetSy = reqSy;
+    }
+
     let {
       lrn,
       fullName,
@@ -794,21 +1145,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
       return res.status(404).json({ error: 'Selected learning center does not exist' });
     }
 
-    // 3. Validate Assigned Teacher (if provided)
-    let parsedTeacherId = null;
-    if (assignedTeacherId) {
-      parsedTeacherId = parseInt(assignedTeacherId, 10);
-      if (!isNaN(parsedTeacherId)) {
-        const teacherExists = await prisma.teacher.findUnique({
-          where: { id: parsedTeacherId },
-        });
-        if (!teacherExists) {
-          return res.status(404).json({ error: 'Selected assigned teacher does not exist' });
-        }
-      }
-    }
-
-    // 4. Map ALS Level to enum (AlsLevel: ELEMENTARY | JUNIOR)
+    // 3. Map ALS Level to enum (AlsLevel: ELEMENTARY | JUNIOR)
     let alsLevel = 'JUNIOR';
     const normLevel = (level || '').toLowerCase();
     if (normLevel.includes('elem')) {
@@ -817,6 +1154,21 @@ router.post('/', optionalAuth, async (req, res, next) => {
       alsLevel = 'JUNIOR';
     } else {
       alsLevel = 'JUNIOR';
+    }
+
+    // 4. Validate Assigned Teacher (if provided) against Learning Center, ALS Level, Active status, and active School Year
+    let parsedTeacherId = null;
+    if (assignedTeacherId !== undefined && assignedTeacherId !== null && String(assignedTeacherId).trim() !== '') {
+      const teacherCheck = await validateAssignedTeacherForLearner({
+        teacherId: assignedTeacherId,
+        learningCenterId: parsedCenterId,
+        level: alsLevel,
+        schoolYear: activeTargetSy,
+      });
+      if (teacherCheck.error) {
+        return res.status(teacherCheck.status).json({ error: teacherCheck.error });
+      }
+      parsedTeacherId = teacherCheck.teacherId;
     }
 
     const cleanFirst = firstName.trim();
@@ -932,6 +1284,8 @@ router.post('/', optionalAuth, async (req, res, next) => {
           });
           tAssignId = tAssign?.id || null;
         }
+        const initialEnrollStatus =
+          String(learnerStatus || 'Active').trim().toLowerCase() === 'inactive' ? 'Inactive' : 'Active';
         await tx.learnerSchoolYearAssignment.create({
           data: {
             learnerId: newLearner.id,
@@ -940,8 +1294,8 @@ router.post('/', optionalAuth, async (req, res, next) => {
             teacherId: parsedTeacherId,
             teacherAssignmentId: tAssignId,
             level: alsLevel,
-            enrollmentStatus: 'Active',
-            continuationStatus: 'CONTINUING',
+            enrollmentStatus: initialEnrollStatus,
+            continuationStatus: initialEnrollStatus === 'Inactive' ? 'INACTIVE_DROPPED' : 'CONTINUING',
           },
         });
       }
@@ -978,6 +1332,38 @@ router.post('/', optionalAuth, async (req, res, next) => {
 });
 
 // ---------------------
+// GET /api/learners/:id/reassignment-history
+// Retrieve reassignment audit history for a learner (Admin or currently assigned Teacher)
+// ---------------------
+router.get('/:id/reassignment-history', authenticate, requireRole(['ADMIN', 'TEACHER']), async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ error: 'Invalid learner ID' });
+    }
+
+    const learner = await prisma.learner.findUnique({
+      where: { id },
+      select: { id: true, assignedTeacherId: true },
+    });
+    if (!learner) {
+      return res.status(404).json({ error: 'Learner not found' });
+    }
+
+    if (req.user.role === 'TEACHER' && Number(learner.assignedTeacherId) !== Number(req.user.profileId)) {
+      return res.status(403).json({
+        error: 'Access denied. You are not authorized to view reassignment history for this learner.',
+      });
+    }
+
+    const history = readReassignmentHistory(id);
+    res.json(history);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
 // PUT /api/learners/:id
 // Update a learner (Admin only)
 // ---------------------
@@ -986,6 +1372,19 @@ router.put('/:id', optionalAuth, async (req, res, next) => {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) {
       return res.status(400).json({ error: 'Invalid learner ID' });
+    }
+
+    const requestedSyId = req.body.schoolYearId ?? req.query.schoolYearId;
+    let activeTargetSy = null;
+    if (requestedSyId !== undefined && requestedSyId !== null && String(requestedSyId).trim() !== '') {
+      const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(requestedSyId);
+      if (syErr) return res.status(sySt).json({ error: syErr });
+      if (reqSy && reqSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Archived school years are view-only. Learners cannot be edited under an archived school year.',
+        });
+      }
+      activeTargetSy = reqSy;
     }
 
     const {
@@ -1005,7 +1404,15 @@ router.put('/:id', optionalAuth, async (req, res, next) => {
 
     const existing = await prisma.learner.findUnique({
       where: { id },
-      include: { user: true },
+      include: {
+        user: true,
+        learningCenter: true,
+        assignedTeacher: {
+          include: {
+            user: { select: { username: true } },
+          },
+        },
+      },
     });
 
     if (!existing) {
@@ -1045,7 +1452,10 @@ router.put('/:id', optionalAuth, async (req, res, next) => {
     if (learningCenterId) updateData.learningCenterId = parseInt(learningCenterId, 10);
 
     if (assignedTeacherId !== undefined) {
-      updateData.assignedTeacherId = assignedTeacherId ? parseInt(assignedTeacherId, 10) : null;
+      updateData.assignedTeacherId =
+        assignedTeacherId !== null && String(assignedTeacherId).trim() !== ''
+          ? parseInt(assignedTeacherId, 10)
+          : null;
     }
 
     if (level) {
@@ -1054,6 +1464,27 @@ router.put('/:id', optionalAuth, async (req, res, next) => {
       } else if (level === 'JUNIOR' || level === 'A&E Junior' || level === 'A&E Junior High' || String(level).toUpperCase().includes('JUN')) {
         updateData.level = 'JUNIOR';
       }
+    }
+
+    // Validate Assigned Teacher against effective Learning Center, ALS Level, Active status, and active School Year
+    const effectiveCenterId = updateData.learningCenterId ?? existing.learningCenterId;
+    const effectiveLevel = updateData.level ?? existing.level;
+    const effectiveTeacherId =
+      assignedTeacherId !== undefined ? updateData.assignedTeacherId : existing.assignedTeacherId;
+    const assignmentFieldsTouched =
+      assignedTeacherId !== undefined || learningCenterId !== undefined || level !== undefined;
+
+    if (assignmentFieldsTouched && effectiveTeacherId !== null && effectiveTeacherId !== undefined) {
+      const teacherCheck = await validateAssignedTeacherForLearner({
+        teacherId: effectiveTeacherId,
+        learningCenterId: effectiveCenterId,
+        level: effectiveLevel,
+        schoolYear: activeTargetSy,
+      });
+      if (teacherCheck.error) {
+        return res.status(teacherCheck.status).json({ error: teacherCheck.error });
+      }
+      updateData.assignedTeacherId = teacherCheck.teacherId;
     }
 
     if (status) {
@@ -1179,14 +1610,45 @@ router.put('/:id', optionalAuth, async (req, res, next) => {
       return updatedLearner;
     });
 
+    // Record Learner Reassignment History whenever Assigned Teacher changes
+    const prevTeacherId = existing.assignedTeacherId || null;
+    const nextTeacherId = updated.assignedTeacherId || null;
+    if (Number(prevTeacherId || 0) !== Number(nextTeacherId || 0)) {
+      const syForHistory = activeTargetSy || (await getActiveSchoolYear());
+      const nextTeacherUser = nextTeacherId
+        ? await prisma.teacher.findUnique({
+            where: { id: nextTeacherId },
+            include: { user: { select: { username: true } } },
+          })
+        : null;
+
+      recordLearnerReassignment({
+        learnerId: id,
+        learnerName: formatLearnerName(updated),
+        lrn: updated.lrn || '',
+        previousTeacherId: prevTeacherId,
+        previousTeacherName: existing.assignedTeacher?.fullName || null,
+        previousTeacherUsername: existing.assignedTeacher?.user?.username || null,
+        newTeacherId: nextTeacherId,
+        newTeacherName: nextTeacherUser?.fullName || updated.assignedTeacher?.fullName || null,
+        newTeacherUsername: nextTeacherUser?.user?.username || null,
+        schoolYearId: syForHistory?.id || null,
+        schoolYearName: syForHistory?.name || '',
+        learningCenterId: updated.learningCenterId || null,
+        learningCenterName: updated.learningCenter?.name || '',
+        reassignedByAdminId: req.user?.userId || req.user?.id || null,
+        reassignedByName: req.user?.adminProfile?.fullName || req.user?.username || 'ALS District Coordinator',
+      });
+    }
+
     // Notify assigned teacher if teacher assignment was changed
     if (
-      updateData.assignedTeacherId &&
-      updateData.assignedTeacherId !== existing.assignedTeacherId
+      updated.assignedTeacherId &&
+      updated.assignedTeacherId !== existing.assignedTeacherId
     ) {
       notifyLearnerAssigned({
         learnerId: id,
-        teacherId: updateData.assignedTeacherId,
+        teacherId: updated.assignedTeacherId,
         assignedByName: req.user?.adminProfile?.fullName || 'District Coordinator',
       }).catch((e) => console.error('[Learners] notifyLearnerAssigned error:', e));
     }
@@ -1206,6 +1668,17 @@ router.delete('/:id', async (req, res, next) => {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) {
       return res.status(400).json({ error: 'Invalid learner ID' });
+    }
+
+    const requestedSyId = req.query.schoolYearId ?? req.body?.schoolYearId;
+    if (requestedSyId !== undefined && requestedSyId !== null && String(requestedSyId).trim() !== '') {
+      const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(requestedSyId);
+      if (syErr) return res.status(sySt).json({ error: syErr });
+      if (reqSy && reqSy.status !== 'ACTIVE') {
+        return res.status(403).json({
+          error: 'Archived school years are view-only. Learners cannot be deleted under an archived school year.',
+        });
+      }
     }
 
     const learner = await prisma.learner.findUnique({

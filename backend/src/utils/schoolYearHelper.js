@@ -18,6 +18,62 @@ export async function resolveSchoolYear(requestedSchoolYearId) {
   return getActiveSchoolYear();
 }
 
+/**
+ * Strictly validates an explicit schoolYearId query/body parameter.
+ * - If omitted/empty, falls back to the currently ACTIVE school year.
+ * - If provided, parses and verifies it exists in the database; returns { error, status } if invalid/missing.
+ */
+export async function validateSchoolYearParam(requestedSchoolYearId) {
+  if (requestedSchoolYearId !== undefined && requestedSchoolYearId !== null && String(requestedSchoolYearId).trim() !== '') {
+    const raw = String(requestedSchoolYearId).trim();
+    if (!/^\d+$/.test(raw)) {
+      return { schoolYear: null, error: 'Invalid school year ID.', status: 400 };
+    }
+    const parsed = parseInt(raw, 10);
+    const found = await prisma.schoolYear.findUnique({ where: { id: parsed } });
+    if (!found) {
+      return { schoolYear: null, error: 'Selected school year not found.', status: 404 };
+    }
+    return { schoolYear: found, error: null, status: 200 };
+  }
+  const active = await getActiveSchoolYear();
+  return { schoolYear: active, error: null, status: 200 };
+}
+
+/**
+ * Resolves the actual SchoolYear record associated with an AF2 or LearnerProgress record.
+ * Used for server-side mutation protection so archived records can never be modified or deleted.
+ */
+export async function resolveActualRecordSchoolYear(record) {
+  if (!record) return null;
+  const candidateId = record.completedSchoolYearId ?? record.schoolYearId ?? record.module?.schoolYearId ?? null;
+  if (candidateId != null && candidateId !== '') {
+    const parsed = parseInt(String(candidateId), 10);
+    if (!isNaN(parsed)) {
+      const sy = await prisma.schoolYear.findUnique({ where: { id: parsed } });
+      if (sy) return sy;
+    }
+  }
+
+  // Fallback for legacy records without schoolYearId: match by date against all school years
+  const dateVal = record.dateFinished || record.dateCompleted || record.dateStarted || record.completedAt || record.createdAt || null;
+  if (dateVal) {
+    const ts = new Date(dateVal).getTime();
+    if (!isNaN(ts)) {
+      const allSys = await prisma.schoolYear.findMany({ orderBy: { startDate: 'desc' } });
+      for (const sy of allSys) {
+        const startTs = sy.startDate ? new Date(sy.startDate).getTime() : null;
+        const endTs = sy.endDate ? new Date(sy.endDate).getTime() + 86400000 - 1 : null;
+        if ((startTs == null || ts >= startTs) && (endTs == null || ts <= endTs)) {
+          return sy;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 export function isArchivedSchoolYear(schoolYear) {
   return schoolYear?.status === 'ARCHIVED';
 }

@@ -70,6 +70,14 @@ function ensureDefaultSelection() {
   if (!props.modelValue && activeOption.value) {
     emit('update:modelValue', String(activeOption.value.id));
     emit('change', activeOption.value);
+  } else if (props.modelValue) {
+    const matched = displayOptions.value.find((s) => String(s.id) === String(props.modelValue));
+    if (matched) {
+      emit('change', matched);
+    } else if (activeOption.value) {
+      emit('update:modelValue', String(activeOption.value.id));
+      emit('change', activeOption.value);
+    }
   }
 }
 

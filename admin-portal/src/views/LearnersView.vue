@@ -1,17 +1,5 @@
 <template>
   <div class="page-container">
-    <!-- Toast notifications -->
-    <div class="toast-container">
-      <div
-        v-for="toast in toasts"
-        :key="toast.id"
-        class="toast"
-        :class="[`toast-${toast.type}`, { 'toast-exit': toast.exiting }]"
-      >
-        {{ toast.message }}
-      </div>
-    </div>
-
     <!-- Standardized Page Header -->
     <PageHeader
       title="Learners"
@@ -22,12 +10,22 @@
       ]"
     >
       <template #actions>
-        <button class="btn btn-primary" @click="openAddModal">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-          </svg>
-          <span>Add Learner</span>
-        </button>
+        <div v-if="!isArchivedSchoolYear" class="header-action-group">
+          <router-link to="/dashboard/learners/archive" class="btn btn-archive-outline">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="21 8 21 21 3 21 3 8" />
+              <rect x="1" y="3" width="22" height="5" rx="1" />
+              <line x1="10" y1="12" x2="14" y2="12" />
+            </svg>
+            <span>Archive</span>
+          </router-link>
+          <button class="btn btn-primary" @click="openAddModal">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span>Add Learner</span>
+          </button>
+        </div>
       </template>
     </PageHeader>
 
@@ -36,7 +34,7 @@
       <div class="std-filter-row">
         <SchoolYearFilter
           v-model="selectedSchoolYearId"
-          @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+          @active-loaded="onActiveSchoolYearLoaded"
           @change="onSchoolYearChange"
         />
 
@@ -142,12 +140,12 @@
                       <circle cx="12" cy="12" r="3"/>
                     </svg>
                   </button>
-                  <button type="button" class="btn-icon btn-icon-edit" title="Edit" aria-label="Edit Learner" @click="openEditModal(learner)">
+                  <button v-if="!isArchivedSchoolYear" type="button" class="btn-icon btn-icon-edit" title="Edit" aria-label="Edit Learner" @click="openEditModal(learner)">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
                     </svg>
                   </button>
-                  <button type="button" class="btn-icon btn-icon-danger" title="Delete" aria-label="Delete Learner" @click="openDeleteModal(learner)">
+                  <button v-if="!isArchivedSchoolYear" type="button" class="btn-icon btn-icon-danger" title="Delete Learner" aria-label="Delete Learner" @click="openArchiveModal(learner)">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="3 6 5 6 21 6"/>
                       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -175,7 +173,7 @@
     </div>
 
     <!-- Register New Learner Modal -->
-    <div v-if="showAddModal" class="modal-overlay" @click.self="closeAddModal">
+    <div v-if="showAddModal && !isArchivedSchoolYear" class="modal-overlay" @click.self="closeAddModal">
       <div class="modal modal-register-learner">
         <!-- Fixed Modal Header -->
         <div class="modal-header-fixed">
@@ -379,22 +377,52 @@
                 <label class="field-label" for="learner-teacher">
                   Assigned Teacher
                 </label>
-                <div class="select-wrapper">
-                  <select
-                    id="learner-teacher"
-                    v-model="learnerForm.assignedTeacherId"
-                    class="field-select"
-                  >
-                    <option value="">-- No Assigned Teacher (Unassigned) --</option>
-                    <option
-                      v-for="t in teachers"
-                      :key="t.id"
-                      :value="t.id"
+
+                <!-- Disabled until both Learning Center and ALS Level are selected -->
+                <template v-if="!hasCenterAndLevel">
+                  <div class="select-wrapper">
+                    <select
+                      id="learner-teacher"
+                      class="field-select field-input--disabled"
+                      disabled
                     >
-                      {{ t.fullName || t.name }} ({{ t.learningCenter || 'CLC' }})
-                    </option>
-                  </select>
-                </div>
+                      <option value="" selected>Select Learning Center and ALS Level first.</option>
+                    </select>
+                  </div>
+                </template>
+
+                <!-- Selectable dropdown filtered by Learning Center, ALS Level, and active School Year -->
+                <template v-else>
+                  <div class="select-wrapper">
+                    <select
+                      id="learner-teacher"
+                      v-model="learnerForm.assignedTeacherId"
+                      class="field-select"
+                    >
+                      <option value="">-- No Assigned Teacher (Unassigned) --</option>
+                      <option
+                        v-if="eligibleTeachers.length === 0"
+                        value=""
+                        disabled
+                      >
+                        No teacher assigned to the selected Learning Center and ALS Level.
+                      </option>
+                      <option
+                        v-for="t in eligibleTeachers"
+                        :key="t.id"
+                        :value="t.id"
+                      >
+                        {{ t.fullName || t.name }}
+                      </option>
+                    </select>
+                  </div>
+                  <span
+                    v-if="eligibleTeachers.length === 0"
+                    class="field-helper-text field-helper-text--warning"
+                  >
+                    No teacher assigned to the selected Learning Center and ALS Level.
+                  </span>
+                </template>
               </div>
 
               <div class="field-group">
@@ -568,76 +596,86 @@
       </div>
     </div>
 
-    <!-- Delete Confirmation Modal -->
-    <DeleteConfirmModal
-      :show="showDeleteModal"
-      title="Delete Learner"
-      :item-name="deletingLearner?.name || deletingLearner?.fullName || ''"
-      :loading="deleting"
-      @confirm="confirmDeleteLearner"
-      @cancel="closeDeleteModal"
+    <!-- Delete Confirmation Modal (Soft Delete -> Archive) -->
+    <AccountActionConfirmModal
+      :show="showArchiveModal"
+      variant="delete"
+      title="Delete Learner?"
+      message="Are you sure you want to delete this learner? The learner will be moved to the Archive and can be restored when needed."
+      cancel-text="Cancel"
+      confirm-text="Delete Learner"
+      loading-text="Deleting…"
+      :loading="archiving"
+      @confirm="confirmArchiveLearner"
+      @cancel="closeArchiveModal"
     />
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
 import { useToast } from '../composables/useToast.js';
-import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
+import AccountActionConfirmModal from '../components/AccountActionConfirmModal.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import { getLearningCenters } from '../api/learningCenters.js';
-import { getLearners, registerLearner, updateLearner, deleteLearner } from '../api/learners.js';
+import { getLearners, registerLearner, updateLearner, archiveLearner } from '../api/learners.js';
 import { getTeachers } from '../api/teachers.js';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
+import { formatAlsLevel } from '../utils/alsFormatters.js';
 
 const route = useRoute();
+const router = useRouter();
 
-function formatAlsLevel(val) {
-  if (!val) return '—';
-  const s = String(val).toUpperCase();
-  if (s.includes('ELEM')) return 'A&E Elementary';
-  if (s.includes('JUN') || s.includes('LOWER_SEC') || s.includes('SEC')) return 'A&E Junior High';
-  return String(val).trim();
+// Archive Modal state
+const showArchiveModal = ref(false);
+const archivingLearner = ref(null);
+const archiving = ref(false);
+
+function openArchiveModal(learner) {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    return;
+  }
+  archivingLearner.value = learner;
+  showArchiveModal.value = true;
 }
 
-// Delete Modal state
-const showDeleteModal = ref(false);
-const deletingLearner = ref(null);
-const deleting = ref(false);
-
-function openDeleteModal(learner) {
-  deletingLearner.value = learner;
-  showDeleteModal.value = true;
+function closeArchiveModal() {
+  if (archiving.value) return;
+  showArchiveModal.value = false;
+  archivingLearner.value = null;
 }
 
-function closeDeleteModal() {
-  if (deleting.value) return;
-  showDeleteModal.value = false;
-  deletingLearner.value = null;
-}
-
-async function confirmDeleteLearner() {
-  if (!deletingLearner.value) return;
-  deleting.value = true;
-  const name = deletingLearner.value.name || deletingLearner.value.fullName || 'Learner';
-  const id = deletingLearner.value.id;
+async function confirmArchiveLearner() {
+  if (!archivingLearner.value) return;
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    showArchiveModal.value = false;
+    archivingLearner.value = null;
+    return;
+  }
+  archiving.value = true;
+  const id = archivingLearner.value.id;
   try {
-    await deleteLearner(id);
-    showToast(`Learner "${name}" deleted successfully.`);
-    showDeleteModal.value = false;
-    deletingLearner.value = null;
+    const payload = selectedSchoolYearId.value ? { schoolYearId: Number(selectedSchoolYearId.value) } : {};
+    await archiveLearner(id, payload);
+    showToast('Learner deleted successfully and moved to the Archive.');
+    showArchiveModal.value = false;
+    archivingLearner.value = null;
     await loadLearners();
   } catch (err) {
-    console.error('Failed to delete learner:', err);
+    console.error('Failed to archive learner:', err);
     showToast(
-      err.response?.data?.error || `Failed to delete learner "${name}".`,
+      err.response?.data?.error || 'Failed to archive learner. Please try again.',
       'error'
     );
+    showArchiveModal.value = false;
+    archivingLearner.value = null;
   } finally {
-    deleting.value = false;
+    archiving.value = false;
   }
 }
 
@@ -726,6 +764,10 @@ function openViewModal(learner) {
 }
 
 function openEditModal(learner) {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    return;
+  }
   editingLearner.value = learner;
   formError.value = '';
 
@@ -763,16 +805,27 @@ function openEditModal(learner) {
   learnerForm.sex = learner.sex || learner.gender || 'Male';
   learnerForm.contactNumber = learner.contactNumber || '';
   learnerForm.address = learner.address || '';
-  learnerForm.learningCenterId = matchedCenter?.id || learningCenters.value[0]?.id || '';
+  isInitializingModal.value = true;
+  learnerForm.learningCenterId = matchedCenter?.id || '';
   learnerForm.assignedTeacherId = learner.assignedTeacherId || '';
   learnerForm.username = learner.username || '';
   learnerForm.level = levelDisplay;
   learnerForm.status = learner.status || 'Active';
   learnerForm.dateRegistered = learner.dateRegistered || getTodayFormatted();
+  // Retain existing assigned teacher only if still eligible for this Learning Center & ALS Level
+  syncAssignedTeacherForSelection({ preserveUnassigned: true });
   showAddModal.value = true;
+  Promise.resolve().then(() => {
+    isInitializingModal.value = false;
+  });
 }
 
 function openAddModal() {
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    return;
+  }
+  isInitializingModal.value = true;
   editingLearner.value = null;
   formError.value = '';
   learnerForm.lrn = '';
@@ -783,13 +836,16 @@ function openAddModal() {
   learnerForm.sex = '';
   learnerForm.contactNumber = '';
   learnerForm.address = '';
-  learnerForm.learningCenterId = learningCenters.value[0]?.id || '';
-  learnerForm.assignedTeacherId = teachers.value[0]?.id || '';
+  learnerForm.learningCenterId = '';
+  learnerForm.assignedTeacherId = '';
   learnerForm.username = '';
   learnerForm.level = '';
   learnerForm.status = 'Active';
   learnerForm.dateRegistered = getTodayFormatted();
   showAddModal.value = true;
+  Promise.resolve().then(() => {
+    isInitializingModal.value = false;
+  });
 }
 
 function closeAddModal() {
@@ -799,13 +855,75 @@ function closeAddModal() {
   formError.value = '';
 }
 
+const isInitializingModal = ref(false);
+
+function normalizeAlsLevelKey(val) {
+  if (!val) return null;
+  const s = String(val).trim().toLowerCase();
+  if (!s) return null;
+  if (s === 'both' || (s.includes('elem') && (s.includes('jun') || s.includes('high') || s.includes('sec')))) {
+    return 'BOTH';
+  }
+  if (s.includes('elem')) return 'ELEMENTARY';
+  if (s.includes('jun') || s.includes('sec') || s.includes('high')) return 'JUNIOR';
+  return null;
+}
+
+const hasCenterAndLevel = computed(() => Boolean(learnerForm.learningCenterId && learnerForm.level));
+
+const eligibleTeachers = computed(() => {
+  if (!hasCenterAndLevel.value) return [];
+  const selectedCenterId = Number(learnerForm.learningCenterId);
+  const selectedLevelKey = normalizeAlsLevelKey(learnerForm.level);
+  if (!selectedCenterId || !selectedLevelKey) return [];
+
+  return teachers.value.filter((t) => {
+    if (t.isArchived) return false;
+    const status = String(t.status || 'Active').trim().toLowerCase();
+    if (status !== 'active') return false;
+    if (Number(t.learningCenterId) !== selectedCenterId) return false;
+
+    const teacherLevelKey = normalizeAlsLevelKey(t.assignedAlsLevel || t.specialization || t.programLevel);
+    if (!teacherLevelKey) return false;
+    return teacherLevelKey === 'BOTH' || teacherLevelKey === selectedLevelKey;
+  });
+});
+
+function syncAssignedTeacherForSelection({ preserveUnassigned = false } = {}) {
+  if (!hasCenterAndLevel.value) {
+    learnerForm.assignedTeacherId = '';
+    return;
+  }
+  const matches = eligibleTeachers.value;
+  const currentId = Number(learnerForm.assignedTeacherId);
+  const stillValid = currentId && matches.some((t) => Number(t.id) === currentId);
+
+  if (matches.length === 0) {
+    learnerForm.assignedTeacherId = '';
+  } else if (matches.length === 1) {
+    if (preserveUnassigned && !currentId) {
+      learnerForm.assignedTeacherId = '';
+    } else {
+      learnerForm.assignedTeacherId = matches[0].id;
+    }
+  } else if (!stillValid) {
+    learnerForm.assignedTeacherId = '';
+  }
+}
+
+// Re-evaluate eligible teachers whenever Learning Center or ALS Level changes
+watch(
+  [() => learnerForm.learningCenterId, () => learnerForm.level],
+  () => {
+    if (isInitializingModal.value) return;
+    syncAssignedTeacherForSelection();
+  }
+);
+
 async function loadCenters() {
   try {
     const { data } = await getLearningCenters();
     learningCenters.value = data;
-    if (learningCenters.value.length > 0 && !learnerForm.learningCenterId) {
-      learnerForm.learningCenterId = learningCenters.value[0].id;
-    }
   } catch (err) {
     console.error('Failed to load learning centers:', err);
   }
@@ -813,26 +931,52 @@ async function loadCenters() {
 
 async function loadTeachers() {
   try {
-    const { data } = await getTeachers();
+    const syId = selectedSchoolYearId.value || activeSchoolYearId.value;
+    const params = syId ? { schoolYearId: syId } : {};
+    const { data } = await getTeachers(params);
     teachers.value = Array.isArray(data) ? data : [];
-    if (teachers.value.length > 0 && !learnerForm.assignedTeacherId && !editingLearner.value) {
-      learnerForm.assignedTeacherId = teachers.value[0].id;
+    if (showAddModal.value) {
+      syncAssignedTeacherForSelection({ preserveUnassigned: Boolean(editingLearner.value) });
     }
   } catch (err) {
     console.error('Failed to load teachers:', err);
   }
 }
 
-const selectedSchoolYearId = ref('');
+const selectedSchoolYearId = ref(route.query.schoolYearId ? String(route.query.schoolYearId) : '');
 const activeSchoolYearId = ref('');
+const activeSchoolYearObj = ref(null);
 const selectedSchoolYearObj = ref(null);
+const isArchivedSchoolYear = computed(() => selectedSchoolYearObj.value?.status === 'ARCHIVED');
+
+function syncSchoolYearQuery(syId) {
+  if (!syId) return;
+  const cur = route.query.schoolYearId ? String(route.query.schoolYearId) : '';
+  if (cur !== String(syId)) {
+    router.replace({ path: route.path, query: { ...route.query, schoolYearId: String(syId) } }).catch(() => {});
+  }
+}
+
+function onActiveSchoolYearLoaded(sy) {
+  activeSchoolYearId.value = String(sy.id);
+  activeSchoolYearObj.value = sy;
+  if (!selectedSchoolYearObj.value && (!selectedSchoolYearId.value || String(selectedSchoolYearId.value) === String(sy.id))) {
+    selectedSchoolYearObj.value = sy;
+  }
+  loadTeachers();
+}
 
 function onSchoolYearChange(syObj) {
-  selectedSchoolYearObj.value = syObj;
+  selectedSchoolYearObj.value = syObj || null;
+  if (syObj?.id) {
+    selectedSchoolYearId.value = String(syObj.id);
+    syncSchoolYearQuery(syObj.id);
+  }
   selectedCenter.value = '';
   selectedLevel.value = '';
   selectedStatus.value = '';
   loadLearners();
+  loadTeachers();
 }
 
 function clearFilters() {
@@ -842,8 +986,11 @@ function clearFilters() {
   selectedStatus.value = '';
   if (activeSchoolYearId.value) {
     selectedSchoolYearId.value = activeSchoolYearId.value;
+    selectedSchoolYearObj.value = activeSchoolYearObj.value;
+    syncSchoolYearQuery(activeSchoolYearId.value);
   }
   loadLearners();
+  loadTeachers();
 }
 
 async function loadLearners() {
@@ -863,6 +1010,11 @@ async function loadLearners() {
 
 async function handleRegisterLearner() {
   formError.value = '';
+  if (isArchivedSchoolYear.value) {
+    showToast('Archived school years are view-only.', 'error');
+    showAddModal.value = false;
+    return;
+  }
 
   // Validations
   if (!learnerForm.firstName.trim()) {
@@ -889,6 +1041,14 @@ async function handleRegisterLearner() {
     formError.value = 'Please select an ALS level.';
     return;
   }
+  if (learnerForm.assignedTeacherId) {
+    const chosenId = Number(learnerForm.assignedTeacherId);
+    const isEligible = eligibleTeachers.value.some((t) => Number(t.id) === chosenId);
+    if (!isEligible) {
+      formError.value = 'Selected teacher does not match the chosen Learning Center and ALS Level.';
+      return;
+    }
+  }
 
   submitting.value = true;
   const first = learnerForm.firstName.trim();
@@ -904,6 +1064,7 @@ async function handleRegisterLearner() {
   }
 
   const payload = {
+    schoolYearId: selectedSchoolYearId.value ? Number(selectedSchoolYearId.value) : undefined,
     lrn: learnerForm.lrn.trim() || undefined,
     firstName: first,
     middleName: middle || null,
@@ -1170,6 +1331,30 @@ onMounted(async () => {
 
 .field-input::placeholder {
   color: #94a3b8;
+}
+
+.field-input--disabled {
+  background: #f8fafc !important;
+  color: #64748b !important;
+  border-color: #e2e8f0 !important;
+  cursor: not-allowed !important;
+}
+
+.field-input--empty-teacher {
+  color: #92400e !important;
+  background: #fffbeb !important;
+  border-color: #fde68a !important;
+}
+
+.field-helper-text {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: #475569;
+  margin-top: 0.1rem;
+}
+
+.field-helper-text--warning {
+  color: #b45309;
 }
 
 .field-date {
@@ -1517,5 +1702,26 @@ onMounted(async () => {
 .std-filter-action :deep(.btn-clear-filters) {
   height: 40px;
   min-height: 40px;
+}
+.header-action-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.btn-archive-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: #ffffff;
+  color: #092440;
+  border: 1px solid #cbd5e1;
+  text-decoration: none;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.btn-archive-outline:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #092440;
 }
 </style>

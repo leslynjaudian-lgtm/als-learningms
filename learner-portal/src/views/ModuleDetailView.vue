@@ -1,7 +1,7 @@
 <template>
-  <MockModuleStudyView :moduleId="$route.params.id" />
+  <ModuleStudyView :moduleId="$route.params.id" />
 </template>
 
 <script setup>
-import MockModuleStudyView from './MockModuleStudyView.vue';
+import ModuleStudyView from './ModuleStudyView.vue';
 </script>

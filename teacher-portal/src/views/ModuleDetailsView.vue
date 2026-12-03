@@ -4388,6 +4388,8 @@ const submissionRecordForm = reactive({
   learningCenter: '',
   learningCenterId: null,
   moduleId: null,
+  learningAreaId: null,
+  moduleCode: '',
   moduleTitle: '',
   strandName: '',
   dateStarted: '',
@@ -4457,9 +4459,13 @@ async function openAddToRecordsModal() {
   submissionRecordForm.learningCenterId =
     sub.learningCenterId || mod.learningCenterId || assignedCenters.value?.[0]?.id || null;
   submissionRecordForm.moduleId = modId ? Number(modId) : null;
+  submissionRecordForm.learningAreaId =
+    mod.learningAreaId || mod.learningArea?.id || sub.learningAreaId || null;
+  submissionRecordForm.moduleCode =
+    mod.learningArea?.code || mod.code || sub.moduleCode || '';
   submissionRecordForm.moduleTitle = mod.title || sub.moduleTitle || '';
   submissionRecordForm.strandName =
-    mod.strand || mod.learningArea?.name || sub.strandName || '';
+    mod.learningArea?.name || mod.strand || sub.strandName || '';
   submissionRecordForm.dateStarted = formatToDateInputString(
     sub.dateStarted || mod.dateStarted || ''
   );
@@ -4509,6 +4515,10 @@ async function openAddToRecordsModal() {
         ctx.learningCenterId || submissionRecordForm.learningCenterId;
       submissionRecordForm.moduleId = ctx.moduleId || submissionRecordForm.moduleId;
       submissionRecordForm.moduleTitle = ctx.moduleTitle || submissionRecordForm.moduleTitle;
+      submissionRecordForm.learningAreaId =
+        ctx.learningAreaId || submissionRecordForm.learningAreaId || null;
+      submissionRecordForm.moduleCode =
+        ctx.moduleCode || submissionRecordForm.moduleCode || '';
       submissionRecordForm.strandName = ctx.strandName || submissionRecordForm.strandName;
       submissionRecordForm.dateStarted =
         ctx.dateStarted || submissionRecordForm.dateStarted || '';
@@ -4607,6 +4617,8 @@ async function saveSubmissionRecordFromReview() {
       submissionRecordForm.learningCenter || assignedCenters.value?.[0]?.name || '',
     learningCenterId: submissionRecordForm.learningCenterId || null,
     moduleId: submissionRecordForm.moduleId || moduleData.value?.id || null,
+    learningAreaId: submissionRecordForm.learningAreaId || moduleData.value?.learningAreaId || null,
+    moduleCode: submissionRecordForm.moduleCode || moduleData.value?.learningArea?.code || '',
     moduleTitle: String(submissionRecordForm.moduleTitle).trim(),
     strandName: submissionRecordForm.strandName || '',
     dateStarted: submissionRecordForm.dateStarted || '',
