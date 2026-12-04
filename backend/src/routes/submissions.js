@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import prisma from '../config/prisma.js';
 import { optionalAuth, authenticate, requireRole } from '../middleware/authMiddleware.js';
 import { handleSubmissionImageUpload } from '../middleware/uploadMiddleware.js';
+import { persistUploadedFileToDb } from '../utils/fileStore.js';
 import { syncLearnerModuleProgress } from '../utils/progressCalculator.js';
 import { notifyActivitySubmitted } from '../services/notificationService.js';
 import { evaluateAndAwardAchievements } from '../services/achievementService.js';
@@ -1026,6 +1027,13 @@ router.post('/upload', optionalAuth, handleSubmissionImageUpload, async (req, re
     if (!req.file) {
       return res.status(400).json({ error: 'Please select a picture to upload (JPG, JPEG, PNG).' });
     }
+
+    await persistUploadedFileToDb({
+      filename: `submissions/${req.file.filename}`,
+      originalName: req.file.originalname,
+      mimeType: req.file.mimetype,
+      filePath: req.file.path,
+    });
 
     const fileUrl = `/uploads/submissions/${req.file.filename}`;
     res.status(201).json({

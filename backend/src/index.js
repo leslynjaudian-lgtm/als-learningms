@@ -14,7 +14,7 @@ import {
   ensureLocalTranslationServiceStarted,
   stopLocalTranslationService,
 } from './services/translationService.js';
-import { resolveOrRestoreModuleFile } from './utils/fileStore.js';
+import { resolveOrRestoreUploadFile } from './utils/fileStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,7 +56,7 @@ if (fs.existsSync(bundledModulesDir)) {
 }
 app.use('/uploads', async (req, res) => {
   try {
-    const resolvedPath = await resolveOrRestoreModuleFile(req.path);
+    const resolvedPath = await resolveOrRestoreUploadFile(req.path);
     if (resolvedPath && fs.existsSync(resolvedPath)) {
       return res.sendFile(resolvedPath);
     }

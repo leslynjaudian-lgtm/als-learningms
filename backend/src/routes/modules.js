@@ -1026,7 +1026,6 @@ router.get('/:id/download', authenticate, async (req, res, next) => {
       include: {
         learningArea: true,
         assignments: true,
-        pages: { select: { id: true, pageNumber: true, content: true } },
         pages: { orderBy: { pageNumber: 'asc' }, take: 1 },
       },
     });
@@ -1064,7 +1063,10 @@ router.get('/:id/download', authenticate, async (req, res, next) => {
         });
       }
     } else if (req.user.role === 'TEACHER') {
-      if (mod.teacherId !== req.user.profileId) {
+      const allowedTeacherIds = [req.user.profileId, req.user.userId, req.user.id]
+        .filter((v) => v != null && !isNaN(Number(v)))
+        .map(Number);
+      if (!allowedTeacherIds.includes(Number(mod.teacherId))) {
         return res.status(403).json({
           error: 'You are not authorized to download this learning module.',
         });
@@ -1074,16 +1076,29 @@ router.get('/:id/download', authenticate, async (req, res, next) => {
     const rawFileUrl = String(mod.fileUrl || mod.pages?.[0]?.mediaUrl || '').trim();
     if (!rawFileUrl) {
       return res.status(404).json({
-        error: 'No PDF file is attached to this learning module.',
+        error: 'No learning material file is attached to this module.',
       });
     }
 
     const cleanUrlPath = rawFileUrl.split('?')[0].split('#')[0];
     const safeBasename = path.basename(cleanUrlPath);
+    const ext = path.extname(safeBasename).toLowerCase();
 
-    if (!safeBasename || !safeBasename.toLowerCase().endsWith('.pdf')) {
+    const MIME_BY_EXT = {
+      '.pdf': 'application/pdf',
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.webp': 'image/webp',
+      '.gif': 'image/gif',
+      '.doc': 'application/msword',
+      '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    };
+
+    const resolvedMimeType = MIME_BY_EXT[ext];
+    if (!safeBasename || !resolvedMimeType) {
       return res.status(400).json({
-        error: 'The learning material for this module is not a PDF document.',
+        error: 'The learning material for this module has an unsupported file type.',
       });
     }
 
@@ -1091,28 +1106,30 @@ router.get('/:id/download', authenticate, async (req, res, next) => {
 
     if (!resolvedFilePath) {
       return res.status(404).json({
-        error: 'The PDF file for this module could not be found on the server.',
+        error: 'The learning material file for this module could not be found on the server.',
       });
     }
 
-    // Verify the file is a valid PDF document (%PDF- header)
-    const fd = fs.openSync(resolvedFilePath, 'r');
-    const headerBuf = Buffer.alloc(5);
-    const bytesRead = fs.readSync(fd, headerBuf, 0, 5, 0);
-    fs.closeSync(fd);
+    // Verify PDF files have a valid %PDF- header
+    if (ext === '.pdf') {
+      const fd = fs.openSync(resolvedFilePath, 'r');
+      const headerBuf = Buffer.alloc(5);
+      const bytesRead = fs.readSync(fd, headerBuf, 0, 5, 0);
+      fs.closeSync(fd);
 
-    if (bytesRead < 5 || headerBuf.toString('ascii') !== '%PDF-') {
-      return res.status(422).json({
-        error: 'The stored module file is not a valid PDF document.',
-      });
+      if (bytesRead < 5 || headerBuf.toString('ascii') !== '%PDF-') {
+        return res.status(422).json({
+          error: 'The stored module file is not a valid PDF document.',
+        });
+      }
     }
 
     const stat = fs.statSync(resolvedFilePath);
-    const downloadFileName = buildReadablePdfFilename(mod);
+    const downloadFileName = ext === '.pdf' ? buildReadablePdfFilename(mod) : safeBasename;
     const isInline = req.query.inline === '1' || req.query.inline === 'true';
     const dispositionType = isInline ? 'inline' : 'attachment';
 
-    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Type', resolvedMimeType);
     res.setHeader('Content-Length', stat.size);
     res.setHeader(
       'Content-Disposition',

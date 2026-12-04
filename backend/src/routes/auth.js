@@ -4,6 +4,7 @@ import prisma from '../config/prisma.js';
 import { signToken } from '../config/jwt.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { handleProfilePhotoUpload } from '../middleware/uploadMiddleware.js';
+import { persistUploadedFileToDb } from '../utils/fileStore.js';
 import { getActiveSchoolYear } from '../utils/schoolYearHelper.js';
 
 const router = Router();
@@ -624,6 +625,12 @@ router.put('/profile', authenticate, handleProfilePhotoUpload, async (req, res, 
     }
 
     if (req.file) {
+      await persistUploadedFileToDb({
+        filename: `profile-photos/${req.file.filename}`,
+        originalName: req.file.originalname,
+        mimeType: req.file.mimetype,
+        filePath: req.file.path,
+      });
       userUpdate.profilePhoto = `/uploads/profile-photos/${req.file.filename}`;
     } else if (removePhoto === 'true' || removePhoto === true || profilePhoto === '') {
       userUpdate.profilePhoto = null;

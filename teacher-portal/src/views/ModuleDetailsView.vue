@@ -299,19 +299,19 @@
                     <span class="file-link-path">{{ moduleData.fileUrl }}</span>
                   </div>
 
-                  <a
-                    :href="moduleData.fileUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
                     class="btn-open-material-cta"
+                    :disabled="isOpeningMaterial"
+                    @click="handleOpenModuleMaterial"
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                       <polyline points="15 3 21 3 21 9"/>
                       <line x1="10" y1="14" x2="21" y2="3"/>
                     </svg>
-                    <span>View / Open Material</span>
-                  </a>
+                    <span>{{ isOpeningMaterial ? 'Opening Material...' : 'View / Open Material' }}</span>
+                  </button>
                 </div>
 
                 <div v-else class="component-empty-placeholder">
@@ -2132,6 +2132,8 @@ import AssignModuleToDropdown from '../components/AssignModuleToDropdown.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import AddLearnerRecordModal from '../components/AddLearnerRecordModal.vue';
 import { getModule, updateModule, deleteModule } from '../api/modules.js';
+import { resolveAssetUrl } from '../api/axios.js';
+import { openModuleMaterialInNewTab } from '../utils/materialViewer.js';
 import { useToast } from '../composables/useToast.js';
 import { getLearningAreas } from '../api/learningAreas.js';
 import { getAssignedLearners } from '../api/learners.js';
@@ -2144,6 +2146,24 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
 const route = useRoute();
 const router = useRouter();
 const { showToast } = useToast();
+const isOpeningMaterial = ref(false);
+
+async function handleOpenModuleMaterial() {
+  if (isOpeningMaterial.value) return;
+  isOpeningMaterial.value = true;
+  try {
+    const result = await openModuleMaterialInNewTab({
+      moduleId: moduleData.value?.id || route.params.id,
+      title: moduleData.value?.title || '',
+      fileUrl: moduleData.value?.fileUrl || '',
+    });
+    if (!result.ok && result.error) {
+      showToast(result.error, 'error');
+    }
+  } finally {
+    isOpeningMaterial.value = false;
+  }
+}
 const {
   teacherId,
   teacherName,
@@ -3461,9 +3481,9 @@ function resolveSubmissionImageUrl(url, versionTag = '') {
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
     resolved = url;
   } else if (url.startsWith('/')) {
-    resolved = url;
+    resolved = resolveAssetUrl(url);
   } else {
-    resolved = `/uploads/submissions/${url}`;
+    resolved = resolveAssetUrl(`/uploads/submissions/${url}`);
   }
   if (versionTag && !resolved.startsWith('data:') && !resolved.startsWith('blob:')) {
     const sep = resolved.includes('?') ? '&' : '?';
@@ -6034,17 +6054,25 @@ watch(
   gap: 0.5rem;
   background: var(--btn-primary-bg, #103C78);
   color: #ffffff;
+  border: none;
+  font-family: inherit;
   font-size: 0.85rem;
   font-weight: 600;
   padding: 0.65rem 1.15rem;
   border-radius: 8px;
   text-decoration: none;
+  cursor: pointer;
   flex-shrink: 0;
   transition: all 0.15s ease;
 }
 
-.btn-open-material-cta:hover {
+.btn-open-material-cta:hover:not(:disabled) {
   background: var(--btn-primary-hover, #0D3163);
+}
+
+.btn-open-material-cta:disabled {
+  opacity: 0.7;
+  cursor: wait;
 }
 
 .component-empty-placeholder {

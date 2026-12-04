@@ -185,14 +185,13 @@
 
             <!-- Feed Card Right Actions / File Info -->
             <div class="feed-card-actions">
-              <a
+              <button
                 v-if="item.fileUrl"
-                :href="item.fileUrl"
-                target="_blank"
-                rel="noopener noreferrer"
+                type="button"
                 class="btn-view-material"
                 title="View Learning Material"
-                @click.stop
+                :disabled="openingMaterialId === item.id"
+                @click.stop="handleOpenModuleMaterial(item)"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -201,8 +200,8 @@
                   <line x1="16" y1="17" x2="8" y2="17"/>
                   <polyline points="10 9 9 9 8 9"/>
                 </svg>
-                <span>Material</span>
-              </a>
+                <span>{{ openingMaterialId === item.id ? 'Opening...' : 'Material' }}</span>
+              </button>
 
               <button
                 type="button"
@@ -1140,6 +1139,7 @@ import ModuleThumbnail from '../components/ModuleThumbnail.vue';
 import InstructionsRichEditor from '../components/InstructionsRichEditor.vue';
 import { formatRichTextPreview, sanitizeRichText } from '../utils/sanitizeRichText.js';
 import { getModules, createModule, uploadModuleFile } from '../api/modules.js';
+import { openModuleMaterialInNewTab } from '../utils/materialViewer.js';
 import { useToast } from '../composables/useToast.js';
 import { getLearningAreas } from '../api/learningAreas.js';
 import { getAssignedLearners } from '../api/learners.js';
@@ -1159,6 +1159,24 @@ const props = defineProps({
 const route = useRoute();
 const router = useRouter();
 const { showToast } = useToast();
+const openingMaterialId = ref(null);
+
+async function handleOpenModuleMaterial(item) {
+  if (!item || openingMaterialId.value === item.id) return;
+  openingMaterialId.value = item.id;
+  try {
+    const result = await openModuleMaterialInNewTab({
+      moduleId: item.id,
+      title: item.title || '',
+      fileUrl: item.fileUrl || '',
+    });
+    if (!result.ok && result.error) {
+      showToast(result.error, 'error');
+    }
+  } finally {
+    openingMaterialId.value = null;
+  }
+}
 const {
   teacherName,
   teacherId,
@@ -2976,10 +2994,12 @@ watch(
   background: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 6px;
+  font-family: inherit;
   font-size: 0.8rem;
   font-weight: 600;
   color: #103C78;
   text-decoration: none;
+  cursor: pointer;
   transition: all 0.15s ease;
   height: 36px;
   box-sizing: border-box;

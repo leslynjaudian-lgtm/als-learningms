@@ -6,7 +6,10 @@ import prisma from '../config/prisma.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const BACKEND_ROOT = path.resolve(__dirname, '../..');
-const UPLOADS_MODULES_DIR = path.join(BACKEND_ROOT, 'uploads', 'modules');
+const UPLOADS_ROOT_DIR = path.join(BACKEND_ROOT, 'uploads');
+const UPLOADS_MODULES_DIR = path.join(UPLOADS_ROOT_DIR, 'modules');
+const UPLOADS_SUBMISSIONS_DIR = path.join(UPLOADS_ROOT_DIR, 'submissions');
+const UPLOADS_PROFILE_PHOTOS_DIR = path.join(UPLOADS_ROOT_DIR, 'profile-photos');
 const BUNDLED_MODULES_DIR = path.join(BACKEND_ROOT, 'bundled-modules');
 const PUBLIC_MODULES_DIR = path.resolve(BACKEND_ROOT, '..', 'learner-portal', 'public', 'modules');
 
@@ -210,4 +213,65 @@ export async function resolveOrRestoreModuleFile(rawFileUrl, moduleTitle = '') {
   }
 
   return null;
+}
+
+/**
+ * Resolves any uploaded file under `/uploads/modules`, `/uploads/submissions`,
+ * or `/uploads/profile-photos`, restoring it from MySQL `uploaded_files` if the
+ * ephemeral container disk was reset after a server restart or redeployment.
+ */
+export async function resolveOrRestoreUploadFile(rawUrlPath, moduleTitle = '') {
+  const cleanPath = String(rawUrlPath || '').trim().split('?')[0].split('#')[0].replace(/\\/g, '/');
+  if (!cleanPath) return null;
+
+  const normalized = cleanPath.replace(/^\/+/, '');
+  const subPath = normalized.startsWith('uploads/') ? normalized.slice('uploads/'.length) : normalized;
+
+  if (subPath.startsWith('submissions/') || subPath.startsWith('profile-photos/')) {
+    const isSubmission = subPath.startsWith('submissions/');
+    const targetDir = isSubmission ? UPLOADS_SUBMISSIONS_DIR : UPLOADS_PROFILE_PHOTOS_DIR;
+    const prefixKey = isSubmission ? 'submissions' : 'profile-photos';
+    const safeBasename = path.basename(subPath);
+    if (!safeBasename) return null;
+
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
+    }
+
+    const exactPath = path.resolve(targetDir, safeBasename);
+    if (
+      exactPath.startsWith(path.resolve(targetDir) + path.sep) &&
+      fs.existsSync(exactPath) &&
+      fs.statSync(exactPath).isFile()
+    ) {
+      return exactPath;
+    }
+
+    try {
+      const ready = await ensureUploadedFilesTable();
+      if (ready) {
+        const dbKeys = [`${prefixKey}/${safeBasename}`, safeBasename];
+        const rows = await prisma.$queryRawUnsafe(
+          `SELECT filename, file_data FROM uploaded_files WHERE filename IN (?, ?) LIMIT 1`,
+          dbKeys[0],
+          dbKeys[1]
+        );
+        if (Array.isArray(rows) && rows.length > 0 && rows[0].file_data) {
+          const buf = Buffer.isBuffer(rows[0].file_data)
+            ? rows[0].file_data
+            : Buffer.from(rows[0].file_data);
+          if (buf.length > 0 && exactPath.startsWith(path.resolve(targetDir) + path.sep)) {
+            fs.writeFileSync(exactPath, buf);
+            return exactPath;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn(`[FileStore] Error restoring "${subPath}" from DB:`, err.message);
+    }
+
+    return null;
+  }
+
+  return resolveOrRestoreModuleFile(cleanPath, moduleTitle);
 }
