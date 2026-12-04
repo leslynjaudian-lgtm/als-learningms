@@ -353,6 +353,7 @@ import { ref, computed, onMounted } from 'vue';
 import PageHeader from '../components/PageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 import api from '../api/axios.js';
+import { openModuleMaterialInNewTab } from '../utils/materialViewer.js';
 import { getTeacherArchiveList, getTeacherArchiveDetail } from '../api/schoolYears.js';
 
 const loading = ref(false);
@@ -517,57 +518,15 @@ function formatArchiveStatus(learner) {
 
 async function viewMaterialPdf(material) {
   materialError.value = '';
-  if (!material?.fileUrl) {
-    materialError.value = `No PDF file is available for "${material?.title || 'this module'}".`;
-    return;
-  }
-
-  // Open tab synchronously within user click gesture (without 'noopener,noreferrer' feature string
-  // which causes window.open to return null even on success)
-  const previewTab = window.open('', '_blank');
-  if (previewTab) {
-    previewTab.opener = null;
-    try {
-      previewTab.document.write(
-        '<!doctype html><html><head><title>Loading PDF...</title></head><body style="font-family:system-ui,sans-serif;padding:2rem;color:#475569;">Loading PDF...</body></html>'
-      );
-      previewTab.document.close();
-    } catch {
-      // ignore cross-origin/document write issues
-    }
-  }
-
-  try {
-    const res = await api.get(`/modules/${material.id}/download`, {
-      params: { inline: '1' },
-      responseType: 'blob',
-    });
-    const blob = new Blob([res.data], { type: 'application/pdf' });
-    const url = URL.createObjectURL(blob);
-
-    if (previewTab && !previewTab.closed) {
-      previewTab.location.replace(url);
-      setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
-      return;
-    }
-
-    // Fallback if browser blocked the synchronous blank tab
-    const link = document.createElement('a');
-    link.href = url;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
-  } catch (err) {
-    if (previewTab && !previewTab.closed) {
-      previewTab.close();
-    }
-    materialError.value = await extractBlobErrorMessage(
-      err,
-      `Failed to open PDF for "${material.title}". The file may be missing or unauthorized.`
-    );
+  const result = await openModuleMaterialInNewTab({
+    moduleId: material?.id,
+    title: material?.title || '',
+    fileUrl: material?.fileUrl || '',
+  });
+  if (!result.ok) {
+    materialError.value =
+      result.error ||
+      'Unable to open the learning material. The file may be unavailable. Please try again or contact your administrator.';
   }
 }
 
