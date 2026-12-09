@@ -145,12 +145,11 @@
                       <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
                     </svg>
                   </button>
-                  <button v-if="!isArchivedSchoolYear" type="button" class="btn-icon btn-icon-danger" title="Delete Learner" aria-label="Delete Learner" @click="openArchiveModal(learner)">
+                  <button v-if="!isArchivedSchoolYear" type="button" class="btn-icon btn-icon-archive" title="Archive Learner" aria-label="Archive Learner" @click="openArchiveModal(learner)">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="3 6 5 6 21 6"/>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                      <line x1="10" y1="11" x2="10" y2="17"/>
-                      <line x1="14" y1="11" x2="14" y2="17"/>
+                      <polyline points="21 8 21 21 3 21 3 8" />
+                      <rect x="1" y="3" width="22" height="5" rx="1" />
+                      <line x1="10" y1="12" x2="14" y2="12" />
                     </svg>
                   </button>
                 </div>
@@ -596,15 +595,15 @@
       </div>
     </div>
 
-    <!-- Delete Confirmation Modal (Soft Delete -> Archive) -->
+    <!-- Archive Confirmation Modal (Soft Delete -> Archive) -->
     <AccountActionConfirmModal
       :show="showArchiveModal"
-      variant="delete"
-      title="Delete Learner?"
-      message="Are you sure you want to delete this learner? The learner will be moved to the Archive and can be restored when needed."
+      variant="archive"
+      title="Archive Learner?"
+      message="Are you sure you want to archive this learner? The learner will be removed from the current list, but their information and associated records will be preserved. You can restore this learner from the Archive."
       cancel-text="Cancel"
-      confirm-text="Delete Learner"
-      loading-text="Deleting…"
+      confirm-text="Archive Learner"
+      loading-text="Archiving…"
       :loading="archiving"
       @confirm="confirmArchiveLearner"
       @cancel="closeArchiveModal"
@@ -662,7 +661,7 @@ async function confirmArchiveLearner() {
   try {
     const payload = selectedSchoolYearId.value ? { schoolYearId: Number(selectedSchoolYearId.value) } : {};
     await archiveLearner(id, payload);
-    showToast('Learner deleted successfully and moved to the Archive.');
+    showToast('Learner archived successfully.');
     showArchiveModal.value = false;
     archivingLearner.value = null;
     await loadLearners();

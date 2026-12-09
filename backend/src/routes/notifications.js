@@ -163,7 +163,7 @@ export async function buildUserNotifications(user) {
     };
   }
 
-  // 1. Fetch read statuses for this recipient
+  // 1. Fetch read statuses and dismissal tombstones for this recipient
   let reads = [];
   try {
     reads = await prisma.notificationRead.findMany({
@@ -173,7 +173,15 @@ export async function buildUserNotifications(user) {
   } catch (err) {
     console.warn('[Notifications] Could not fetch notification reads:', err.message);
   }
-  const readMap = new Map(reads.map((r) => [r.notificationKey, r.readAt]));
+  const readMap = new Map();
+  const deletedKeys = new Set();
+  for (const r of reads) {
+    if (typeof r.notificationKey === 'string' && r.notificationKey.startsWith('deleted:')) {
+      deletedKeys.add(r.notificationKey.slice('deleted:'.length));
+    } else {
+      readMap.set(r.notificationKey, r.readAt);
+    }
+  }
 
   // 2. Query role-based and recipient-specific notifications from MySQL
   let rawNotifications = [];
@@ -205,6 +213,17 @@ export async function buildUserNotifications(user) {
 
   for (const n of rawNotifications) {
     if (!n.title || !n.message) continue;
+
+    // Skip notifications deleted/dismissed by this user
+    if (n.notificationKey && deletedKeys.has(n.notificationKey.slice(0, 112))) {
+      continue;
+    }
+    if (deletedKeys.has(`id:${n.id}`)) {
+      continue;
+    }
+    if (n.sourceType && n.sourceId && deletedKeys.has(`src:${n.sourceType}:${n.sourceId}`)) {
+      continue;
+    }
 
     // Filter out old fake placeholder records that have no source announcement
     const isLegacyPlaceholder =
@@ -605,6 +624,9 @@ export async function buildUserNotifications(user) {
           if (!seenSources.has(srcKey)) {
             seenSources.add(srcKey);
             const key = `announcement:${ann.id}:user:${userId}`;
+            if (deletedKeys.has(key.slice(0, 112)) || deletedKeys.has(`src:announcement:${ann.id}`)) {
+              continue;
+            }
             const isRead = readMap.has(key);
             const sender =
               ann.creatorRole === 'TEACHER'
@@ -789,6 +811,197 @@ router.post('/read-all', async (req, res, next) => {
     res.json({
       success: true,
       markedCount: unreadKeys.length,
+      ...updated,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
+// DELETE /api/notifications/clear
+// Clear all notifications for the logged-in recipient only
+// ---------------------
+router.delete('/clear', async (req, res, next) => {
+  try {
+    const user = await resolveUserContext(req);
+    if (user?.forbidden) {
+      return res.status(403).json({ error: user.error || 'Access denied.' });
+    }
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const userId = Number(user.id);
+    const role = user.role;
+
+    const [currentState, dbRows] = await Promise.all([
+      buildUserNotifications(user),
+      prisma.notification.findMany({
+        where: { targetUserId: userId, targetRole: role },
+        select: { id: true, notificationKey: true, sourceType: true, sourceId: true },
+      }),
+    ]);
+
+    const tombstoneSet = new Set();
+    for (const n of currentState.notifications) {
+      if (n.notificationKey) {
+        tombstoneSet.add(`deleted:${String(n.notificationKey).slice(0, 112)}`);
+      } else if (n.id) {
+        tombstoneSet.add(`deleted:id:${n.id}`);
+      }
+      if (n.sourceType === 'announcement' && n.sourceId) {
+        tombstoneSet.add(`deleted:src:announcement:${n.sourceId}`);
+      }
+      if (String(n.notificationKey || '').startsWith('announcement:')) {
+        const m = String(n.notificationKey).match(/^announcement:(\d+):/);
+        if (m) tombstoneSet.add(`deleted:src:announcement:${m[1]}`);
+      }
+    }
+    for (const row of dbRows) {
+      if (row.notificationKey) {
+        tombstoneSet.add(`deleted:${String(row.notificationKey).slice(0, 112)}`);
+      } else {
+        tombstoneSet.add(`deleted:id:${row.id}`);
+      }
+      if (row.sourceType && row.sourceId) {
+        tombstoneSet.add(`deleted:src:${row.sourceType}:${row.sourceId}`);
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.notification.deleteMany({
+        where: { targetUserId: userId, targetRole: role },
+      });
+      await tx.notificationRead.deleteMany({
+        where: {
+          userId,
+          NOT: { notificationKey: { startsWith: 'deleted:' } },
+        },
+      });
+      if (tombstoneSet.size > 0) {
+        await tx.notificationRead.createMany({
+          data: Array.from(tombstoneSet).map((key) => ({
+            userId,
+            notificationKey: key,
+            readAt: new Date(),
+          })),
+          skipDuplicates: true,
+        });
+      }
+    });
+
+    const updated = await buildUserNotifications(user);
+    res.json({
+      success: true,
+      deletedCount: Math.max(currentState.notifications.length, dbRows.length),
+      ...updated,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
+// DELETE /api/notifications/:id
+// Delete a single notification for the logged-in recipient only
+// ---------------------
+router.delete('/:id', async (req, res, next) => {
+  try {
+    const user = await resolveUserContext(req);
+    if (user?.forbidden) {
+      return res.status(403).json({ error: user.error || 'Access denied.' });
+    }
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const userId = Number(user.id);
+    const role = user.role;
+    const rawId = req.params.id;
+    const numericId = /^\d+$/.test(String(rawId)) ? Number(rawId) : null;
+    const requestedKey = req.query?.notificationKey ?? req.body?.notificationKey ?? null;
+
+    const currentState = await buildUserNotifications(user);
+    const visibleMatch = currentState.notifications.find((n) => {
+      if (requestedKey && n.notificationKey === String(requestedKey)) return true;
+      if (numericId !== null && Number(n.id) === numericId) return true;
+      return false;
+    });
+
+    const dbWhereOr = [];
+    if (numericId !== null) dbWhereOr.push({ id: numericId });
+    if (requestedKey) dbWhereOr.push({ notificationKey: String(requestedKey) });
+    if (visibleMatch?.notificationKey && visibleMatch.notificationKey !== requestedKey) {
+      dbWhereOr.push({ notificationKey: visibleMatch.notificationKey });
+    }
+
+    const matchingDbRows = dbWhereOr.length > 0
+      ? await prisma.notification.findMany({
+          where: {
+            targetUserId: userId,
+            targetRole: role,
+            OR: dbWhereOr,
+          },
+          select: { id: true, notificationKey: true, sourceType: true, sourceId: true },
+        })
+      : [];
+
+    if (!visibleMatch && matchingDbRows.length === 0) {
+      return res.status(404).json({ error: 'Notification not found.' });
+    }
+
+    const tombstoneSet = new Set();
+    const keyToDismiss = requestedKey || visibleMatch?.notificationKey;
+    if (keyToDismiss) {
+      tombstoneSet.add(`deleted:${String(keyToDismiss).slice(0, 112)}`);
+      const m = String(keyToDismiss).match(/^announcement:(\d+):/);
+      if (m) tombstoneSet.add(`deleted:src:announcement:${m[1]}`);
+    } else if (numericId !== null) {
+      tombstoneSet.add(`deleted:id:${numericId}`);
+    }
+
+    for (const row of matchingDbRows) {
+      if (row.notificationKey) {
+        tombstoneSet.add(`deleted:${String(row.notificationKey).slice(0, 112)}`);
+      } else {
+        tombstoneSet.add(`deleted:id:${row.id}`);
+      }
+      if (row.sourceType && row.sourceId) {
+        tombstoneSet.add(`deleted:src:${row.sourceType}:${row.sourceId}`);
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (matchingDbRows.length > 0) {
+        await tx.notification.deleteMany({
+          where: {
+            id: { in: matchingDbRows.map((r) => r.id) },
+            targetUserId: userId,
+            targetRole: role,
+          },
+        });
+      }
+      if (keyToDismiss) {
+        await tx.notificationRead.deleteMany({
+          where: { userId, notificationKey: String(keyToDismiss) },
+        });
+      }
+      if (tombstoneSet.size > 0) {
+        await tx.notificationRead.createMany({
+          data: Array.from(tombstoneSet).map((key) => ({
+            userId,
+            notificationKey: key,
+            readAt: new Date(),
+          })),
+          skipDuplicates: true,
+        });
+      }
+    });
+
+    const updated = await buildUserNotifications(user);
+    res.json({
+      success: true,
       ...updated,
     });
   } catch (err) {

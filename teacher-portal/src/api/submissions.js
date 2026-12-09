@@ -30,8 +30,15 @@ export function updateSubmission(id, data) {
  * @param {number|string} moduleId
  * @param {number|string} learnerId
  */
-export function getLearnerAssessmentScores(moduleId, learnerId) {
-  return api.get('/submissions/scores', { params: { _t: Date.now(), moduleId, learnerId } });
+export function getLearnerAssessmentScores(moduleId, learnerId, options = {}) {
+  return api.get('/submissions/scores', {
+    params: {
+      _t: Date.now(),
+      moduleId,
+      learnerId,
+      ...(options.includeDetails ? { includeDetails: '1' } : {}),
+    },
+  });
 }
 
 /**

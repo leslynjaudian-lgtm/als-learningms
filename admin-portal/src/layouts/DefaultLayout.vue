@@ -337,34 +337,50 @@
                   :class="{ 'is-unread': !item.isRead, 'is-important': item.isImportant && !item.isRead }"
                   @click="handleNotificationClick(item)"
                 >
-                  <div class="notif-item-top">
-                    <div class="notif-badges">
-                      <span class="notif-type-badge" :class="'type-' + (item.type || 'REMINDER').toLowerCase()">
-                        {{ formatNotifType(item.type) }}
-                      </span>
+                  <div class="notif-item-main">
+                    <div class="notif-item-top">
+                      <div class="notif-badges">
+                        <span class="notif-type-badge" :class="'type-' + (item.type || 'REMINDER').toLowerCase()">
+                          {{ formatNotifType(item.type) }}
+                        </span>
+                      </div>
+                      <span class="notif-time">{{ item.relativeTime }}</span>
                     </div>
-                    <span class="notif-time">{{ item.relativeTime }}</span>
+                    <div class="notif-item-title-row">
+                      <span v-if="!item.isRead" class="notif-unread-dot"></span>
+                      <span class="notif-item-title">{{ item.title }}</span>
+                    </div>
+                    <p v-if="item.message" class="notif-item-message">{{ item.message }}</p>
+                    <div v-if="item.scheduleTime" class="notif-item-schedule-time">
+                      <span class="sched-label">Schedule:</span>
+                      <span class="sched-value">{{ item.scheduleTime }}</span>
+                    </div>
+                    <div class="notif-item-footer">
+                      <span class="notif-sender">{{ item.sender }}</span>
+                      <button
+                        v-if="!item.isRead"
+                        type="button"
+                        class="notif-item-read-btn"
+                        @click.stop="markAsRead(item.notificationKey)"
+                      >
+                        Mark as read
+                      </button>
+                    </div>
                   </div>
-                  <div class="notif-item-title-row">
-                    <span v-if="!item.isRead" class="notif-unread-dot"></span>
-                    <span class="notif-item-title">{{ item.title }}</span>
-                  </div>
-                  <p v-if="item.message" class="notif-item-message">{{ item.message }}</p>
-                  <div v-if="item.scheduleTime" class="notif-item-schedule-time">
-                    <span class="sched-label">Schedule:</span>
-                    <span class="sched-value">{{ item.scheduleTime }}</span>
-                  </div>
-                  <div class="notif-item-footer">
-                    <span class="notif-sender">{{ item.sender }}</span>
-                    <button
-                      v-if="!item.isRead"
-                      type="button"
-                      class="notif-item-read-btn"
-                      @click.stop="markAsRead(item.notificationKey)"
-                    >
-                      Mark as read
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    class="notif-delete-btn"
+                    title="Delete notification"
+                    aria-label="Delete notification"
+                    @click.stop="handleDeleteNotification(item)"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="3 6 5 6 21 6"/>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                      <line x1="10" y1="11" x2="10" y2="17"/>
+                      <line x1="14" y1="11" x2="14" y2="17"/>
+                    </svg>
+                  </button>
                 </div>
               </div>
 
@@ -372,6 +388,20 @@
                 <router-link to="/dashboard/notifications" class="notif-view-all-link" @click="notifPanelOpen = false">
                   View All Notifications
                 </router-link>
+                <button
+                  type="button"
+                  class="notif-clear-all-btn"
+                  :disabled="notifications.length === 0 || clearingAll"
+                  @click.stop="showClearNotifsModal = true"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"/>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                    <line x1="10" y1="11" x2="10" y2="17"/>
+                    <line x1="14" y1="11" x2="14" y2="17"/>
+                  </svg>
+                  <span>Clear All</span>
+                </button>
               </div>
             </div>
           </div>
@@ -415,6 +445,20 @@
       @cancel="showSignoutModal = false"
     />
 
+    <!-- Clear All Notifications Confirmation Modal -->
+    <AccountActionConfirmModal
+      :show="showClearNotifsModal"
+      variant="delete"
+      title="Clear All Notifications?"
+      message="Are you sure you want to clear all your notifications? This action cannot be undone."
+      cancel-text="Cancel"
+      confirm-text="Clear All"
+      loading-text="Clearing…"
+      :loading="clearingAll"
+      @confirm="confirmClearAllNotifications"
+      @cancel="showClearNotifsModal = false"
+    />
+
     <!-- Global Action Feedback Toast Notifications -->
     <ToastContainer />
   </div>
@@ -424,26 +468,33 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SignoutConfirmationModal from '../components/SignoutConfirmationModal.vue';
+import AccountActionConfirmModal from '../components/AccountActionConfirmModal.vue';
 import GlobalSearchBar from '../components/GlobalSearchBar.vue';
 import ToastContainer from '../components/ToastContainer.vue';
 import { useAdminSession } from '../composables/useAdminSession.js';
 import { useNotifications } from '../composables/useNotifications.js';
+import { useToast } from '../composables/useToast.js';
 
 const route = useRoute();
 const router = useRouter();
 const sidebarOpen = ref(false);
 const showSignoutModal = ref(false);
+const showClearNotifsModal = ref(false);
 const notifPanelOpen = ref(false);
 const notifContainerRef = ref(null);
 
 const { adminPhoto, adminName, adminRole, clearAdminSession, refreshAdminProfile } = useAdminSession();
+const { showToast } = useToast();
 const {
   notifications,
   unreadCount,
   shouldAnimateBell,
+  clearingAll,
   fetchNotifications,
   markAsRead,
   markAllAsRead,
+  deleteNotification,
+  clearAllNotifications,
   clearNotificationsState,
 } = useNotifications();
 
@@ -451,6 +502,24 @@ let pollTimer = null;
 
 function toggleNotifPanel() {
   notifPanelOpen.value = !notifPanelOpen.value;
+}
+
+async function handleDeleteNotification(item) {
+  try {
+    await deleteNotification(item);
+  } catch {
+    showToast('Failed to delete notification.', 'error');
+  }
+}
+
+async function confirmClearAllNotifications() {
+  try {
+    await clearAllNotifications();
+    showClearNotifsModal.value = false;
+    showToast('All notifications cleared.');
+  } catch {
+    showToast('Failed to clear notifications.', 'error');
+  }
 }
 
 function formatNotifType(type) {
@@ -777,6 +846,9 @@ function confirmSignout() {
 }
 
 .notif-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 12px 15px;
   background: #ffffff;
   border-bottom: 1px solid #f1f5f9;
@@ -803,6 +875,34 @@ function confirmSignout() {
   justify-content: space-between;
   gap: 6px;
   margin-bottom: 4px;
+}
+
+.notif-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.notif-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--action-delete-border, #fecaca);
+  background: var(--action-delete-bg, #fff1f1);
+  color: var(--action-delete-color, #b65b60);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.notif-delete-btn:hover {
+  background: var(--action-delete-hover-bg, #fee2e2);
+  color: var(--action-delete-hover-color, #991b1b);
+  border-color: var(--action-delete-hover-border, #fca5a5);
 }
 
 .notif-badges {
@@ -971,9 +1071,36 @@ function confirmSignout() {
   background: #f8fafc;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
   flex-shrink: 0;
+}
+
+.notif-clear-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--action-delete-bg, #fff1f1);
+  color: var(--action-delete-color, #b65b60);
+  border: 1px solid var(--action-delete-border, #fecaca);
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.notif-clear-all-btn:hover:not(:disabled) {
+  background: var(--action-delete-hover-bg, #fee2e2);
+  color: var(--action-delete-hover-color, #991b1b);
+  border-color: var(--action-delete-hover-border, #fca5a5);
+}
+
+.notif-clear-all-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .notif-footer-sep {

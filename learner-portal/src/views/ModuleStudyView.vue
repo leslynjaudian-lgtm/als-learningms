@@ -30,7 +30,7 @@
             <line x1="19" y1="12" x2="5" y2="12"></line>
             <polyline points="12 19 5 12 12 5"></polyline>
           </svg>
-          <span>My Modules</span>
+          <span>My Learning Modules</span>
         </RouterLink>
         <button v-else type="button" class="module-back-btn" @click="goToOverview">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -58,20 +58,26 @@
               v-if="currentStep === 1 && !isPreTestResultsView && preTestQuestions.length > 0"
               class="question-counter-pill"
             >
-              {{ currentPreQIndex + 1 }} sa {{ preTestQuestions.length }}
+              {{ currentPreQIndex + 1 }} of {{ preTestQuestions.length }}
             </span>
             <span
               v-else-if="currentStep === 3 && !isPostTestResultsView && postTestQuestions.length > 0"
               class="question-counter-pill"
             >
-              {{ currentPostQIndex + 1 }} sa {{ postTestQuestions.length }}
+              {{ currentPostQIndex + 1 }} of {{ postTestQuestions.length }}
             </span>
           </div>
           <p
-            v-if="(currentStep === 1 && !isPreTestResultsView && preTestQuestions.length > 0) || (currentStep === 3 && !isPostTestResultsView && postTestQuestions.length > 0)"
+            v-if="currentStep === 1 && !isPreTestResultsView && preTestQuestions.length > 0"
             class="subpage-instruction-text"
           >
-            Pilia ang imong tubag.
+            Let's find out what you already know.
+          </p>
+          <p
+            v-else-if="currentStep === 3 && !isPostTestResultsView && postTestQuestions.length > 0"
+            class="subpage-instruction-text"
+          >
+            Let's see what you have learned.
           </p>
         </div>
       </div>
@@ -592,7 +598,7 @@
               :loading="getTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`).loading"
               :active="getTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`).visible"
               :error="getTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`).error"
-              @toggle="toggleQuestionTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`, currentPreQ.question)"
+              @toggle="toggleQuestionTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`, currentPreQ.question, currentPreQ.options, isPreSubmitted ? { feedbackText: getQuestionFeedback(currentPreQ, isPreAnswerCorrect) } : null)"
             />
           </div>
           <div
@@ -645,7 +651,18 @@
                   <span v-if="isOptionSelectedPre(opt.id)" class="radio-inner-dot"></span>
                 </template>
               </div>
-              <span class="opt-text">{{ opt.text }}</span>
+              <div class="opt-text-stack">
+                <span class="opt-text">{{ opt.text }}</span>
+                <span
+                  v-if="
+                    getTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`).visible &&
+                    getTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`).optionsMap[opt.id]
+                  "
+                  class="opt-bisaya-sub"
+                >
+                  {{ getTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`).optionsMap[opt.id] }}
+                </span>
+              </div>
             </button>
           </div>
         </div>
@@ -666,11 +683,17 @@
               <line x1="12" y1="8" x2="12" y2="12"/>
               <line x1="12" y1="16" x2="12.01" y2="16"/>
             </svg>
-            <strong>{{ isPreAnswerCorrect ? 'Sakto!' : 'Sayop' }}</strong>
+            <strong>{{ isPreAnswerCorrect ? 'Correct!' : 'Incorrect!' }}</strong>
           </div>
           <template v-if="getQuestionFeedback(currentPreQ, isPreAnswerCorrect)">
             <p class="feedback-detail">{{ getQuestionFeedback(currentPreQ, isPreAnswerCorrect) }}</p>
-            <div class="translate-action-row">
+            <div
+              v-if="getTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`).visible && getTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`).feedbackText"
+              class="bisaya-translation-box"
+            >
+              {{ getTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`).feedbackText }}
+            </div>
+            <div v-else class="translate-action-row">
               <TranslateBisayaButton
                 :loading="getTranslation(`pre-fb-${currentPreQ.id || currentPreQIndex}-${isPreAnswerCorrect}`).loading"
                 :active="getTranslation(`pre-fb-${currentPreQ.id || currentPreQIndex}-${isPreAnswerCorrect}`).visible"
@@ -679,7 +702,7 @@
               />
             </div>
             <div
-              v-if="getTranslation(`pre-fb-${currentPreQ.id || currentPreQIndex}-${isPreAnswerCorrect}`).visible"
+              v-if="!getTranslation(`pre-q-${currentPreQ.id || currentPreQIndex}`).visible && getTranslation(`pre-fb-${currentPreQ.id || currentPreQIndex}-${isPreAnswerCorrect}`).visible"
               class="bisaya-translation-box"
             >
               {{ getTranslation(`pre-fb-${currentPreQ.id || currentPreQIndex}-${isPreAnswerCorrect}`).text }}
@@ -696,7 +719,7 @@
             :disabled="hasNoPreAnswer"
             @click="submitPreAnswer"
           >
-            Ipasa ang Tubag
+            Submit Answer
           </button>
           <button
             v-else
@@ -704,7 +727,7 @@
             class="btn-primary action-btn"
             @click="nextPreQuestion"
           >
-            <span>{{ currentPreQIndex + 1 < preTestQuestions.length ? 'Sunod nga Pangutana' : 'Tan-awa ang Resulta' }}</span>
+            <span>{{ currentPreQIndex + 1 < preTestQuestions.length ? 'Next Question' : 'View Results' }}</span>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
@@ -810,7 +833,7 @@
               :loading="getTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`).loading"
               :active="getTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`).visible"
               :error="getTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`).error"
-              @toggle="toggleQuestionTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`, currentPostQ.question)"
+              @toggle="toggleQuestionTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`, currentPostQ.question, currentPostQ.options, isPostSubmitted ? { feedbackText: getQuestionFeedback(currentPostQ, isPostAnswerCorrect) } : null)"
             />
           </div>
           <div
@@ -863,7 +886,18 @@
                   <span v-if="isOptionSelectedPost(opt.id)" class="radio-inner-dot"></span>
                 </template>
               </div>
-              <span class="opt-text">{{ opt.text }}</span>
+              <div class="opt-text-stack">
+                <span class="opt-text">{{ opt.text }}</span>
+                <span
+                  v-if="
+                    getTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`).visible &&
+                    getTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`).optionsMap[opt.id]
+                  "
+                  class="opt-bisaya-sub"
+                >
+                  {{ getTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`).optionsMap[opt.id] }}
+                </span>
+              </div>
             </button>
           </div>
         </div>
@@ -884,11 +918,17 @@
               <line x1="15" y1="9" x2="9" y2="15"></line>
               <line x1="9" y1="9" x2="15" y2="15"></line>
             </svg>
-            <span>{{ isPostAnswerCorrect ? 'Sakto!' : 'Sayop' }}</span>
+            <span>{{ isPostAnswerCorrect ? 'Correct!' : 'Incorrect!' }}</span>
           </div>
           <template v-if="getQuestionFeedback(currentPostQ, isPostAnswerCorrect)">
             <p class="feedback-detail">{{ getQuestionFeedback(currentPostQ, isPostAnswerCorrect) }}</p>
-            <div class="translate-action-row">
+            <div
+              v-if="getTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`).visible && getTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`).feedbackText"
+              class="bisaya-translation-box"
+            >
+              {{ getTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`).feedbackText }}
+            </div>
+            <div v-else class="translate-action-row">
               <TranslateBisayaButton
                 :loading="getTranslation(`post-fb-${currentPostQ.id || currentPostQIndex}-${isPostAnswerCorrect}`).loading"
                 :active="getTranslation(`post-fb-${currentPostQ.id || currentPostQIndex}-${isPostAnswerCorrect}`).visible"
@@ -897,7 +937,7 @@
               />
             </div>
             <div
-              v-if="getTranslation(`post-fb-${currentPostQ.id || currentPostQIndex}-${isPostAnswerCorrect}`).visible"
+              v-if="!getTranslation(`post-q-${currentPostQ.id || currentPostQIndex}`).visible && getTranslation(`post-fb-${currentPostQ.id || currentPostQIndex}-${isPostAnswerCorrect}`).visible"
               class="bisaya-translation-box"
             >
               {{ getTranslation(`post-fb-${currentPostQ.id || currentPostQIndex}-${isPostAnswerCorrect}`).text }}
@@ -914,7 +954,7 @@
             :disabled="hasNoPostAnswer"
             @click="submitPostAnswer"
           >
-            Ipasa ang Tubag
+            Submit Answer
           </button>
           <button
             v-else
@@ -923,7 +963,7 @@
             :disabled="isSubmittingPostAssessment"
             @click="nextPostQuestion"
           >
-            <span>{{ currentPostQIndex + 1 < postTestQuestions.length ? 'Sunod nga Pangutana' : (isSubmittingPostAssessment ? 'Gipasa...' : 'Tan-awa ang Resulta') }}</span>
+            <span>{{ currentPostQIndex + 1 < postTestQuestions.length ? 'Next Question' : (isSubmittingPostAssessment ? 'Submitting...' : 'View Results') }}</span>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
@@ -1381,6 +1421,7 @@ const {
   prefetchModuleTranslations,
   toggleTextTranslation,
   toggleQuestionTranslation,
+  ensureQuestionFeedbackTranslated,
 } = useBisayaTranslation();
 
 const { handleEngagementPayload } = useAchievements();
@@ -1784,9 +1825,9 @@ const displayPostTestInstructions = computed(() =>
 );
 
 function getSubpageTitle(step) {
-  if (step === 1) return 'Unang Pangutana';
+  if (step === 1) return 'Before You Learn';
   if (step === 2) return 'Basaha ang Module';
-  if (step === 3) return 'Kataposang Pangutana';
+  if (step === 3) return 'Check Your Learning';
   if (step === 4) return 'Submit Activity';
   return '';
 }
@@ -2494,6 +2535,13 @@ function submitPreAnswer() {
   // Record answer locally
   progress.value.preTestAnswers[qId] = selectedPreAnswer.value;
   saveProgress();
+
+  // If this question is currently translated to Bisaya, translate its newly revealed feedback too
+  const qKey = `pre-q-${qId || currentPreQIndex.value}`;
+  if (getTranslation(qKey).visible) {
+    const fb = getQuestionFeedback(currentPreQ.value, isPreAnswerCorrect.value);
+    if (fb) ensureQuestionFeedbackTranslated(qKey, fb);
+  }
 }
 
 async function nextPreQuestion() {
@@ -2742,6 +2790,13 @@ function submitPostAnswer() {
   // Record answer locally after submission
   progress.value.postTestAnswers[qId] = selectedPostAnswer.value;
   saveProgress();
+
+  // If this question is currently translated to Bisaya, translate its newly revealed feedback too
+  const qKey = `post-q-${qId || currentPostQIndex.value}`;
+  if (getTranslation(qKey).visible) {
+    const fb = getQuestionFeedback(currentPostQ.value, isPostAnswerCorrect.value);
+    if (fb) ensureQuestionFeedbackTranslated(qKey, fb);
+  }
 }
 
 async function nextPostQuestion() {
@@ -7436,12 +7491,9 @@ onUnmounted(() => {
 }
 
 .opt-bisaya-sub {
-  font-size: 0.84rem;
-  font-weight: 600;
-  color: #165dfc;
-  background: #eff6ff;
-  border-radius: 6px;
-  padding: 0.2rem 0.5rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #475569;
   line-height: 1.35;
 }
 

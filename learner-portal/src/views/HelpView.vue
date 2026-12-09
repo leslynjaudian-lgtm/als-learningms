@@ -19,7 +19,7 @@
         <div class="help-step-body">
           <h2 class="help-step-title">Pilia ang Module</h2>
           <p class="help-step-desc">
-            Adto sa <strong>New Learning Modules</strong> sa <strong>Home</strong>. Pindota ang <strong>Start</strong> o <strong>Continue</strong> kung gusto nimo sugdan o ipadayon ang module, o pindota ang <strong>View All</strong>. Pwede pud ka moadto sa <strong>Modules</strong> sa ubos sa screen o sa <strong>My Modules</strong> sa <strong>Home</strong> para makita ang imong mga module.
+            Adto sa <strong>New Learning Modules</strong> sa <strong>Home</strong>. Pindota ang <strong>Start</strong> o <strong>Continue</strong> kung gusto nimo sugdan o ipadayon ang module, o pindota ang <strong>View All</strong>. Pwede pud ka moadto sa <strong>Modules</strong> sa ubos sa screen o sa <strong>My Learning Modules</strong> sa <strong>Home</strong> para makita ang imong mga module.
           </p>
         </div>
       </div>
@@ -29,7 +29,7 @@
         <div class="help-step-body">
           <h2 class="help-step-title">Gamita ang Module Filters</h2>
           <p class="help-step-desc">
-            Sa <strong>My Modules</strong>, pwede nimo gamiton ang mga filters:<br />
+            Sa <strong>My Learning Modules</strong>, pwede nimo gamiton ang mga filters:<br />
             &bull; <strong>All</strong> – Tanan nimong modules.<br />
             &bull; <strong>Not Started</strong> – Wala pa nimo nasugdan.<br />
             &bull; <strong>In Progress</strong> – Wala pa nimo nahuman.<br />
@@ -170,7 +170,7 @@
           <p class="help-step-desc">
             Pindota ang <strong>More</strong> sa ubos sa screen para makita ang ubang options:<br />
             &bull; <strong>Home</strong><br />
-            &bull; <strong>My Modules</strong><br />
+            &bull; <strong>My Learning Modules</strong><br />
             &bull; <strong>Notifications</strong><br />
             &bull; <strong>My Profile</strong><br />
             &bull; <strong>Help / Guide</strong><br />

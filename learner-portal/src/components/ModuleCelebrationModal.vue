@@ -92,7 +92,7 @@
             class="celebration-btn celebration-btn-primary"
             @click="goToModules"
           >
-            Back to My Modules
+            Back to My Learning Modules
           </button>
           <button
             type="button"

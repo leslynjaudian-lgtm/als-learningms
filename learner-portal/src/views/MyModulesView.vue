@@ -2,7 +2,7 @@
   <div class="my-modules-page">
     <!-- Page Header -->
     <div class="modules-header">
-      <h1 class="page-title">My Modules</h1>
+      <h1 class="page-title">My Learning Modules</h1>
       <p class="page-subtitle">Pilia ang module nga gusto nimong tun-an.</p>
     </div>
 
@@ -299,6 +299,7 @@ onUnmounted(() => {
   color: #0b1e36;
   margin: 0;
   line-height: 1.25;
+  overflow-wrap: break-word;
 }
 
 .page-subtitle {
@@ -371,6 +372,9 @@ onUnmounted(() => {
 }
 
 @media (max-width: 420px) {
+  .page-title {
+    font-size: 1.28rem;
+  }
   .filter-row {
     gap: 0.35rem;
   }

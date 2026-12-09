@@ -108,11 +108,24 @@
               <span>Older</span>
               <span class="tab-count">{{ filterCounts.older }}</span>
             </button>
+            <button
+              type="button"
+              class="module-filter-btn"
+              :class="{ active: activeFilter === 'archived' }"
+              @click="activeFilter = 'archived'"
+            >
+              <span>Archived</span>
+              <span class="tab-count">{{ filterCounts.archived }}</span>
+            </button>
           </div>
         </div>
 
         <div class="feed-header-info">
-          <span class="feed-count-text">Showing <strong>{{ filteredModules.length }}</strong> published {{ filteredModules.length === 1 ? 'module' : 'modules' }} ({{ activeLevel }})</span>
+          <span class="feed-count-text">
+            Showing <strong>{{ filteredModules.length }}</strong>
+            {{ activeFilter === 'archived' ? 'archived' : 'published' }}
+            {{ filteredModules.length === 1 ? 'module' : 'modules' }} ({{ activeLevel }})
+          </span>
         </div>
 
         <!-- Empty Filter State when no modules match the active filter -->
@@ -124,12 +137,26 @@
             </svg>
           </div>
           <h3 class="empty-title">
-            {{ activeFilter === 'recent' ? 'No recent modules found' : 'No older modules found' }}
+            {{
+              activeFilter === 'archived'
+                ? 'No archived modules found'
+                : activeFilter === 'recent'
+                  ? 'No recent modules found'
+                  : activeFilter === 'older'
+                    ? 'No older modules found'
+                    : 'No active modules found'
+            }}
           </h3>
           <p class="empty-desc">
-            {{ activeFilter === 'recent'
-              ? 'There are no modules uploaded within the last 2 days for ' + activeLevel + '.'
-              : 'There are no modules uploaded 3 or more days ago for ' + activeLevel + '.' }}
+            {{
+              activeFilter === 'archived'
+                ? 'There are no archived modules for ' + activeLevel + '.'
+                : activeFilter === 'recent'
+                  ? 'There are no modules uploaded within the last 2 days for ' + activeLevel + '.'
+                  : activeFilter === 'older'
+                    ? 'There are no modules uploaded 3 or more days ago for ' + activeLevel + '.'
+                    : 'All modules for ' + activeLevel + ' are currently archived.'
+            }}
           </p>
           <button type="button" class="btn btn-secondary" style="margin-top: 1rem;" @click="activeFilter = 'all'">
             Show All Modules
@@ -155,9 +182,9 @@
             <!-- Feed Content -->
             <div class="feed-info-content">
               <div class="feed-badge-row">
-                <span class="feed-status-badge">
+                <span class="feed-status-badge" :class="{ 'is-archived': isModuleArchived(item) }">
                   <span class="status-dot"></span>
-                  {{ item.status || 'Published' }}
+                  {{ isModuleArchived(item) ? 'Archived' : (item.status || 'Published') }}
                 </span>
                 <span v-if="item.code" class="feed-code-tag">{{ item.code }}</span>
                 <span class="feed-strand-tag">{{ item.strand }}</span>
@@ -1256,11 +1283,17 @@ function getModuleAgeInDays(createdAt, now = new Date()) {
   return Math.max(0, diffDays);
 }
 
+function isModuleArchived(mod) {
+  return String(mod?.status || '').trim().toUpperCase() === 'ARCHIVED';
+}
+
 const filterCounts = computed(() => {
   const list = modules.value || [];
+  const activeList = list.filter((m) => !isModuleArchived(m));
+  const archivedCount = list.length - activeList.length;
   let recent = 0;
   let older = 0;
-  for (const m of list) {
+  for (const m of activeList) {
     const age = getModuleAgeInDays(m.createdAt);
     if (age <= 2) {
       recent++;
@@ -1269,24 +1302,29 @@ const filterCounts = computed(() => {
     }
   }
   return {
-    all: list.length,
+    all: activeList.length,
     recent,
     older,
+    archived: archivedCount,
   };
 });
 
 const filteredModules = computed(() => {
   const list = modules.value || [];
+  if (activeFilter.value === 'archived') {
+    return list.filter((m) => isModuleArchived(m));
+  }
+  const activeList = list.filter((m) => !isModuleArchived(m));
   if (activeFilter.value === 'recent') {
-    return list.filter((m) => getModuleAgeInDays(m.createdAt) <= 2);
+    return activeList.filter((m) => getModuleAgeInDays(m.createdAt) <= 2);
   }
   if (activeFilter.value === 'older') {
-    return list
+    return activeList
       .filter((m) => getModuleAgeInDays(m.createdAt) >= 3)
       .slice()
       .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
   }
-  return list;
+  return activeList;
 });
 
 // Teacher's assigned learners list
@@ -2897,6 +2935,15 @@ watch(
   background: #dcfce7;
   padding: 0.2rem 0.6rem;
   border-radius: 9999px;
+}
+
+.feed-status-badge.is-archived {
+  color: #b45309;
+  background: #fef3c7;
+}
+
+.feed-status-badge.is-archived .status-dot {
+  background: #d97706;
 }
 
 .status-dot {

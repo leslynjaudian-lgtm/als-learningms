@@ -38,7 +38,7 @@ const routes = [
         path: '/modules',
         name: 'MyModules',
         component: MyModulesView,
-        meta: { title: 'My Modules', requiresAuth: true },
+        meta: { title: 'My Learning Modules', requiresAuth: true },
       },
       {
         path: '/modules/ls2-mock-001',

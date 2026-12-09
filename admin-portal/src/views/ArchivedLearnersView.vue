@@ -3,7 +3,7 @@
     <!-- Standardized Page Header -->
     <PageHeader
       title="Archived Learners"
-      description="View and restore archived learners."
+      description="View, restore, or permanently delete archived learners."
       :breadcrumbs="[
         { label: 'Dashboard', to: '/dashboard' },
         { label: 'Learners', to: '/dashboard/learners' },
@@ -86,7 +86,7 @@
               <th>Learning Center</th>
               <th>Assigned Teacher</th>
               <th>Date Archived</th>
-              <th class="th-actions" style="width: 110px;">Actions</th>
+              <th class="th-actions" style="width: 140px;">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -122,6 +122,20 @@
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                       <path d="M3 3v5h5" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-icon btn-icon-danger"
+                    title="Delete Permanently"
+                    aria-label="Delete Permanently"
+                    @click="openPermanentDeleteModal(learner)"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      <line x1="10" y1="11" x2="10" y2="17" />
+                      <line x1="14" y1="11" x2="14" y2="17" />
                     </svg>
                   </button>
                 </div>
@@ -237,6 +251,20 @@
         </div>
       </template>
     </AccountActionConfirmModal>
+
+    <!-- Permanent Delete Confirmation Modal -->
+    <AccountActionConfirmModal
+      :show="showPermanentDeleteModal"
+      variant="delete"
+      title="Permanently Delete Learner?"
+      message="Are you sure you want to permanently delete this account? This action cannot be undone, and the account can no longer be restored."
+      cancel-text="Cancel"
+      confirm-text="Delete Permanently"
+      loading-text="Deleting…"
+      :loading="permanentlyDeleting"
+      @confirm="confirmPermanentDeleteLearner"
+      @cancel="closePermanentDeleteModal"
+    />
   </div>
 </template>
 
@@ -247,7 +275,7 @@ import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 import AccountActionConfirmModal from '../components/AccountActionConfirmModal.vue';
 import { useToast } from '../composables/useToast.js';
 import { getLearningCenters } from '../api/learningCenters.js';
-import { getArchivedLearners, restoreLearner } from '../api/learners.js';
+import { getArchivedLearners, restoreLearner, deleteLearner } from '../api/learners.js';
 import { getTeachers } from '../api/teachers.js';
 import { formatAlsLevel, formatShortDate as formatArchivedDate } from '../utils/alsFormatters.js';
 
@@ -266,6 +294,9 @@ const viewingLearner = ref(null);
 const showRestoreModal = ref(false);
 const restoringLearner = ref(null);
 const restoring = ref(false);
+const showPermanentDeleteModal = ref(false);
+const deletingLearner = ref(null);
+const permanentlyDeleting = ref(false);
 const needsReassignment = ref(false);
 const reassignPromptMessage = ref('');
 const restoreForm = reactive({
@@ -312,6 +343,39 @@ function closeRestoreModal() {
   showRestoreModal.value = false;
   restoringLearner.value = null;
   needsReassignment.value = false;
+}
+
+function openPermanentDeleteModal(learner) {
+  deletingLearner.value = learner;
+  showPermanentDeleteModal.value = true;
+}
+
+function closePermanentDeleteModal() {
+  if (permanentlyDeleting.value) return;
+  showPermanentDeleteModal.value = false;
+  deletingLearner.value = null;
+}
+
+async function confirmPermanentDeleteLearner() {
+  if (!deletingLearner.value) return;
+  permanentlyDeleting.value = true;
+  try {
+    await deleteLearner(deletingLearner.value.id);
+    showToast('Learner permanently deleted.');
+    showPermanentDeleteModal.value = false;
+    deletingLearner.value = null;
+    await loadData();
+  } catch (err) {
+    console.error('Failed to permanently delete learner:', err);
+    showToast(
+      err.response?.data?.error || 'Failed to permanently delete learner.',
+      'error'
+    );
+    showPermanentDeleteModal.value = false;
+    deletingLearner.value = null;
+  } finally {
+    permanentlyDeleting.value = false;
+  }
 }
 
 async function confirmRestoreLearner() {

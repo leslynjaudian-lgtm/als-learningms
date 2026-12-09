@@ -6,6 +6,8 @@ const unreadCount = ref(0);
 const eligibleUnreadCount = ref(0);
 const shouldAnimateBell = ref(false);
 const loading = ref(false);
+const clearingAll = ref(false);
+const deletingKeys = ref(new Set());
 
 function getStoredAdminParams() {
   try {
@@ -97,15 +99,73 @@ export function useNotifications() {
     shouldAnimateBell.value = false;
   }
 
+  async function deleteNotification(item) {
+    const key = item?.notificationKey;
+    const id = item?.id;
+    const trackingKey = key || (id != null ? `id:${id}` : null);
+    if (!trackingKey || deletingKeys.value.has(trackingKey)) return;
+
+    const nextDeleting = new Set(deletingKeys.value);
+    nextDeleting.add(trackingKey);
+    deletingKeys.value = nextDeleting;
+
+    // Optimistic removal
+    notifications.value = notifications.value.filter((n) => {
+      if (key && n.notificationKey === key) return false;
+      if (!key && id != null && n.id === id) return false;
+      return true;
+    });
+    unreadCount.value = notifications.value.filter((n) => !n.isRead).length;
+    eligibleUnreadCount.value = notifications.value.filter((n) => n.isEligibleForAnimation).length;
+    shouldAnimateBell.value = eligibleUnreadCount.value > 0;
+
+    try {
+      const params = getStoredAdminParams();
+      const { data } = await api.delete(`/notifications/${encodeURIComponent(id ?? 'by-key')}`, {
+        params: {
+          ...params,
+          ...(key ? { notificationKey: key } : {}),
+        },
+      });
+      applyPayload(data);
+    } catch (err) {
+      await fetchNotifications();
+      throw err;
+    } finally {
+      const cleaned = new Set(deletingKeys.value);
+      cleaned.delete(trackingKey);
+      deletingKeys.value = cleaned;
+    }
+  }
+
+  async function clearAllNotifications() {
+    if (clearingAll.value) return;
+    clearingAll.value = true;
+    try {
+      const params = getStoredAdminParams();
+      const { data } = await api.delete('/notifications/clear', { params });
+      applyPayload(data);
+    } catch (err) {
+      await fetchNotifications();
+      throw err;
+    } finally {
+      clearingAll.value = false;
+    }
+  }
+
   return {
     notifications,
     unreadCount,
     eligibleUnreadCount,
     shouldAnimateBell,
     loading,
+    clearingAll,
+    deletingKeys,
     fetchNotifications,
     markAsRead,
     markAllAsRead,
+    deleteNotification,
+    clearAllNotifications,
     clearNotificationsState,
   };
 }

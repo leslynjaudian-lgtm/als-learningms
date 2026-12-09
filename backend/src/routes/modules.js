@@ -16,6 +16,8 @@ import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import { formatLearningArea, normalizeLearningAreaStatus } from './learningAreas.js';
 import { sanitizeInstructionsHtml } from '../utils/sanitizeInstructions.js';
 import { persistUploadedFileToDb, resolveOrRestoreModuleFile } from '../utils/fileStore.js';
+import { saveAttemptSnapshot } from '../utils/attemptSnapshotStore.js';
+import { readAf2Records } from '../utils/af2RecordStore.js';
 import {
   resolveSchoolYear,
   getActiveSchoolYear,
@@ -999,16 +1001,132 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
       }
     }
 
-    res.json(
-      formatModule(
-        mod,
-        learnerProfileId ? { ...req.user, profileId: learnerProfileId } : req.user
-      )
+    const formatted = formatModule(
+      mod,
+      learnerProfileId ? { ...req.user, profileId: learnerProfileId } : req.user
     );
+
+    const [fileSize, learnersStartedCount, moduleLifecycleMeta] = await Promise.all([
+      resolveModuleFileSizeBytes(mod.fileUrl || mod.pages?.[0]?.mediaUrl, mod.title),
+      req.user && req.user.role !== 'LEARNER' ? getLearnersStartedCount(mod.id) : Promise.resolve(0),
+      req.user && req.user.role !== 'LEARNER'
+        ? getModuleLifecycleMetadata(mod)
+        : Promise.resolve({ incompleteLearnersCount: 0, hasProtectedLearnerRecords: false }),
+    ]);
+
+    res.json({
+      ...formatted,
+      fileSize,
+      learnersStartedCount,
+      incompleteLearnersCount: moduleLifecycleMeta.incompleteLearnersCount,
+      hasProtectedLearnerRecords: moduleLifecycleMeta.hasProtectedLearnerRecords,
+    });
   } catch (err) {
     next(err);
   }
 });
+
+async function resolveModuleFileSizeBytes(rawFileUrl, moduleTitle = '') {
+  try {
+    const cleanUrl = String(rawFileUrl || '').trim().split('?')[0].split('#')[0];
+    if (!cleanUrl) return null;
+    const resolvedPath = await resolveOrRestoreModuleFile(cleanUrl, moduleTitle);
+    if (!resolvedPath || !fs.existsSync(resolvedPath)) return null;
+    const stat = fs.statSync(resolvedPath);
+    return stat.isFile() ? stat.size : null;
+  } catch {
+    return null;
+  }
+}
+
+async function getLearnersStartedCount(moduleId) {
+  try {
+    const [progressRows, submissionRows, attemptRows] = await Promise.all([
+      prisma.learnerProgress.findMany({
+        where: {
+          moduleId,
+          OR: [
+            { status: { not: 'NOT_STARTED' } },
+            { completedPages: { gt: 0 } },
+            { preTestScore: { not: null } },
+            { postTestScore: { not: null } },
+          ],
+        },
+        select: { learnerId: true },
+      }),
+      prisma.submission.findMany({
+        where: { moduleId },
+        select: { learnerId: true },
+      }),
+      prisma.assessmentAttempt.findMany({
+        where: { assessment: { moduleId } },
+        select: { learnerId: true },
+      }),
+    ]);
+
+    const startedLearnerIds = new Set();
+    for (const r of progressRows) if (r.learnerId) startedLearnerIds.add(Number(r.learnerId));
+    for (const r of submissionRows) if (r.learnerId) startedLearnerIds.add(Number(r.learnerId));
+    for (const r of attemptRows) if (r.learnerId) startedLearnerIds.add(Number(r.learnerId));
+    return startedLearnerIds.size;
+  } catch {
+    return 0;
+  }
+}
+
+async function getModuleProtectedRecordsCount(moduleId) {
+  const [progressCount, attemptCount, submissionCount] = await Promise.all([
+    prisma.learnerProgress.count({ where: { moduleId } }),
+    prisma.assessmentAttempt.count({ where: { assessment: { moduleId } } }),
+    prisma.submission.count({ where: { moduleId } }),
+  ]);
+  const af2Count = readAf2Records().filter((r) => Number(r?.moduleId) === Number(moduleId)).length;
+  return progressCount + attemptCount + submissionCount + af2Count;
+}
+
+async function getModuleLifecycleMetadata(mod) {
+  try {
+    const protectedCount = await getModuleProtectedRecordsCount(mod.id);
+    const hasExplicitAssignments = Array.isArray(mod.assignments) && mod.assignments.length > 0;
+    let targetLearnerIds = [];
+    if (hasExplicitAssignments) {
+      targetLearnerIds = mod.assignments.map((a) => Number(a.learnerId)).filter((x) => !isNaN(x));
+    } else if (mod.learningCenterId && mod.targetLevel) {
+      const eligible = await prisma.learner.findMany({
+        where: {
+          learningCenterId: mod.learningCenterId,
+          level: mod.targetLevel,
+          isArchived: false,
+          status: 'Active',
+        },
+        select: { id: true },
+      });
+      targetLearnerIds = eligible.map((l) => l.id);
+    }
+
+    let incompleteLearnersCount = 0;
+    if (targetLearnerIds.length > 0) {
+      const completedCount = await prisma.learnerProgress.count({
+        where: {
+          moduleId: mod.id,
+          learnerId: { in: targetLearnerIds },
+          status: 'COMPLETED',
+        },
+      });
+      incompleteLearnersCount = Math.max(0, targetLearnerIds.length - completedCount);
+    }
+
+    return {
+      incompleteLearnersCount,
+      hasProtectedLearnerRecords: protectedCount > 0,
+    };
+  } catch {
+    return {
+      incompleteLearnersCount: 0,
+      hasProtectedLearnerRecords: false,
+    };
+  }
+}
 
 // ---------------------
 // GET /api/modules/:id/download
@@ -1705,6 +1823,7 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
       postTestInstructions,
       learningNotes,
       readingInstructions,
+      fileUrl,
     } = req.body;
 
     // Validate Pre-Test and Post-Test questions if provided in the update payload
@@ -1848,6 +1967,45 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
     if (dateStarted) updateData.dateStarted = new Date(dateStarted);
     if (dateEnded) updateData.dateEnded = new Date(dateEnded);
 
+    // Optional Learning Material (PDF) replacement — only updates fileUrl when a valid
+    // replacement file was uploaded and verified, preserving all learner progress/records.
+    let replacedFileUrl = null;
+    if (fileUrl !== undefined && fileUrl !== null && String(fileUrl).trim() !== '') {
+      const cleanIncomingFileUrl = String(fileUrl).trim().split('?')[0].split('#')[0];
+      if (!cleanIncomingFileUrl.startsWith('/uploads/modules/')) {
+        return res.status(400).json({ error: 'Invalid learning material file URL.' });
+      }
+      const incomingExt = path.extname(cleanIncomingFileUrl).toLowerCase();
+      const allowedModuleExts = new Set(['.pdf', '.docx', '.doc', '.jpg', '.jpeg', '.png']);
+      if (!allowedModuleExts.has(incomingExt)) {
+        return res.status(400).json({
+          error: 'Only PDF, DOCX, DOC, JPG, JPEG, and PNG files are allowed.',
+        });
+      }
+
+      if (cleanIncomingFileUrl !== String(existingMod.fileUrl || '').trim()) {
+        const verifiedPath = await resolveOrRestoreModuleFile(cleanIncomingFileUrl);
+        if (!verifiedPath || !fs.existsSync(verifiedPath)) {
+          return res.status(400).json({
+            error: 'Uploaded replacement file could not be verified on the server. The original material was preserved.',
+          });
+        }
+        if (incomingExt === '.pdf') {
+          const fd = fs.openSync(verifiedPath, 'r');
+          const headerBuf = Buffer.alloc(5);
+          const bytesRead = fs.readSync(fd, headerBuf, 0, 5, 0);
+          fs.closeSync(fd);
+          if (bytesRead < 5 || headerBuf.toString('ascii') !== '%PDF-') {
+            return res.status(400).json({
+              error: 'The uploaded replacement file is not a valid PDF document. The original material was preserved.',
+            });
+          }
+        }
+        updateData.fileUrl = cleanIncomingFileUrl;
+        replacedFileUrl = cleanIncomingFileUrl;
+      }
+    }
+
     if (isAllLearners !== undefined) {
       const shouldAssignToAll = isAllLearners === true || isAllLearners === 'true';
       if (!shouldAssignToAll) {
@@ -1865,6 +2023,14 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
       where: { id },
       data: updateData,
     });
+
+    // Keep ModulePage mediaUrl synchronized when the module PDF is replaced
+    if (replacedFileUrl) {
+      await prisma.modulePage.updateMany({
+        where: { moduleId: id, pageNumber: 1 },
+        data: { mediaUrl: replacedFileUrl },
+      });
+    }
 
     // Update Learning Material / Reading Instructions (ModulePage) if provided
     const incomingReadingInstructions = readingInstructions !== undefined ? readingInstructions : learningNotes;
@@ -2000,7 +2166,161 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
       });
     }
 
-    res.json(formatModule(updatedModule, req.user));
+    const formattedUpdated = formatModule(updatedModule, req.user);
+    const [updatedFileSize, updatedLearnersStartedCount] = await Promise.all([
+      resolveModuleFileSizeBytes(updatedModule.fileUrl || updatedModule.pages?.[0]?.mediaUrl, updatedModule.title),
+      getLearnersStartedCount(updatedModule.id),
+    ]);
+
+    res.json({
+      ...formattedUpdated,
+      fileSize: updatedFileSize,
+      learnersStartedCount: updatedLearnersStartedCount,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
+// POST /api/modules/:id/archive
+// Archive a module (non-destructive: preserves all learner progress, attempts, submissions, and records)
+// ---------------------
+router.post('/:id/archive', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) return res.status(400).json({ error: 'Invalid module ID' });
+
+    const mod = await prisma.module.findUnique({
+      where: { id },
+      include: { schoolYear: true, assignments: true },
+    });
+    if (!mod) return res.status(404).json({ error: 'Module not found' });
+    if (isArchivedSchoolYear(mod.schoolYear)) {
+      return res.status(403).json({ error: 'Archived school year modules cannot be modified.' });
+    }
+    if (req.user && req.user.role === 'TEACHER' && mod.teacherId !== req.user.profileId) {
+      return res.status(403).json({ error: 'You can only archive your own modules' });
+    }
+    if (mod.status === 'ARCHIVED') {
+      return res.status(400).json({ error: 'Module is already archived.' });
+    }
+
+    await prisma.module.update({
+      where: { id },
+      data: { status: 'ARCHIVED' },
+    });
+
+    const updatedMod = await prisma.module.findUnique({
+      where: { id },
+      include: {
+        learningArea: true,
+        teacher: { select: { id: true, fullName: true } },
+        learningCenter: { select: { id: true, name: true } },
+        pages: { orderBy: { pageNumber: 'asc' } },
+        assessments: {
+          include: {
+            questions: {
+              orderBy: { sortOrder: 'asc' },
+              include: { options: { orderBy: { sortOrder: 'asc' } } },
+            },
+          },
+        },
+        assignments: true,
+        _count: { select: { pages: true, assessments: true, assignments: true } },
+      },
+    });
+
+    if (updatedMod?.teacherId) {
+      logTeacherActivity({
+        teacherId: updatedMod.teacherId,
+        type: 'MODULE_ARCHIVED',
+        activityTypeLabel: 'Archived a Module',
+        relatedEntity: updatedMod.title,
+        description: `Archived learning module "${updatedMod.title}".`,
+        moduleId: updatedMod.id,
+        linkUrl: `/dashboard/modules/${updatedMod.id}`,
+      });
+    }
+
+    const meta = await getModuleLifecycleMetadata(updatedMod);
+    res.json({
+      ...formatModule(updatedMod, req.user),
+      incompleteLearnersCount: meta.incompleteLearnersCount,
+      hasProtectedLearnerRecords: meta.hasProtectedLearnerRecords,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
+// POST /api/modules/:id/restore
+// Restore an archived module back to Published status (preserves original ID, schedule, assignments, and progress)
+// ---------------------
+router.post('/:id/restore', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) return res.status(400).json({ error: 'Invalid module ID' });
+
+    const mod = await prisma.module.findUnique({
+      where: { id },
+      include: { schoolYear: true },
+    });
+    if (!mod) return res.status(404).json({ error: 'Module not found' });
+    if (isArchivedSchoolYear(mod.schoolYear)) {
+      return res.status(403).json({ error: 'Archived school year modules cannot be modified.' });
+    }
+    if (req.user && req.user.role === 'TEACHER' && mod.teacherId !== req.user.profileId) {
+      return res.status(403).json({ error: 'You can only restore your own modules' });
+    }
+    if (mod.status !== 'ARCHIVED') {
+      return res.status(400).json({ error: 'Only archived modules can be restored.' });
+    }
+
+    await prisma.module.update({
+      where: { id },
+      data: { status: 'PUBLISHED' },
+    });
+
+    const updatedMod = await prisma.module.findUnique({
+      where: { id },
+      include: {
+        learningArea: true,
+        teacher: { select: { id: true, fullName: true } },
+        learningCenter: { select: { id: true, name: true } },
+        pages: { orderBy: { pageNumber: 'asc' } },
+        assessments: {
+          include: {
+            questions: {
+              orderBy: { sortOrder: 'asc' },
+              include: { options: { orderBy: { sortOrder: 'asc' } } },
+            },
+          },
+        },
+        assignments: true,
+        _count: { select: { pages: true, assessments: true, assignments: true } },
+      },
+    });
+
+    if (updatedMod?.teacherId) {
+      logTeacherActivity({
+        teacherId: updatedMod.teacherId,
+        type: 'MODULE_RESTORED',
+        activityTypeLabel: 'Restored a Module',
+        relatedEntity: updatedMod.title,
+        description: `Restored learning module "${updatedMod.title}" to active modules.`,
+        moduleId: updatedMod.id,
+        linkUrl: `/dashboard/modules/${updatedMod.id}`,
+      });
+    }
+
+    const meta = await getModuleLifecycleMetadata(updatedMod);
+    res.json({
+      ...formatModule(updatedMod, req.user),
+      incompleteLearnersCount: meta.incompleteLearnersCount,
+      hasProtectedLearnerRecords: meta.hasProtectedLearnerRecords,
+    });
   } catch (err) {
     next(err);
   }
@@ -2008,7 +2328,7 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
 
 // ---------------------
 // DELETE /api/modules/:id
-// Delete a module
+// Permanently delete an ARCHIVED module (blocked if protected learner progress, attempts, submissions, or records exist)
 // ---------------------
 router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, res, next) => {
   try {
@@ -2025,29 +2345,33 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
       return res.status(403).json({ error: 'You can only delete your own modules' });
     }
 
+    if (mod.status !== 'ARCHIVED') {
+      return res.status(400).json({
+        error: 'Only archived modules can be permanently deleted. Please archive this module first.',
+      });
+    }
+
+    const protectedCount = await getModuleProtectedRecordsCount(id);
+    if (protectedCount > 0) {
+      return res.status(409).json({
+        error: 'This module contains learner progress or assessment records and cannot be permanently deleted.',
+        restricted: true,
+      });
+    }
+
     await prisma.$transaction(async (tx) => {
-      // Find assessments
       const assessments = await tx.assessment.findMany({ where: { moduleId: id }, select: { id: true } });
       const assessmentIds = assessments.map((a) => a.id);
       if (assessmentIds.length > 0) {
-        const attempts = await tx.assessmentAttempt.findMany({ where: { assessmentId: { in: assessmentIds } }, select: { id: true } });
-        const attemptIds = attempts.map((a) => a.id);
-        if (attemptIds.length > 0) {
-          await tx.learnerAnswer.deleteMany({ where: { attemptId: { in: attemptIds } } });
-          await tx.assessmentAttempt.deleteMany({ where: { id: { in: attemptIds } } });
-        }
         const questions = await tx.question.findMany({ where: { assessmentId: { in: assessmentIds } }, select: { id: true } });
         const questionIds = questions.map((q) => q.id);
         if (questionIds.length > 0) {
           await tx.answerOption.deleteMany({ where: { questionId: { in: questionIds } } });
-          await tx.learnerAnswer.deleteMany({ where: { questionId: { in: questionIds } } });
           await tx.question.deleteMany({ where: { id: { in: questionIds } } });
         }
         await tx.assessment.deleteMany({ where: { id: { in: assessmentIds } } });
       }
       await tx.moduleAssignment.deleteMany({ where: { moduleId: id } });
-      await tx.submission.deleteMany({ where: { moduleId: id } });
-      await tx.learnerProgress.deleteMany({ where: { moduleId: id } });
       await tx.modulePage.deleteMany({ where: { moduleId: id } });
       await tx.module.delete({ where: { id } });
     });
@@ -2077,6 +2401,7 @@ router.post('/:id/attempt', authenticate, requireRole(['LEARNER']), async (req, 
     const assessment = await prisma.assessment.findUnique({
       where: { id: parsedAssessmentId },
       include: {
+        module: { select: { id: true, status: true } },
         questions: {
           orderBy: { sortOrder: 'asc' },
           include: {
@@ -2090,6 +2415,12 @@ router.post('/:id/attempt', authenticate, requireRole(['LEARNER']), async (req, 
 
     if (!assessment || assessment.moduleId !== moduleId) {
       return res.status(404).json({ error: 'Assessment not found for this module' });
+    }
+
+    if (assessment.module?.status === 'ARCHIVED') {
+      return res.status(403).json({
+        error: 'This learning module has been archived and is no longer accepting assessment attempts.',
+      });
     }
 
     // Prevent duplicate assessment submissions for both Pre-Test and Post-Test
@@ -2173,6 +2504,38 @@ router.post('/:id/attempt', authenticate, requireRole(['LEARNER']), async (req, 
           create: answerRecords,
         },
       },
+    });
+
+    // Persist an immutable snapshot of the exact questions, choices, correct answers,
+    // teacher feedback, and learner selections at submission time.
+    const snapshotQuestions = (assessment.questions || []).map((q, idx) => {
+      const rec = answerRecords.find((r) => Number(r.questionId) === Number(q.id));
+      const correctOpt = (q.options || []).find((o) => Boolean(o.isCorrect));
+      return {
+        questionId: q.id,
+        questionNumber: idx + 1,
+        questionText: q.questionText,
+        points: q.points || 1,
+        correctOptionId: correctOpt ? correctOpt.id : null,
+        selectedOptionId: rec ? rec.selectedOptionId : null,
+        isCorrect: rec ? Boolean(rec.isCorrect) : false,
+        correctFeedback: q.correctFeedback || q.explanation || null,
+        incorrectFeedback: q.incorrectFeedback || q.explanation || null,
+        options: (q.options || []).map((o) => ({
+          id: o.id,
+          optionText: o.optionText,
+          isCorrect: Boolean(o.isCorrect),
+        })),
+      };
+    });
+    await saveAttemptSnapshot(attempt.id, {
+      attemptId: attempt.id,
+      assessmentId: parsedAssessmentId,
+      assessmentType: assessment.type,
+      score: earnedPoints,
+      maxScore: totalPoints,
+      submittedAt: attempt.submittedAt,
+      questions: snapshotQuestions,
     });
 
     const progressUpdate = {};

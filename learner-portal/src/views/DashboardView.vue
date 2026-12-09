@@ -23,7 +23,7 @@
         <p class="quick-access-subtitle">Pili lang sa mga options sa ubos.</p>
       </div>
       <div class="quick-access-grid">
-        <!-- Option 1: My Modules (BookOpen) -->
+        <!-- Option 1: My Learning Modules (BookOpen) -->
         <router-link to="/modules" class="quick-access-card">
           <div class="quick-icon-wrap icon-blue" aria-hidden="true">
             <svg class="quick-option-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -32,7 +32,7 @@
             </svg>
           </div>
           <div class="quick-card-text">
-            <span class="quick-card-label">My Modules</span>
+            <span class="quick-card-label">My Learning Modules</span>
             <span class="quick-card-desc">Tan-awa imong mga modules.</span>
           </div>
         </router-link>
@@ -188,7 +188,7 @@
         <p class="empty-module-sub-text">
           {{
             assignedModules.length > 0
-              ? 'Nahuman na nimo tanan nga modules! Tan-awa ang Completed sa My Modules.'
+              ? 'Nahuman na nimo tanan nga modules! Tan-awa ang Completed sa My Learning Modules.'
               : 'Wala pay gi-add nga new modules ang imong teacher.'
           }}
         </p>

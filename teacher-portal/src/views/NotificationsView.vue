@@ -10,17 +10,33 @@
       ]"
     >
       <template #actions>
-        <button
-          v-if="unreadCount > 0"
-          type="button"
-          class="btn btn-mark-all"
-          @click="handleMarkAllRead"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          <span>Mark all as read</span>
-        </button>
+        <div class="notif-header-actions-group">
+          <button
+            v-if="unreadCount > 0"
+            type="button"
+            class="btn btn-mark-all"
+            @click="handleMarkAllRead"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span>Mark all as read</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-clear-all-notif"
+            :disabled="notifications.length === 0 || clearingAll"
+            @click="showClearAllModal = true"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              <line x1="10" y1="11" x2="10" y2="17" />
+              <line x1="14" y1="11" x2="14" y2="17" />
+            </svg>
+            <span>Clear All</span>
+          </button>
+        </div>
       </template>
     </PageHeader>
 
@@ -117,6 +133,20 @@
             <span class="notif-card-rel-time">{{ item.relativeTime }}</span>
             <span v-if="item.createdAt" class="time-sep">•</span>
             <span v-if="item.createdAt" class="notif-card-full-time">{{ formatFullDate(item.createdAt) }}</span>
+            <button
+              type="button"
+              class="btn-icon btn-icon-danger notif-card-delete-btn"
+              title="Delete notification"
+              aria-label="Delete notification"
+              @click.stop="handleDeleteSingle(item)"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -162,6 +192,17 @@
         </div>
       </div>
     </div>
+    <!-- Clear All Notifications Confirmation Modal -->
+    <DeleteConfirmModal
+      :show="showClearAllModal"
+      title="Clear All Notifications?"
+      message="Are you sure you want to clear all your notifications? This action cannot be undone."
+      cancel-text="Cancel"
+      confirm-text="Clear All"
+      :loading="clearingAll"
+      @confirm="confirmClearAll"
+      @cancel="showClearAllModal = false"
+    />
   </div>
 </template>
 
@@ -169,16 +210,42 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
+import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
 import { useNotifications } from '../composables/useNotifications.js';
+import { useToast } from '../composables/useToast.js';
 
 const router = useRouter();
+const { showToast } = useToast();
 const {
   notifications,
   unreadCount,
+  clearingAll,
   fetchNotifications,
   markAsRead,
   markAllAsRead,
+  deleteNotification,
+  clearAllNotifications,
 } = useNotifications();
+
+const showClearAllModal = ref(false);
+
+async function handleDeleteSingle(item) {
+  try {
+    await deleteNotification(item);
+  } catch {
+    showToast('Failed to delete notification.', 'error');
+  }
+}
+
+async function confirmClearAll() {
+  try {
+    await clearAllNotifications();
+    showClearAllModal.value = false;
+    showToast('All notifications cleared.');
+  } catch {
+    showToast('Failed to clear notifications.', 'error');
+  }
+}
 
 const currentTab = ref('all');
 const searchQuery = ref('');
@@ -713,5 +780,40 @@ onMounted(() => {
     min-width: 100%;
   }
 }
+.notif-header-actions-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.btn-clear-all-notif {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--action-delete-bg, #fff1f1);
+  color: var(--action-delete-color, #b65b60);
+  border: 1px solid var(--action-delete-border, #fecaca);
+  font-weight: 600;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-clear-all-notif:hover:not(:disabled) {
+  background: var(--action-delete-hover-bg, #fee2e2);
+  color: var(--action-delete-hover-color, #991b1b);
+  border-color: var(--action-delete-hover-border, #fca5a5);
+}
+
+.btn-clear-all-notif:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.notif-card-delete-btn {
+  width: 28px;
+  height: 28px;
+  margin-left: 0.35rem;
+}
+
 </style>
 

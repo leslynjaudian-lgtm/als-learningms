@@ -16,7 +16,11 @@
           </svg>
           <span>Add School Year</span>
         </button>
-        <button v-else type="button" class="btn btn-outline" @click="exitWizard">
+        <button v-else type="button" class="btn btn-back-outline" @click="exitWizard">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
+          </svg>
           <span>Back to School Year</span>
         </button>
       </template>
@@ -40,10 +44,13 @@
             </p>
           </div>
           <div class="sy-active-actions" v-if="activeSchoolYear">
-            <button type="button" class="btn btn-outline btn-sm" @click="openDetailsModal(activeSchoolYear)">
+            <router-link
+              :to="{ name: 'SchoolYearDetails', params: { id: activeSchoolYear.id } }"
+              class="btn btn-outline btn-sm btn-view-act"
+            >
               View Details
-            </button>
-            <button type="button" class="btn btn-outline btn-sm" @click="openEditModal(activeSchoolYear)">
+            </router-link>
+            <button type="button" class="btn btn-outline btn-sm btn-edit-act" @click="openEditModal(activeSchoolYear)">
               Edit
             </button>
           </div>
@@ -152,18 +159,17 @@
                 <td class="text-center">{{ sy.learnerCount ?? 0 }}</td>
                 <td class="td-actions text-center">
                   <div class="cell-actions sy-cell-actions">
-                    <button
-                      type="button"
+                    <router-link
+                      :to="{ name: 'SchoolYearDetails', params: { id: sy.id } }"
                       class="btn-icon btn-icon-view"
                       title="View Details"
                       aria-label="View Details"
-                      @click="openDetailsModal(sy)"
                     >
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
                         <circle cx="12" cy="12" r="3"/>
                       </svg>
-                    </button>
+                    </router-link>
 
                     <button
                       v-if="sy.status !== 'ARCHIVED'"
@@ -373,6 +379,7 @@
                       <option v-for="c in learningCenters" :key="c.id" :value="c.id">
                         {{ c.name }}
                       </option>
+                      <option :value="NOT_CONTINUING_VALUE">Not Continuing</option>
                     </select>
                   </td>
                   <td>
@@ -381,6 +388,7 @@
                       :class="{
                         'badge-success': t.assignmentStatus === 'Retained',
                         'badge-info': t.assignmentStatus === 'Reassigned',
+                        'badge-muted': t.assignmentStatus === 'Not Continuing',
                         'badge-danger': t.assignmentStatus === 'Unassigned',
                       }"
                     >
@@ -450,7 +458,7 @@
             </select>
             <select v-model="bulkTeacherId" class="sy-input sy-input-xs">
               <option value="">Set New Teacher...</option>
-              <option v-for="t in teacherAssignments" :key="t.teacherId" :value="String(t.teacherId)">
+              <option v-for="t in continuingTeachers" :key="t.teacherId" :value="String(t.teacherId)">
                 {{ t.teacherName }}
               </option>
             </select>
@@ -574,6 +582,10 @@
               <strong>{{ reviewSummary.reassignedTeachers }}</strong>
             </div>
             <div class="review-card">
+              <span class="sy-stat-label">Not Continuing Teachers</span>
+              <strong>{{ reviewSummary.notContinuingTeachers }}</strong>
+            </div>
+            <div class="review-card">
               <span class="sy-stat-label">Continuing Learners</span>
               <strong>{{ reviewSummary.continuingLearners }}</strong>
             </div>
@@ -582,7 +594,7 @@
               <strong>{{ reviewSummary.completerLearners }}</strong>
             </div>
             <div class="review-card">
-              <span class="sy-stat-label">Inactive</span>
+              <span class="sy-stat-label">Not Continuing Learners</span>
               <strong>{{ reviewSummary.inactiveLearners }}</strong>
             </div>
             <div class="review-card" :class="{ 'review-card-warn': reviewSummary.unassignedTeachers > 0 }">
@@ -648,157 +660,6 @@
           <button type="button" class="btn btn-primary" :disabled="modalSaving" @click="saveSchoolYearModal">
             {{ modalSaving ? 'Saving...' : 'Save School Year' }}
           </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ====================================================== -->
-    <!-- MODAL: VIEW SCHOOL YEAR DETAILS                        -->
-    <!-- ====================================================== -->
-    <div v-if="showDetailsModal" class="modal-overlay" @click.self="showDetailsModal = false">
-      <div class="modal-card modal-card-xl">
-        <div class="modal-header">
-          <div>
-            <h3>School Year Details</h3>
-            <p class="modal-subtitle">{{ detailsData?.schoolYear?.name }}</p>
-          </div>
-          <button type="button" class="modal-close" @click="showDetailsModal = false">&times;</button>
-        </div>
-        <div class="modal-body" v-if="detailsData">
-          <div class="details-meta-grid">
-            <div class="details-meta-item">
-              <span class="sy-stat-label">School Year</span>
-              <strong>{{ detailsData.schoolYear.name }}</strong>
-            </div>
-            <div class="details-meta-item">
-              <span class="sy-stat-label">Status</span>
-              <span
-                class="badge"
-                :class="{
-                  'badge-success': detailsData.schoolYear.status === 'ACTIVE',
-                  'badge-info': detailsData.schoolYear.status === 'UPCOMING',
-                  'badge-muted': detailsData.schoolYear.status === 'ARCHIVED',
-                }"
-              >
-                {{ detailsData.schoolYear.statusLabel }}
-              </span>
-            </div>
-            <div class="details-meta-item">
-              <span class="sy-stat-label">Start Date</span>
-              <strong>{{ formatDisplayDate(detailsData.schoolYear.startDate) }}</strong>
-            </div>
-            <div class="details-meta-item">
-              <span class="sy-stat-label">End Date</span>
-              <strong>{{ formatDisplayDate(detailsData.schoolYear.endDate) }}</strong>
-            </div>
-            <div class="details-meta-item">
-              <span class="sy-stat-label">Assigned Teachers</span>
-              <strong>{{ detailsData.teacherAssignments.length }}</strong>
-            </div>
-            <div class="details-meta-item">
-              <span class="sy-stat-label">Total Learners</span>
-              <strong>{{ detailsData.learnerAssignments.length }}</strong>
-            </div>
-            <div class="details-meta-item" v-if="detailsData.schoolYear.activatedAt">
-              <span class="sy-stat-label">Activated On</span>
-              <strong>{{ formatDisplayDate(detailsData.schoolYear.activatedAt) }}</strong>
-            </div>
-            <div class="details-meta-item" v-if="detailsData.schoolYear.archivedAt">
-              <span class="sy-stat-label">Archived On</span>
-              <strong>{{ formatDisplayDate(detailsData.schoolYear.archivedAt) }}</strong>
-            </div>
-          </div>
-
-          <!-- Two Organized Tabs -->
-          <div class="sy-filter-tabs" style="margin-bottom: 1rem;">
-            <button
-              type="button"
-              class="sy-filter-tab"
-              :class="{ active: detailsTab === 'teachers' }"
-              @click="detailsTab = 'teachers'"
-            >
-              <span>Assigned Teachers</span>
-              <span class="sy-tab-count">{{ detailsData.teacherAssignments.length }}</span>
-            </button>
-            <button
-              type="button"
-              class="sy-filter-tab"
-              :class="{ active: detailsTab === 'learners' }"
-              @click="detailsTab = 'learners'"
-            >
-              <span>Learners</span>
-              <span class="sy-tab-count">{{ detailsData.learnerAssignments.length }}</span>
-            </button>
-          </div>
-
-          <div v-if="detailsTab === 'teachers'" class="table-wrapper">
-            <table class="data-table sy-table sy-table-compact">
-              <thead>
-                <tr>
-                  <th>Teacher Name</th>
-                  <th>Assigned Learning Center</th>
-                  <th>Handled ALS Level</th>
-                  <th class="col-status text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-if="detailsData.teacherAssignments.length === 0">
-                  <td colspan="4" class="text-center text-muted">No teacher assignments recorded for this school year.</td>
-                </tr>
-                <tr v-for="ta in detailsData.teacherAssignments" :key="ta.id">
-                  <td class="font-semibold">{{ ta.teacherName }}</td>
-                  <td>{{ ta.learningCenterName }}</td>
-                  <td>{{ ta.alsLevel }}</td>
-                  <td class="col-status text-center">
-                    <span
-                      class="sy-cont-badge"
-                      :class="formatTeacherDetailsStatus(ta) === 'Active' ? 'sy-cont-active' : 'sy-cont-inactive'"
-                    >
-                      {{ formatTeacherDetailsStatus(ta) }}
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div v-else class="table-wrapper">
-            <table class="data-table sy-table sy-table-compact sy-details-learner-table">
-              <thead>
-                <tr>
-                  <th class="col-learner">Learner Name</th>
-                  <th class="col-lrn">LRN</th>
-                  <th class="col-level">ALS Level</th>
-                  <th class="col-clc">Learning Center</th>
-                  <th class="col-teacher">Assigned Teacher</th>
-                  <th class="col-status text-center">STATUS</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-if="detailsData.learnerAssignments.length === 0">
-                  <td colspan="6" class="text-center text-muted">No learner assignments recorded for this school year.</td>
-                </tr>
-                <tr v-for="la in detailsData.learnerAssignments" :key="la.id">
-                  <td class="col-learner font-semibold">{{ la.learnerName }}</td>
-                  <td class="col-lrn">{{ la.lrn }}</td>
-                  <td class="col-level">{{ la.level }}</td>
-                  <td class="col-clc">{{ la.learningCenterName }}</td>
-                  <td class="col-teacher">{{ la.teacherName }}</td>
-                  <td class="col-status text-center">
-                    <span
-                      class="sy-cont-badge"
-                      :class="getLearnerDetailsBadgeClass(la, detailsData.schoolYear.status)"
-                    >
-                      {{ formatLearnerDetailsStatus(la, detailsData.schoolYear.status) }}
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" @click="showDetailsModal = false">Close</button>
         </div>
       </div>
     </div>
@@ -1145,7 +1006,6 @@ import {
   getSchoolYears,
   createSchoolYear,
   updateSchoolYear,
-  getSchoolYearDetails,
   getTransitionPreview,
   activateSchoolYear,
   deleteSchoolYear,
@@ -1251,22 +1111,6 @@ async function saveSchoolYearModal() {
     modalError.value = err.response?.data?.error || 'Failed to save school year.';
   } finally {
     modalSaving.value = false;
-  }
-}
-
-// View Details Modal
-const showDetailsModal = ref(false);
-const detailsData = ref(null);
-const detailsTab = ref('teachers');
-
-async function openDetailsModal(sy) {
-  try {
-    const res = await getSchoolYearDetails(sy.id);
-    detailsData.value = res.data;
-    detailsTab.value = 'teachers';
-    showDetailsModal.value = true;
-  } catch (err) {
-    showToast(err.response?.data?.error || 'Failed to load school year details.', 'error');
   }
 }
 
@@ -1434,12 +1278,12 @@ async function submitStep1() {
       continuationOptions.value = rawOpts.length
         ? rawOpts.map((o) => ({
             value: o.value,
-            label: o.value === 'INACTIVE_DROPPED' ? 'Inactive' : o.label,
+            label: o.value === 'INACTIVE_DROPPED' ? 'Not Continuing' : o.label,
           }))
         : [
             { value: 'CONTINUING', label: 'Continuing' },
             { value: 'PROGRAM_COMPLETER', label: 'Program Completer' },
-            { value: 'INACTIVE_DROPPED', label: 'Inactive' },
+            { value: 'INACTIVE_DROPPED', label: 'Not Continuing' },
           ];
       learnerDecisions.value = prevRes.data.learners || [];
     }
@@ -1452,8 +1296,18 @@ async function submitStep1() {
   }
 }
 
+const NOT_CONTINUING_VALUE = 'NOT_CONTINUING';
+
+const continuingTeachers = computed(() =>
+  teacherAssignments.value.filter(
+    (t) => t.newLearningCenterId && t.newLearningCenterId !== NOT_CONTINUING_VALUE
+  )
+);
+
 function updateTeacherAssignmentStatus(t) {
-  if (!t.newLearningCenterId) {
+  if (t.newLearningCenterId === NOT_CONTINUING_VALUE) {
+    t.assignmentStatus = 'Not Continuing';
+  } else if (!t.newLearningCenterId) {
     t.assignmentStatus = 'Unassigned';
   } else if (Number(t.newLearningCenterId) === Number(t.previousLearningCenterId)) {
     t.assignmentStatus = 'Retained';
@@ -1465,6 +1319,9 @@ function updateTeacherAssignmentStatus(t) {
 function getEligibleTeachersForLearner(learner) {
   const learnerLevel = formatAlsLevelLabel(learner?.currentLevel);
   return teacherAssignments.value.filter((t) => {
+    if (!t.newLearningCenterId || t.newLearningCenterId === NOT_CONTINUING_VALUE) {
+      return false;
+    }
     const matchesLevel = formatAlsLevelLabel(t.alsLevel) === learnerLevel;
     const matchesCenter =
       !learner?.newLearningCenterId || Number(t.newLearningCenterId) === Number(learner.newLearningCenterId);
@@ -1554,39 +1411,21 @@ function countCarriedForLearner(learner) {
   return (learner.unfinishedModules || []).filter((m) => m.carryForward).length;
 }
 
-function formatTeacherDetailsStatus(ta) {
-  const raw = String(ta?.status ?? ta?.assignmentStatus ?? 'Active').trim().toLowerCase();
-  return raw === 'inactive' ? 'Inactive' : 'Active';
-}
-
-function formatLearnerDetailsStatus(la, schoolYearStatus) {
-  if (schoolYearStatus === 'ACTIVE') {
-    const raw = String(la?.currentStatus || la?.displayStatus || la?.enrollmentStatus || 'Active')
-      .trim()
-      .toLowerCase();
-    return raw === 'active' ? 'Active' : 'Inactive';
+function isContinuingLearnerAssignedValidly(learner) {
+  if (!learner.newLearningCenterId || !learner.newTeacherId || !learner.newLevel) {
+    return false;
   }
-  const code = String(la?.continuationStatus || '').toUpperCase();
-  if (code === 'CONTINUING') return 'Continuing';
-  if (code === 'PROGRAM_COMPLETER') return 'Program Completer';
-  return 'Inactive';
-}
-
-function getLearnerDetailsBadgeClass(la, schoolYearStatus) {
-  const label = formatLearnerDetailsStatus(la, schoolYearStatus);
-  if (label === 'Active') return 'sy-cont-active';
-  if (label === 'Continuing') return 'sy-cont-continuing';
-  if (label === 'Program Completer') return 'sy-cont-completer';
-  return 'sy-cont-inactive';
+  const eligible = getEligibleTeachersForLearner(learner);
+  return eligible.some((t) => Number(t.teacherId) === Number(learner.newTeacherId));
 }
 
 function submitStep3() {
   step3Error.value = '';
   const incomplete = learnerDecisions.value.filter(
-    (l) => !isExitingStatus(l.continuationStatus) && (!l.newLearningCenterId || !l.newTeacherId || !l.newLevel)
+    (l) => !isExitingStatus(l.continuationStatus) && !isContinuingLearnerAssignedValidly(l)
   );
   if (incomplete.length > 0) {
-    step3Error.value = `${incomplete.length} continuing learner(s) still require a confirmed Learning Center, ALS Level, and Assigned Teacher.`;
+    step3Error.value = `${incomplete.length} continuing learner(s) still require a valid Learning Center, ALS Level, and eligible Assigned Teacher.`;
     return;
   }
   goToStep(4);
@@ -1595,11 +1434,18 @@ function submitStep3() {
 const reviewSummary = computed(() => {
   let retainedTeachers = 0;
   let reassignedTeachers = 0;
+  let notContinuingTeachers = 0;
   let unassignedTeachers = 0;
   for (const t of teacherAssignments.value) {
-    if (!t.newLearningCenterId) unassignedTeachers++;
-    else if (t.assignmentStatus === 'Retained') retainedTeachers++;
-    else reassignedTeachers++;
+    if (t.newLearningCenterId === NOT_CONTINUING_VALUE || t.assignmentStatus === 'Not Continuing') {
+      notContinuingTeachers++;
+    } else if (!t.newLearningCenterId) {
+      unassignedTeachers++;
+    } else if (t.assignmentStatus === 'Retained') {
+      retainedTeachers++;
+    } else {
+      reassignedTeachers++;
+    }
   }
 
   let continuingLearners = 0;
@@ -1614,7 +1460,7 @@ const reviewSummary = computed(() => {
     else inactiveLearners++;
 
     if (!isExitingStatus(l.continuationStatus)) {
-      if (!l.newLearningCenterId || !l.newTeacherId || !l.newLevel) unassignedLearners++;
+      if (!isContinuingLearnerAssignedValidly(l)) unassignedLearners++;
       carriedModules += countCarriedForLearner(l);
     }
   }
@@ -1622,6 +1468,7 @@ const reviewSummary = computed(() => {
   return {
     retainedTeachers,
     reassignedTeachers,
+    notContinuingTeachers,
     unassignedTeachers,
     continuingLearners,
     completerLearners,
@@ -1644,10 +1491,17 @@ async function confirmActivate() {
   activateError.value = '';
   try {
     const res = await activateSchoolYear(targetSchoolYearId.value, {
-      teacherAssignments: teacherAssignments.value.map((t) => ({
-        ...t,
-        learningCenterId: t.newLearningCenterId,
-      })),
+      teacherAssignments: teacherAssignments.value.map((t) => {
+        const isNotContinuing =
+          t.newLearningCenterId === NOT_CONTINUING_VALUE || t.assignmentStatus === 'Not Continuing';
+        return {
+          ...t,
+          isContinuing: !isNotContinuing,
+          assignmentStatus: isNotContinuing ? 'Not Continuing' : t.assignmentStatus,
+          learningCenterId: isNotContinuing ? null : t.newLearningCenterId,
+          newLearningCenterId: isNotContinuing ? null : t.newLearningCenterId,
+        };
+      }),
       learnerDecisions: learnerDecisions.value,
     });
     showActivateModal.value = false;
@@ -1785,6 +1639,23 @@ async function confirmRestoreSchoolYear() {
 <style scoped>
 .sy-page {
   padding-bottom: 2.5rem;
+}
+
+.btn-back-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: #ffffff;
+  color: #092440;
+  border: 1px solid #cbd5e1;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.btn-back-outline:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #092440;
 }
 
 .sy-card {
@@ -2272,20 +2143,6 @@ async function confirmRestoreSchoolYear() {
   border-top: 1px solid #e2e8f0;
 }
 
-.details-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 1.15rem;
-}
-
-.details-meta-item {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 0.7rem 0.9rem;
-}
-
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -2310,70 +2167,6 @@ async function confirmRestoreSchoolYear() {
 
 .modal-card-lg {
   max-width: 880px;
-}
-
-.modal-card-xl {
-  max-width: 1040px;
-}
-
-.sy-details-learner-table th,
-.sy-details-learner-table td {
-  vertical-align: middle;
-}
-
-.sy-details-learner-table .col-learner {
-  min-width: 200px;
-}
-
-.sy-details-learner-table .col-lrn {
-  width: 125px;
-  white-space: nowrap;
-}
-
-.sy-details-learner-table .col-level {
-  width: 145px;
-  white-space: nowrap;
-}
-
-.sy-details-learner-table .col-clc {
-  min-width: 140px;
-}
-
-.sy-details-learner-table .col-teacher {
-  min-width: 165px;
-  white-space: nowrap;
-}
-
-.sy-details-learner-table .col-status {
-  width: 155px;
-  white-space: nowrap;
-}
-
-.sy-cont-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.22rem 0.65rem;
-  border-radius: 9999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.sy-cont-active,
-.sy-cont-continuing {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.sy-cont-completer {
-  background: #dbeafe;
-  color: #1e40af;
-}
-
-.sy-cont-inactive {
-  background: #f1f5f9;
-  color: #475569;
 }
 
 .delete-sy-overlay {

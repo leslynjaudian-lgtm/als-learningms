@@ -17,6 +17,7 @@ import NotificationsView from '../views/NotificationsView.vue';
 import ScheduleView from '../views/ScheduleView.vue';
 import SettingsView from '../views/SettingsView.vue';
 import SchoolYearManagementView from '../views/SchoolYearManagementView.vue';
+import SchoolYearDetailsView from '../views/SchoolYearDetailsView.vue';
 import LoginView from '../views/LoginView.vue';
 
 const routes = [
@@ -156,6 +157,12 @@ const routes = [
         name: 'SchoolYearManagement',
         component: SchoolYearManagementView,
         meta: { title: 'School Year', requiresAuth: true },
+      },
+      {
+        path: 'school-years/:id',
+        name: 'SchoolYearDetails',
+        component: SchoolYearDetailsView,
+        meta: { title: 'School Year Details', requiresAuth: true },
       },
       {
         path: 'profile',

@@ -145,6 +145,21 @@
                     From {{ getNotificationRelevantSender(item) }}
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  class="notif-delete-btn"
+                  title="Delete notification"
+                  aria-label="Delete notification"
+                  @click.stop="handleDeleteNotification(item)"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="3 6 5 6 21 6"/>
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                    <line x1="10" y1="11" x2="10" y2="17"/>
+                    <line x1="14" y1="11" x2="14" y2="17"/>
+                  </svg>
+                </button>
               </div>
             </div>
 
@@ -152,6 +167,20 @@
               <router-link to="/notifications" class="notif-view-all-link" @click="notifPanelOpen = false">
                 View All Notifications
               </router-link>
+              <button
+                type="button"
+                class="notif-clear-all-btn"
+                :disabled="notifications.length === 0 || clearingAll"
+                @click.stop="showClearNotifsModal = true"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                  <line x1="10" y1="11" x2="10" y2="17"/>
+                  <line x1="14" y1="11" x2="14" y2="17"/>
+                </svg>
+                <span>Clear All</span>
+              </button>
             </div>
           </div>
         </div>
@@ -268,9 +297,9 @@
         :aria-expanded="drawerOpen"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="1"/>
-          <circle cx="12" cy="5" r="1"/>
-          <circle cx="12" cy="19" r="1"/>
+          <line x1="3" y1="6" x2="21" y2="6"/>
+          <line x1="3" y1="12" x2="21" y2="12"/>
+          <line x1="3" y1="18" x2="21" y2="18"/>
         </svg>
         <span>More</span>
       </button>
@@ -309,7 +338,7 @@
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
             </svg>
-            <span>My Modules</span>
+            <span>My Learning Modules</span>
           </router-link>
 
           <router-link to="/notifications" class="drawer-nav-item" :class="{ active: isNotificationsRoute }" @click="drawerOpen = false">
@@ -384,6 +413,30 @@
       </div>
     </Teleport>
 
+    <!-- Clear All Notifications Confirmation Modal -->
+    <ConfirmModal
+      :open="showClearNotifsModal"
+      title="Clear All Notifications?"
+      message="Are you sure you want to clear all your notifications? This action cannot be undone."
+      cancel-text="Cancel"
+      confirm-text="Clear All"
+      variant="danger"
+      :loading="clearingAll"
+      @confirm="confirmClearAllNotifications"
+      @cancel="showClearNotifsModal = false"
+    >
+      <template #icon>
+        <div class="notif-clear-modal-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+            <line x1="10" y1="11" x2="10" y2="17"/>
+            <line x1="14" y1="11" x2="14" y2="17"/>
+          </svg>
+        </div>
+      </template>
+    </ConfirmModal>
+
     <!-- Standardized Action Feedback Toasts (strictly inside mobile .app-shell frame) -->
     <ToastContainer />
   </div>
@@ -393,9 +446,11 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import ToastContainer from '../components/ToastContainer.vue';
+import ConfirmModal from '../components/ConfirmModal.vue';
 import AchievementToast from '../components/AchievementToast.vue';
 import ModuleCelebrationModal from '../components/ModuleCelebrationModal.vue';
 import { useNotifications } from '../composables/useNotifications.js';
+import { useToast } from '../composables/useToast.js';
 import { useAchievements } from '../composables/useAchievements.js';
 import { clearLearnerSessionStorage } from '../utils/learnerStorage.js';
 import { formatLearnerDisplayName } from '../utils/formatLearnerName.js';
@@ -418,7 +473,9 @@ const {
 
 const drawerOpen = ref(false);
 const logoutModalOpen = ref(false);
+const showClearNotifsModal = ref(false);
 const notifPanelOpen = ref(false);
+const { showToast } = useToast();
 const notifContainerRef = ref(null);
 const mainContentRef = ref(null);
 
@@ -476,11 +533,32 @@ const {
   notifications,
   unreadCount,
   shouldAnimateBell,
+  clearingAll,
   fetchNotifications,
   markAsRead,
   markAllAsRead,
+  deleteNotification,
+  clearAllNotifications,
   clearNotificationsState,
 } = useNotifications();
+
+async function handleDeleteNotification(item) {
+  try {
+    await deleteNotification(item);
+  } catch {
+    showToast('Failed to delete notification.', 'error');
+  }
+}
+
+async function confirmClearAllNotifications() {
+  try {
+    await clearAllNotifications();
+    showClearNotifsModal.value = false;
+    showToast('All notifications cleared.', 'success');
+  } catch {
+    showToast('Failed to clear notifications.', 'error');
+  }
+}
 
 let pollTimer = null;
 
@@ -1196,6 +1274,29 @@ function confirmLogout() {
   margin-bottom: 2px;
 }
 
+.notif-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid #fecaca;
+  background: #fff1f1;
+  color: #b65b60;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.notif-delete-btn:hover {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fca5a5;
+}
+
 .notif-time {
   font-size: 0.72rem;
   font-weight: 600;
@@ -1265,7 +1366,11 @@ function confirmLogout() {
   padding: 10px 14px;
   border-top: 1px solid #e2e8f0;
   background: #f8fafc;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .notif-view-all-link {
@@ -1274,7 +1379,45 @@ function confirmLogout() {
   font-weight: 700;
   color: #165dfc;
   text-decoration: none;
-  padding: 4px 8px;
+  padding: 4px 2px;
+}
+
+.notif-clear-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: #fff1f1;
+  color: #b65b60;
+  border: 1px solid #fecaca;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.notif-clear-all-btn:hover:not(:disabled) {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fca5a5;
+}
+
+.notif-clear-all-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.notif-clear-modal-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 9999px;
+  background: #fee2e2;
+  color: #dc2626;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
 }
 
 .notif-view-all-link:hover {

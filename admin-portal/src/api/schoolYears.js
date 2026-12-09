@@ -35,3 +35,7 @@ export function deleteSchoolYear(id) {
 export function restoreSchoolYear(id) {
   return api.post(`/school-years/${id}/restore`);
 }
+
+export function restoreLearnerFromArchivedSchoolYear(schoolYearId, learnerId, payload) {
+  return api.post(`/school-years/${schoolYearId}/learners/${learnerId}/restore`, payload);
+}

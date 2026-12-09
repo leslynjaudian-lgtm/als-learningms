@@ -192,16 +192,15 @@
                   <button
                     v-if="!isArchivedSchoolYear"
                     type="button"
-                    class="btn-icon btn-icon-danger"
-                    title="Delete Teacher"
-                    aria-label="Delete Teacher"
+                    class="btn-icon btn-icon-archive"
+                    title="Archive Teacher"
+                    aria-label="Archive Teacher"
                     @click="openArchiveModal(teacher)"
                   >
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polyline points="3 6 5 6 21 6"/>
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                      <line x1="10" y1="11" x2="10" y2="17"/>
-                      <line x1="14" y1="11" x2="14" y2="17"/>
+                      <polyline points="21 8 21 21 3 21 3 8" />
+                      <rect x="1" y="3" width="22" height="5" rx="1" />
+                      <line x1="10" y1="12" x2="14" y2="12" />
                     </svg>
                   </button>
                 </div>
@@ -494,15 +493,15 @@
       </div>
     </div>
 
-    <!-- Delete Confirmation Modal (Soft Delete -> Archive) -->
+    <!-- Archive Confirmation Modal (Soft Delete -> Archive) -->
     <AccountActionConfirmModal
       :show="showArchiveModal"
-      variant="delete"
-      title="Delete Teacher?"
-      message="Are you sure you want to delete this teacher? The teacher will be moved to the Archive and can be restored when needed."
+      variant="archive"
+      title="Archive Teacher?"
+      message="Are you sure you want to archive this teacher? The teacher will be removed from the current list, but their information and associated records will be preserved. You can restore this teacher from the Archive."
       cancel-text="Cancel"
-      confirm-text="Delete Teacher"
-      loading-text="Deleting…"
+      confirm-text="Archive Teacher"
+      loading-text="Archiving…"
       :loading="archiving"
       @confirm="confirmArchiveTeacher"
       @cancel="closeArchiveModal"
@@ -561,7 +560,7 @@ async function confirmArchiveTeacher() {
   try {
     const payload = selectedSchoolYearId.value ? { schoolYearId: Number(selectedSchoolYearId.value) } : {};
     await archiveTeacher(id, payload);
-    showToast('Teacher deleted successfully and moved to the Archive.');
+    showToast('Teacher archived successfully.');
     showArchiveModal.value = false;
     archivingTeacher.value = null;
     await loadTeachers();

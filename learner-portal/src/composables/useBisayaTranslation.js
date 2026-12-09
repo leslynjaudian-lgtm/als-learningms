@@ -76,6 +76,8 @@ export function useBisayaTranslation() {
         text: '',
         questionText: '',
         optionsMap: {},
+        feedbackText: '',
+        feedbackSource: '',
         alreadyBisaya: false,
       };
     }
@@ -91,6 +93,8 @@ export function useBisayaTranslation() {
         text: '',
         questionText: '',
         optionsMap: {},
+        feedbackText: '',
+        feedbackSource: '',
         alreadyBisaya: false,
       }
     );
@@ -312,9 +316,48 @@ export function useBisayaTranslation() {
     }
   }
 
-  async function toggleQuestionTranslation(key, questionText, _optionsList = [], approved = null) {
+  function shouldKeepUntranslatedOption(text) {
+    const clean = String(text ?? '').trim();
+    if (!clean) return true;
+    // Preserve pure numbers, percentages, math formulas, or standalone numeric+unit tokens (e.g. "42", "3.14", "15 kg", "2x + 5 = 11")
+    return /^[\d\s.,+\-*/=^%()<>≤≥×÷√π°]+(?:\s*(?:kg|g|mg|lb|lbs|km|m|cm|mm|ml|l|hr|hrs|min|sec|s|%|°C|°F))?$/i.test(
+      clean
+    );
+  }
+
+  async function ensureQuestionFeedbackTranslated(key, feedbackText) {
+    const entry = ensureEntry(key);
+    const cleanFeedback = String(feedbackText ?? '').trim();
+    if (!cleanFeedback || !entry.visible) return;
+    if (entry.feedbackSource === cleanFeedback && entry.feedbackText) return;
+
+    const cached = getCachedTranslation(cleanFeedback, 'text');
+    if (cached && cached.translatedText) {
+      entry.feedbackText = cached.translatedText;
+      entry.feedbackSource = cleanFeedback;
+      return;
+    }
+
+    try {
+      const [res] = await requestTranslations([cleanFeedback], 'text');
+      entry.feedbackText = res?.translatedText || cleanFeedback;
+      entry.feedbackSource = cleanFeedback;
+    } catch {
+      // Keep original feedback fallback silently if feedback translation fails
+    }
+  }
+
+  async function toggleQuestionTranslation(key, questionText, optionsList = [], extra = null) {
     const entry = ensureEntry(key);
     if (entry.loading) return;
+
+    const approved = extra && typeof extra === 'object' && extra.question ? extra : extra?.approved || null;
+    const feedbackText =
+      typeof extra === 'string'
+        ? extra.trim()
+        : extra && typeof extra === 'object' && extra.feedbackText
+        ? String(extra.feedbackText).trim()
+        : '';
 
     if (entry.visible) {
       entry.visible = false;
@@ -325,14 +368,11 @@ export function useBisayaTranslation() {
     // Use approved local translation if provided
     if (approved && approved.question) {
       entry.questionText = String(approved.question).trim();
-      entry.optionsMap = {};
+      entry.optionsMap = approved.optionsMap && typeof approved.optionsMap === 'object' ? { ...approved.optionsMap } : {};
+      if (feedbackText) {
+        await ensureQuestionFeedbackTranslated(key, feedbackText);
+      }
       entry.alreadyBisaya = false;
-      entry.error = '';
-      entry.visible = true;
-      return;
-    }
-
-    if (entry.questionText) {
       entry.error = '';
       entry.visible = true;
       return;
@@ -341,12 +381,72 @@ export function useBisayaTranslation() {
     const qText = String(questionText ?? '').trim();
     if (!qText) return;
 
-    // Immediate hit from pre-fetched / session cache
-    const instant = getCachedTranslation(qText, 'text');
-    if (instant && instant.translatedText) {
-      entry.questionText = instant.translatedText;
-      entry.optionsMap = {};
-      entry.alreadyBisaya = Boolean(instant.alreadyTargetLanguage);
+    const normalizedOptions = Array.isArray(optionsList) ? optionsList : [];
+    const optionsAlreadyMapped =
+      normalizedOptions.length === 0 ||
+      normalizedOptions.every((opt, idx) => {
+        const optKey = opt?.id ?? idx;
+        return Boolean(entry.optionsMap && entry.optionsMap[optKey]);
+      });
+
+    if (entry.questionText && optionsAlreadyMapped) {
+      entry.error = '';
+      entry.visible = true;
+      if (feedbackText && entry.feedbackSource !== feedbackText) {
+        await ensureQuestionFeedbackTranslated(key, feedbackText);
+      }
+      return;
+    }
+
+    // Build a single batch of missing texts: question + translatable options + (optional, post-submission) feedback
+    const textsToTranslate = [];
+    const targets = [];
+
+    const cachedQ = getCachedTranslation(qText, 'text');
+    let nextQuestionText = cachedQ?.translatedText || '';
+    let nextAlreadyBisaya = Boolean(cachedQ?.alreadyTargetLanguage);
+    if (!nextQuestionText) {
+      textsToTranslate.push(qText);
+      targets.push({ type: 'question' });
+    }
+
+    const nextOptionsMap = { ...(entry.optionsMap || {}) };
+    normalizedOptions.forEach((opt, idx) => {
+      const optKey = opt?.id ?? idx;
+      const optText = String(opt?.text ?? opt?.optionText ?? '').trim();
+      if (!optText || shouldKeepUntranslatedOption(optText)) {
+        nextOptionsMap[optKey] = optText;
+        return;
+      }
+      const cachedOpt = getCachedTranslation(optText, 'text');
+      if (cachedOpt?.translatedText) {
+        nextOptionsMap[optKey] = cachedOpt.translatedText;
+      } else {
+        textsToTranslate.push(optText);
+        targets.push({ type: 'option', optKey, orig: optText });
+      }
+    });
+
+    let nextFeedbackText = '';
+    if (feedbackText) {
+      const cachedFb = getCachedTranslation(feedbackText, 'text');
+      if (cachedFb?.translatedText) {
+        nextFeedbackText = cachedFb.translatedText;
+      } else {
+        textsToTranslate.push(feedbackText);
+        targets.push({ type: 'feedback', orig: feedbackText });
+      }
+    }
+
+    // Immediate hit if everything was already cached
+    if (textsToTranslate.length === 0) {
+      entry.questionText = nextQuestionText || qText;
+      entry.optionsMap = nextOptionsMap;
+      if (feedbackText) {
+        entry.feedbackText = nextFeedbackText || feedbackText;
+        entry.feedbackSource = feedbackText;
+      }
+      entry.alreadyBisaya = nextAlreadyBisaya;
       entry.error = '';
       entry.visible = true;
       return;
@@ -355,10 +455,26 @@ export function useBisayaTranslation() {
     entry.loading = true;
     entry.error = '';
     try {
-      const [res] = await requestTranslations([qText], 'text');
-      entry.questionText = res?.translatedText || qText;
-      entry.optionsMap = {};
-      entry.alreadyBisaya = Boolean(res?.alreadyTargetLanguage);
+      const translatedList = await requestTranslations(textsToTranslate, 'text');
+      targets.forEach((target, idx) => {
+        const res = translatedList[idx];
+        if (target.type === 'question') {
+          nextQuestionText = res?.translatedText || qText;
+          nextAlreadyBisaya = Boolean(res?.alreadyTargetLanguage);
+        } else if (target.type === 'option') {
+          nextOptionsMap[target.optKey] = res?.translatedText || target.orig;
+        } else if (target.type === 'feedback') {
+          nextFeedbackText = res?.translatedText || target.orig;
+        }
+      });
+
+      entry.questionText = nextQuestionText || qText;
+      entry.optionsMap = nextOptionsMap;
+      if (feedbackText) {
+        entry.feedbackText = nextFeedbackText || feedbackText;
+        entry.feedbackSource = feedbackText;
+      }
+      entry.alreadyBisaya = nextAlreadyBisaya;
       entry.visible = true;
     } catch (_err) {
       entry.error = 'Dili pa ma-translate karon. Palihug sulayi pag-usab.';
@@ -381,5 +497,6 @@ export function useBisayaTranslation() {
     prefetchModuleTranslations,
     toggleTextTranslation,
     toggleQuestionTranslation,
+    ensureQuestionFeedbackTranslated,
   };
 }

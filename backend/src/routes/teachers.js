@@ -5,6 +5,8 @@ import { signToken } from '../config/jwt.js';
 import { optionalAuth, authenticate, requireRole } from '../middleware/authMiddleware.js';
 import { resolveSchoolYear, validateSchoolYearParam, getActiveSchoolYear } from '../utils/schoolYearHelper.js';
 import { normalizeTeacherStatus } from '../utils/alsFormatters.js';
+import { readAf2Records } from '../utils/af2RecordStore.js';
+import { readReassignmentHistory } from '../utils/reassignmentHistoryStore.js';
 
 const router = Router();
 
@@ -1114,118 +1116,153 @@ router.post('/', async (req, res, next) => {
 
 // ---------------------
 // DELETE /api/teachers/:id
-// Delete a teacher
+// Permanently delete an ARCHIVED teacher account (Admin only, strict data-integrity safeguards)
 // ---------------------
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', authenticate, requireRole('ADMIN'), async (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) {
-      return res.status(400).json({ error: 'Invalid teacher ID' });
-    }
-
-    const requestedSyId = req.query.schoolYearId ?? req.body?.schoolYearId;
-    if (requestedSyId !== undefined && requestedSyId !== null && String(requestedSyId).trim() !== '') {
-      const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(requestedSyId);
-      if (syErr) return res.status(sySt).json({ error: syErr });
-      if (reqSy && reqSy.status !== 'ACTIVE') {
-        return res.status(403).json({
-          error: 'Archived school years are view-only. Teachers cannot be deleted under an archived school year.',
-        });
-      }
+      return res.status(400).json({ error: 'Invalid teacher ID.' });
     }
 
     const teacher = await prisma.teacher.findUnique({
       where: { id },
-      select: { id: true, userId: true },
+      select: {
+        id: true,
+        userId: true,
+        fullName: true,
+        isArchived: true,
+      },
     });
 
     if (!teacher) {
-      return res.status(404).json({ error: 'Teacher not found' });
+      return res.status(404).json({ error: 'Teacher not found.' });
     }
 
+    // Permanent deletion is strictly restricted to already-archived accounts
+    if (!teacher.isArchived) {
+      return res.status(400).json({
+        error: 'Only archived teacher accounts can be permanently deleted. Please archive this teacher first.',
+      });
+    }
+
+    // Inspect all protected educational and historical dependencies (never cascade-delete them)
+    const [
+      assignedLearnersCount,
+      learnerYearLinksCount,
+      createdModulesCount,
+      createdAssessmentsCount,
+      attendanceMarkedCount,
+      schedulesCount,
+      announcementsCount,
+      archivedSyAssignmentsCount,
+      totalSyAssignmentsCount,
+    ] = await Promise.all([
+      prisma.learner.count({ where: { assignedTeacherId: id } }),
+      prisma.learnerSchoolYearAssignment.count({ where: { teacherId: id } }),
+      prisma.module.count({ where: { teacherId: id } }),
+      prisma.assessment.count({ where: { teacherId: id } }),
+      prisma.attendance.count({ where: { recordedById: id } }),
+      prisma.schedule.count({ where: { teacherId: id } }),
+      prisma.announcement.count({
+        where: {
+          OR: [
+            { teacherId: id },
+            ...(teacher.userId ? [{ authorId: teacher.userId }] : []),
+          ],
+        },
+      }),
+      prisma.teacherSchoolYearAssignment.count({
+        where: { teacherId: id, schoolYear: { status: 'ARCHIVED' } },
+      }),
+      prisma.teacherSchoolYearAssignment.count({ where: { teacherId: id } }),
+    ]);
+
+    const af2Records = readAf2Records();
+    const learningRecordsCount = af2Records.filter(
+      (r) => Number(r?.teacherId) === id || Number(r?.recordedById) === id
+    ).length;
+
+    const reassignmentEntries = readReassignmentHistory();
+    const reassignmentHistoryCount = reassignmentEntries.filter(
+      (e) => Number(e?.previousTeacherId) === id || Number(e?.newTeacherId) === id
+    ).length;
+
+    const dependencies = [];
+    if (assignedLearnersCount > 0) {
+      dependencies.push(`${assignedLearnersCount} assigned learner${assignedLearnersCount === 1 ? '' : 's'}`);
+    }
+    if (learnerYearLinksCount > 0) {
+      dependencies.push(`${learnerYearLinksCount} learner school-year assignment record${learnerYearLinksCount === 1 ? '' : 's'}`);
+    }
+    if (createdModulesCount > 0) {
+      dependencies.push(`${createdModulesCount} learning module${createdModulesCount === 1 ? '' : 's'}`);
+    }
+    if (createdAssessmentsCount > 0) {
+      dependencies.push(`${createdAssessmentsCount} assessment${createdAssessmentsCount === 1 ? '' : 's'}`);
+    }
+    if (attendanceMarkedCount > 0) {
+      dependencies.push(`${attendanceMarkedCount} attendance record${attendanceMarkedCount === 1 ? '' : 's'}`);
+    }
+    if (learningRecordsCount > 0) {
+      dependencies.push(`${learningRecordsCount} learning record${learningRecordsCount === 1 ? '' : 's'}`);
+    }
+    if (schedulesCount > 0) {
+      dependencies.push(`${schedulesCount} class schedule${schedulesCount === 1 ? '' : 's'}`);
+    }
+    if (announcementsCount > 0) {
+      dependencies.push(`${announcementsCount} announcement${announcementsCount === 1 ? '' : 's'}`);
+    }
+    if (reassignmentHistoryCount > 0) {
+      dependencies.push(`${reassignmentHistoryCount} learner reassignment history record${reassignmentHistoryCount === 1 ? '' : 's'}`);
+    }
+    if (archivedSyAssignmentsCount > 0 || totalSyAssignmentsCount > 1) {
+      dependencies.push('historical school year assignment records');
+    }
+
+    if (dependencies.length > 0) {
+      return res.status(409).json({
+        error: `Cannot permanently delete this teacher because protected records still exist (${dependencies.join(', ')}). Keep this account in the Archive to preserve historical data integrity.`,
+        restricted: true,
+        dependencies,
+      });
+    }
+
+    // Safe permanent deletion: no protected educational/historical records exist
     await prisma.$transaction(async (tx) => {
-      // 1. Unassign any learners from this teacher
-      await tx.learner.updateMany({
-        where: { assignedTeacherId: id },
-        data: { assignedTeacherId: null },
+      await tx.teacherSchoolYearAssignment.deleteMany({ where: { teacherId: id } });
+      await tx.notification.deleteMany({
+        where: {
+          OR: [
+            { targetTeacherId: id },
+            ...(teacher.userId ? [{ targetUserId: teacher.userId }] : []),
+          ],
+        },
       });
-
-      // 2. Delete attendance marked by this teacher
-      await tx.attendance.deleteMany({
-        where: { recordedById: id },
-      });
-
-      // 3. Delete assessments created by this teacher & related answers/attempts
-      const assessments = await tx.assessment.findMany({
-        where: { teacherId: id },
-        select: { id: true },
-      });
-      const assessmentIds = assessments.map((a) => a.id);
-      if (assessmentIds.length > 0) {
-        const attempts = await tx.assessmentAttempt.findMany({
-          where: { assessmentId: { in: assessmentIds } },
-          select: { id: true },
-        });
-        const attemptIds = attempts.map((att) => att.id);
-        if (attemptIds.length > 0) {
-          await tx.learnerAnswer.deleteMany({
-            where: { attemptId: { in: attemptIds } },
-          });
-        }
-        await tx.assessmentAttempt.deleteMany({
-          where: { assessmentId: { in: assessmentIds } },
-        });
-        await tx.answerOption.deleteMany({
-          where: { question: { assessmentId: { in: assessmentIds } } },
-        });
-        await tx.question.deleteMany({
-          where: { assessmentId: { in: assessmentIds } },
-        });
-        await tx.assessment.deleteMany({
-          where: { id: { in: assessmentIds } },
-        });
-      }
-
-      // 4. Delete modules created by this teacher & related items
-      const modules = await tx.module.findMany({
-        where: { teacherId: id },
-        select: { id: true },
-      });
-      const moduleIds = modules.map((m) => m.id);
-      if (moduleIds.length > 0) {
-        await tx.submission.deleteMany({
-          where: { moduleId: { in: moduleIds } },
-        });
-        await tx.moduleAssignment.deleteMany({
-          where: { moduleId: { in: moduleIds } },
-        });
-        await tx.learnerProgress.deleteMany({
-          where: { moduleId: { in: moduleIds } },
-        });
-        await tx.modulePage.deleteMany({
-          where: { moduleId: { in: moduleIds } },
-        });
-        await tx.module.deleteMany({
-          where: { id: { in: moduleIds } },
-        });
-      }
-
-      // 5. Delete teacher profile and user account
-      await tx.teacher.delete({
-        where: { id },
-      });
-
       if (teacher.userId) {
-        await tx.user.delete({
-          where: { id: teacher.userId },
+        await tx.systemSetting.deleteMany({
+          where: { key: `session_invalidated_at_${teacher.userId}` },
         });
+      }
+      await tx.teacher.delete({ where: { id } });
+      if (teacher.userId) {
+        await tx.user.delete({ where: { id: teacher.userId } });
       }
     });
 
-    res.status(200).json({ success: true, message: 'Teacher deleted successfully' });
+    res.status(200).json({
+      success: true,
+      message: 'Teacher permanently deleted.',
+    });
   } catch (err) {
     if (err.code === 'P2025') {
-      return res.status(404).json({ error: 'Teacher not found' });
+      return res.status(404).json({ error: 'Teacher not found.' });
+    }
+    if (err.code === 'P2003') {
+      return res.status(409).json({
+        error: 'Cannot permanently delete this teacher because protected related records still reference this account. Keep this account in the Archive.',
+        restricted: true,
+      });
     }
     next(err);
   }

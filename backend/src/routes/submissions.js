@@ -22,6 +22,7 @@ import {
   writeAf2Records,
   findSavedRecordForSubmission,
 } from '../utils/af2RecordStore.js';
+import { getAttemptSnapshot } from '../utils/attemptSnapshotStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -353,18 +354,107 @@ function groupSubmissionsByLearnerAndModule(rows, af2Records = null) {
     .map((grp) => formatSubmission(grp.primaryRow, grp.files, grp.relatedIds, resolvedAf2));
 }
 
-// Helper to retrieve actual Pre-Test and Post-Test scores for a specific learner & module
-async function getLearnerAssessmentScores(learnerId, moduleId) {
+async function buildAttemptReviewDetails(attempt) {
+  if (!attempt) return null;
+
+  // 1. Prefer immutable submission snapshot (preserved even if teacher later edits module)
+  const snapshot = await getAttemptSnapshot(attempt.id);
+  if (snapshot && Array.isArray(snapshot.questions) && snapshot.questions.length > 0) {
+    return {
+      available: true,
+      fromSnapshot: true,
+      attemptId: attempt.id,
+      submittedAt: attempt.submittedAt || snapshot.submittedAt || null,
+      score: attempt.score != null ? Number(attempt.score) : Number(snapshot.score ?? 0),
+      maxScore:
+        attempt.maxScore != null && Number(attempt.maxScore) > 0
+          ? Number(attempt.maxScore)
+          : Number(snapshot.maxScore ?? snapshot.questions.length),
+      questions: snapshot.questions,
+    };
+  }
+
+  // 2. Fallback to stored LearnerAnswer rows + current Assessment questions for legacy attempts
+  const answersList = Array.isArray(attempt.answers) ? attempt.answers : [];
+  const questionsList = Array.isArray(attempt.assessment?.questions) ? attempt.assessment.questions : [];
+  if (answersList.length === 0 || questionsList.length === 0) {
+    return {
+      available: false,
+      attemptId: attempt.id,
+      submittedAt: attempt.submittedAt || null,
+      reason: 'Detailed answer history is not available for this assessment attempt.',
+      questions: [],
+    };
+  }
+
+  const answerByQuestionId = new Map(answersList.map((a) => [Number(a.questionId), a]));
+  const hasMatchedAnswers = questionsList.some((q) => answerByQuestionId.has(Number(q.id)));
+  if (!hasMatchedAnswers) {
+    return {
+      available: false,
+      attemptId: attempt.id,
+      submittedAt: attempt.submittedAt || null,
+      reason: 'Detailed answer history is not available because the original assessment questions were modified.',
+      questions: [],
+    };
+  }
+
+  const reconstructed = questionsList.map((q, idx) => {
+    const ans = answerByQuestionId.get(Number(q.id)) || null;
+    const opts = Array.isArray(q.options) ? q.options : [];
+    const correctOpt = opts.find((o) => Boolean(o.isCorrect));
+    return {
+      questionId: q.id,
+      questionNumber: idx + 1,
+      questionText: q.questionText,
+      points: q.points || 1,
+      correctOptionId: correctOpt ? correctOpt.id : null,
+      selectedOptionId: ans?.selectedOptionId ?? null,
+      isCorrect: Boolean(ans?.isCorrect),
+      correctFeedback: q.correctFeedback || q.explanation || null,
+      incorrectFeedback: q.incorrectFeedback || q.explanation || null,
+      options: opts.map((o) => ({
+        id: o.id,
+        optionText: o.optionText,
+        isCorrect: Boolean(o.isCorrect),
+      })),
+    };
+  });
+
+  return {
+    available: true,
+    fromSnapshot: false,
+    attemptId: attempt.id,
+    submittedAt: attempt.submittedAt || null,
+    score: attempt.score != null ? Number(attempt.score) : 0,
+    maxScore:
+      attempt.maxScore != null && Number(attempt.maxScore) > 0
+        ? Number(attempt.maxScore)
+        : reconstructed.length,
+    questions: reconstructed,
+  };
+}
+
+// Helper to retrieve actual Pre-Test and Post-Test scores (and optional answer details) for a specific learner & module
+async function getLearnerAssessmentScores(learnerId, moduleId, { includeDetails = false } = {}) {
   let preTestScore = null;
   let preTestTotal = null;
   let postTestScore = null;
   let postTestTotal = null;
+  let preTestDetails = null;
+  let postTestDetails = null;
 
   const parsedLearnerId = parseInt(learnerId, 10);
   const parsedModuleId = parseInt(moduleId, 10);
 
   if (isNaN(parsedLearnerId) || isNaN(parsedModuleId)) {
-    return { preTestScore, preTestTotal, postTestScore, postTestTotal };
+    return {
+      preTestScore,
+      preTestTotal,
+      postTestScore,
+      postTestTotal,
+      ...(includeDetails ? { preTestDetails, postTestDetails } : {}),
+    };
   }
 
   // 1. Check assessment attempts in DB for this learner & module
@@ -380,8 +470,25 @@ async function getLearnerAssessmentScores(learnerId, moduleId) {
             id: true,
             type: true,
             _count: { select: { questions: true } },
+            ...(includeDetails
+              ? {
+                  questions: {
+                    orderBy: { sortOrder: 'asc' },
+                    include: {
+                      options: {
+                        orderBy: { sortOrder: 'asc' },
+                      },
+                    },
+                  },
+                }
+              : {}),
           },
         },
+        ...(includeDetails
+          ? {
+              answers: true,
+            }
+          : {}),
       },
       orderBy: { submittedAt: 'desc' },
     });
@@ -397,9 +504,15 @@ async function getLearnerAssessmentScores(learnerId, moduleId) {
       if (type === 'PRE_TEST' && preTestScore === null && rawScore !== null) {
         preTestScore = rawScore;
         preTestTotal = rawMax;
+        if (includeDetails) {
+          preTestDetails = await buildAttemptReviewDetails(att);
+        }
       } else if (type === 'POST_TEST' && postTestScore === null && rawScore !== null) {
         postTestScore = rawScore;
         postTestTotal = rawMax;
+        if (includeDetails) {
+          postTestDetails = await buildAttemptReviewDetails(att);
+        }
       }
     }
   } catch (err) {
@@ -420,9 +533,23 @@ async function getLearnerAssessmentScores(learnerId, moduleId) {
     if (progress) {
       if (preTestScore === null && progress.preTestScore != null) {
         preTestScore = Number(progress.preTestScore);
+        if (includeDetails && !preTestDetails) {
+          preTestDetails = {
+            available: false,
+            reason: 'Detailed answer history is not available for this assessment attempt.',
+            questions: [],
+          };
+        }
       }
       if (postTestScore === null && progress.postTestScore != null) {
         postTestScore = Number(progress.postTestScore);
+        if (includeDetails && !postTestDetails) {
+          postTestDetails = {
+            available: false,
+            reason: 'Detailed answer history is not available for this assessment attempt.',
+            questions: [],
+          };
+        }
       }
     }
   } catch (err) {
@@ -478,6 +605,7 @@ async function getLearnerAssessmentScores(learnerId, moduleId) {
     preTestTotal,
     postTestScore,
     postTestTotal,
+    ...(includeDetails ? { preTestDetails, postTestDetails } : {}),
   };
 }
 
@@ -615,7 +743,10 @@ router.get('/scores', authenticate, async (req, res, next) => {
     if (!moduleId || !effectiveLearnerId) {
       return res.status(400).json({ error: 'moduleId and learnerId are required' });
     }
-    const scores = await getLearnerAssessmentScores(effectiveLearnerId, moduleId);
+    const includeDetails =
+      (req.query.includeDetails === '1' || req.query.includeDetails === 'true') &&
+      req.user.role !== 'LEARNER';
+    const scores = await getLearnerAssessmentScores(effectiveLearnerId, moduleId, { includeDetails });
     res.json(scores);
   } catch (err) {
     next(err);
@@ -1125,6 +1256,12 @@ router.post('/', optionalAuth, async (req, res, next) => {
       return res.status(404).json({ error: 'Module not found' });
     }
 
+    if (moduleRecord.status === 'ARCHIVED') {
+      return res.status(403).json({
+        error: 'This learning module has been archived and is no longer accepting activity submissions.',
+      });
+    }
+
     // Check active-SY carried-forward assignment (if module originated in an archived SY)
     const activeSyAssignment = activeSy
       ? moduleRecord.assignments.find(
@@ -1509,6 +1646,12 @@ router.post('/unsubmit', authenticate, async (req, res, next) => {
 
     if (!moduleRecord) {
       return res.status(404).json({ error: 'Module not found' });
+    }
+
+    if (moduleRecord.status === 'ARCHIVED') {
+      return res.status(403).json({
+        error: 'This learning module has been archived and is no longer accepting activity submissions.',
+      });
     }
 
     const rawDeadline = moduleRecord.assignments?.[0]?.dueDate || moduleRecord.dateEnded;

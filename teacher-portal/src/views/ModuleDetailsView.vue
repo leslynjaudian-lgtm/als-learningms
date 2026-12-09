@@ -62,34 +62,64 @@
             <h1 class="hero-module-title">{{ moduleData.title }}</h1>
           </div>
 
-          <!-- Top-Right Actions: Edit & Delete -->
+          <!-- Top-Right Actions: Active (Edit & Archive) / Archived (Restore & Delete) -->
           <div class="hero-header-actions">
-            <button
-              type="button"
-              class="btn-module-action btn-module-edit"
-              title="Edit Module Information"
-              @click="openEditModal"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-              </svg>
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              class="btn-module-action btn-module-delete"
-              title="Delete Module"
-              @click="openDeleteModal"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="3 6 5 6 21 6" />
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                <line x1="10" y1="11" x2="10" y2="17" />
-                <line x1="14" y1="11" x2="14" y2="17" />
-              </svg>
-              <span>Delete</span>
-            </button>
+            <template v-if="!isArchivedModule">
+              <button
+                type="button"
+                class="btn-module-action btn-module-edit"
+                title="Edit Module Information"
+                @click="openEditModal"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                </svg>
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                class="btn-module-action btn-module-archive"
+                title="Archive Module"
+                @click="openArchiveModal"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="21 8 21 21 3 21 3 8" />
+                  <rect x="1" y="3" width="22" height="5" rx="1" />
+                  <line x1="10" y1="12" x2="14" y2="12" />
+                </svg>
+                <span>Archive</span>
+              </button>
+            </template>
+
+            <template v-else>
+              <button
+                type="button"
+                class="btn-module-action btn-module-restore"
+                title="Restore Module"
+                @click="openRestoreModal"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                <span>Restore</span>
+              </button>
+              <button
+                type="button"
+                class="btn-module-action btn-module-delete"
+                title="Delete Module"
+                @click="openDeleteModal"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  <line x1="10" y1="11" x2="10" y2="17" />
+                  <line x1="14" y1="11" x2="14" y2="17" />
+                </svg>
+                <span>Delete</span>
+              </button>
+            </template>
           </div>
         </div>
 
@@ -1035,12 +1065,51 @@
 
               <!-- Right Side: Large File Preview Area -->
               <div ref="previewFullscreenRef" class="file-preview-container">
+                <!-- Filename Bar Above Toolbar -->
+                <div class="toolbar-filename-bar">
+                  <span class="toolbar-active-filename" :title="selectedSubmissionFile?.fileName">
+                    {{ selectedSubmissionFile?.fileName }}
+                  </span>
+                </div>
+
                 <!-- Preview Toolbar -->
                 <div class="file-preview-toolbar">
-                  <div class="toolbar-file-info">
-                    <span class="toolbar-active-filename" :title="selectedSubmissionFile?.fileName">
-                      {{ selectedSubmissionFile?.fileName }}
+                  <!-- Left Side: Zoom Controls (+ PDF Page Nav if applicable) -->
+                  <div class="toolbar-left-group">
+                    <button
+                      type="button"
+                      class="toolbar-btn"
+                      :disabled="isPreviewFullscreen ? previewZoom <= 0.25 : effectivePreviewScale <= 0.25"
+                      title="Zoom Out"
+                      aria-label="Zoom Out"
+                      @click="previewZoomOut"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"/>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        <line x1="8" y1="11" x2="14" y2="11"/>
+                      </svg>
+                    </button>
+
+                    <span class="toolbar-zoom-label">
+                      {{ displayedZoomPercent }}%
                     </span>
+
+                    <button
+                      type="button"
+                      class="toolbar-btn"
+                      :disabled="isPreviewFullscreen ? previewZoom >= 4 : effectivePreviewScale >= 3"
+                      title="Zoom In"
+                      aria-label="Zoom In"
+                      @click="previewZoomIn"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"/>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        <line x1="11" y1="8" x2="11" y2="14"/>
+                        <line x1="8" y1="11" x2="14" y2="11"/>
+                      </svg>
+                    </button>
 
                     <!-- PDF Page Navigation (when selected file is PDF) -->
                     <div v-if="selectedSubmissionFile?.isPdf && pdfPreviewTotalPages > 1" class="pdf-page-nav-group">
@@ -1074,65 +1143,15 @@
                     </div>
                   </div>
 
-                  <!-- Preview Controls: Zoom Out, Zoom In, Fit to Width, Full Screen, Download File -->
-                  <div class="toolbar-controls-group">
-                    <button
-                      type="button"
-                      class="toolbar-btn"
-                      :disabled="previewZoom <= 0.5"
-                      title="Zoom Out"
-                      aria-label="Zoom Out"
-                      @click="previewZoomOut"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="11" cy="11" r="8"/>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                        <line x1="8" y1="11" x2="14" y2="11"/>
-                      </svg>
-                    </button>
+                  <div class="toolbar-spacer"></div>
 
-                    <span class="toolbar-zoom-label">
-                      {{ Math.round(previewZoom * 100) }}%
-                    </span>
-
-                    <button
-                      type="button"
-                      class="toolbar-btn"
-                      :disabled="previewZoom >= 3"
-                      title="Zoom In"
-                      aria-label="Zoom In"
-                      @click="previewZoomIn"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="11" cy="11" r="8"/>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                        <line x1="11" y1="8" x2="11" y2="14"/>
-                        <line x1="8" y1="11" x2="14" y2="11"/>
-                      </svg>
-                    </button>
-
+                  <!-- Right Side: Full Screen & Download Controls -->
+                  <div class="toolbar-right-group">
                     <button
                       type="button"
                       class="toolbar-btn toolbar-btn-labeled"
-                      :class="{ active: isFitToWidth }"
-                      title="Fit to Width"
-                      aria-label="Fit to Width"
-                      @click="previewFitToWidth"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="15 3 21 3 21 9"/>
-                        <polyline points="9 21 3 21 3 15"/>
-                        <line x1="21" y1="3" x2="14" y2="10"/>
-                        <line x1="3" y1="21" x2="10" y2="14"/>
-                      </svg>
-                      <span class="btn-ctrl-text">Fit to Width</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      class="toolbar-btn toolbar-btn-labeled"
-                      title="Full Screen"
-                      aria-label="Full Screen"
+                      :title="isPreviewFullscreen ? 'Exit Full Screen' : 'Full Screen'"
+                      :aria-label="isPreviewFullscreen ? 'Exit Full Screen' : 'Full Screen'"
                       @click="togglePreviewFullscreen"
                     >
                       <svg v-if="!isPreviewFullscreen" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1162,7 +1181,15 @@
                 </div>
 
                 <!-- Large File Preview Viewport -->
-                <div ref="previewViewportRef" class="file-preview-viewport">
+                <div
+                  ref="previewViewportRef"
+                  class="file-preview-viewport"
+                  @wheel="handlePreviewWheel"
+                  @touchstart="handlePreviewTouchStart"
+                  @touchmove="handlePreviewTouchMove"
+                  @touchend="handlePreviewTouchEnd"
+                  @touchcancel="handlePreviewTouchEnd"
+                >
                   <!-- PDF File Preview -->
                   <template v-if="selectedSubmissionFile?.isPdf">
                     <div v-if="pdfPreviewLoading" class="preview-loading-placeholder">
@@ -1185,12 +1212,21 @@
                   <!-- Image File Preview (Never stretched, cropped, or distorted) -->
                   <template v-else-if="selectedSubmissionFile?.fileUrl">
                     <img
+                      ref="previewImageRef"
                       :src="resolveSubmissionImageUrl(selectedSubmissionFile.fileUrl)"
                       :alt="selectedSubmissionFile.fileName || 'Submitted Activity Image'"
                       class="preview-image-element"
-                      :class="{ 'fit-width-mode': isFitToWidth }"
+                      :class="{
+                        'fit-width-mode': isFitToWidth,
+                        'fit-screen-mode': isFitToScreen,
+                        'can-pan': canPanPreviewImage && !isPanningImage,
+                        'is-panning': isPanningImage,
+                      }"
+                      :draggable="!isPreviewFullscreen"
                       :style="imagePreviewDynamicStyle"
                       @load="onPreviewImageLoad"
+                      @mousedown="handlePreviewMouseDown"
+                      @dblclick="handlePreviewDoubleClick"
                     />
                   </template>
 
@@ -1239,26 +1275,159 @@
               <h2 class="panel-heading">Module Assessment Scores</h2>
 
               <div class="compact-scores-list">
-                <div class="compact-score-row">
-                  <span class="compact-score-label">Pre-Test Score:</span>
-                  <span
+                <div class="compact-score-row" :class="{ 'is-expanded': activeAssessmentReviewType === 'PRE_TEST' }">
+                  <div class="compact-score-top">
+                    <span class="compact-score-label">Pre-Test Score:</span>
+                    <span
+                      v-if="learnerScores.preTestScore !== null && learnerScores.preTestScore !== undefined"
+                      class="compact-score-value"
+                    >
+                      {{ learnerScores.preTestScore }} / {{ learnerScores.preTestTotal || 10 }}
+                    </span>
+                    <span v-else class="compact-score-empty">Not Taken</span>
+                  </div>
+                  <button
                     v-if="learnerScores.preTestScore !== null && learnerScores.preTestScore !== undefined"
-                    class="compact-score-value"
+                    type="button"
+                    class="btn-view-assessment-answers"
+                    :class="{ active: activeAssessmentReviewType === 'PRE_TEST' }"
+                    :aria-expanded="activeAssessmentReviewType === 'PRE_TEST'"
+                    @click="toggleAssessmentAnswerReview('PRE_TEST')"
                   >
-                    {{ learnerScores.preTestScore }} / {{ learnerScores.preTestTotal || 10 }}
-                  </span>
-                  <span v-else class="compact-score-empty">Not Taken</span>
+                    <span>{{ activeAssessmentReviewType === 'PRE_TEST' ? 'Hide Answers' : 'View Answers' }}</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline :points="activeAssessmentReviewType === 'PRE_TEST' ? '18 15 12 9 6 15' : '6 9 12 15 18 9'" />
+                    </svg>
+                  </button>
                 </div>
 
-                <div class="compact-score-row">
-                  <span class="compact-score-label">Post-Test Score:</span>
-                  <span
+                <div class="compact-score-row" :class="{ 'is-expanded': activeAssessmentReviewType === 'POST_TEST' }">
+                  <div class="compact-score-top">
+                    <span class="compact-score-label">Post-Test Score:</span>
+                    <span
+                      v-if="learnerScores.postTestScore !== null && learnerScores.postTestScore !== undefined"
+                      class="compact-score-value"
+                    >
+                      {{ learnerScores.postTestScore }} / {{ learnerScores.postTestTotal || 10 }}
+                    </span>
+                    <span v-else class="compact-score-empty">Not Taken</span>
+                  </div>
+                  <button
                     v-if="learnerScores.postTestScore !== null && learnerScores.postTestScore !== undefined"
-                    class="compact-score-value"
+                    type="button"
+                    class="btn-view-assessment-answers"
+                    :class="{ active: activeAssessmentReviewType === 'POST_TEST' }"
+                    :aria-expanded="activeAssessmentReviewType === 'POST_TEST'"
+                    @click="toggleAssessmentAnswerReview('POST_TEST')"
                   >
-                    {{ learnerScores.postTestScore }} / {{ learnerScores.postTestTotal || 10 }}
+                    <span>{{ activeAssessmentReviewType === 'POST_TEST' ? 'Hide Answers' : 'View Answers' }}</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline :points="activeAssessmentReviewType === 'POST_TEST' ? '18 15 12 9 6 15' : '6 9 12 15 18 9'" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Expandable Read-Only Detailed Assessment Answers Panel -->
+              <div v-if="activeAssessmentReviewType" class="assessment-review-panel">
+                <div class="assessment-review-panel-header">
+                  <span class="assessment-review-panel-title">
+                    {{ activeAssessmentReviewType === 'PRE_TEST' ? 'Pre-Test Answers' : 'Post-Test Answers' }}
                   </span>
-                  <span v-else class="compact-score-empty">Not Taken</span>
+                  <button
+                    type="button"
+                    class="btn-close-assessment-review"
+                    aria-label="Close Answers"
+                    @click="activeAssessmentReviewType = null"
+                  >
+                    Hide
+                  </button>
+                </div>
+
+                <div v-if="learnerScores.loading" class="assessment-review-status">
+                  Loading assessment answers...
+                </div>
+
+                <div
+                  v-else-if="!activeAssessmentDetails || !activeAssessmentDetails.available"
+                  class="assessment-review-unavailable"
+                >
+                  {{
+                    activeAssessmentDetails?.reason ||
+                    'Detailed answer history is not available for this assessment attempt.'
+                  }}
+                </div>
+
+                <div v-else class="assessment-review-questions-list">
+                  <div
+                    v-for="(q, qIdx) in activeAssessmentDetails.questions"
+                    :key="`teacher-rev-${activeAssessmentReviewType}-${q.questionId || qIdx}`"
+                    class="teacher-review-q-card"
+                  >
+                    <div class="teacher-review-q-head">
+                      <p class="teacher-review-q-text">
+                        {{ q.questionNumber || qIdx + 1 }}. {{ q.questionText }}
+                      </p>
+                      <span
+                        class="teacher-review-q-status"
+                        :class="q.isCorrect ? 'is-correct' : 'is-incorrect'"
+                      >
+                        <svg v-if="q.isCorrect" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                        <svg v-else width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                        <span>{{ q.isCorrect ? 'Correct' : 'Incorrect' }}</span>
+                      </span>
+                    </div>
+
+                    <div class="teacher-review-options-list">
+                      <div
+                        v-for="(opt, optIdx) in q.options"
+                        :key="opt.id || optIdx"
+                        class="teacher-review-opt"
+                        :class="{
+                          'opt-selected-correct': isTeacherReviewOptionSelected(q, opt) && opt.isCorrect,
+                          'opt-selected-incorrect': isTeacherReviewOptionSelected(q, opt) && !opt.isCorrect,
+                          'opt-correct-answer': !isTeacherReviewOptionSelected(q, opt) && !q.isCorrect && opt.isCorrect,
+                        }"
+                      >
+                        <div class="teacher-review-opt-main">
+                          <span class="teacher-review-opt-icon" aria-hidden="true">
+                            <svg v-if="isTeacherReviewOptionSelected(q, opt) && opt.isCorrect" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                            <svg v-else-if="isTeacherReviewOptionSelected(q, opt) && !opt.isCorrect" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                              <line x1="18" y1="6" x2="6" y2="18" />
+                              <line x1="6" y1="6" x2="18" y2="18" />
+                            </svg>
+                            <svg v-else-if="!q.isCorrect && opt.isCorrect" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                            <span v-else class="teacher-review-opt-dot"></span>
+                          </span>
+                          <span class="teacher-review-opt-text">{{ opt.optionText }}</span>
+                        </div>
+                        <div v-if="isTeacherReviewOptionSelected(q, opt) || (!q.isCorrect && opt.isCorrect)" class="teacher-review-opt-badges">
+                          <span v-if="isTeacherReviewOptionSelected(q, opt) && opt.isCorrect" class="opt-badge badge-correct">
+                            Learner's Answer &bull; Correct
+                          </span>
+                          <span v-else-if="isTeacherReviewOptionSelected(q, opt)" class="opt-badge badge-incorrect">
+                            Learner's Answer
+                          </span>
+                          <span v-else-if="!q.isCorrect && opt.isCorrect" class="opt-badge badge-correct">
+                            Correct Answer
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div v-if="getTeacherReviewQuestionFeedback(q)" class="teacher-review-feedback">
+                      <strong>Feedback:</strong> {{ getTeacherReviewQuestionFeedback(q) }}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1432,6 +1601,123 @@
                   class="field-input-box"
                   required
                 />
+              </div>
+            </div>
+
+            <!-- LEARNING MATERIAL (PDF) SECTION -->
+            <div class="edit-material-block">
+              <div class="edit-material-header">
+                <h3>Learning Material (PDF)</h3>
+                <p>View or replace the uploaded PDF learning material for this module. Supported format: PDF (up to 50MB).</p>
+              </div>
+
+              <input
+                ref="editPdfInputRef"
+                type="file"
+                accept=".pdf,application/pdf"
+                style="display: none;"
+                @change="handleEditPdfInputChange"
+              />
+
+              <!-- Current Uploaded PDF Card -->
+              <div v-if="moduleData?.fileUrl" class="edit-pdf-card" :class="{ 'is-superseded': Boolean(pendingReplacementFile) }">
+                <div class="edit-pdf-badge">PDF</div>
+                <div class="edit-pdf-meta">
+                  <span class="edit-pdf-name">{{ moduleData.fileName || 'Learning Module Document.pdf' }}</span>
+                  <span class="edit-pdf-sub">
+                    <span>Current uploaded PDF</span>
+                    <template v-if="formatModuleFileSize(moduleData.fileSize)">
+                      &bull; {{ formatModuleFileSize(moduleData.fileSize) }}
+                    </template>
+                  </span>
+                </div>
+                <div class="edit-pdf-actions">
+                  <button
+                    type="button"
+                    class="btn-edit-view-pdf"
+                    :disabled="isOpeningMaterial || isSavingEdit"
+                    @click="handleOpenModuleMaterial"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                      <polyline points="15 3 21 3 21 9"/>
+                      <line x1="10" y1="14" x2="21" y2="3"/>
+                    </svg>
+                    <span>{{ isOpeningMaterial ? 'Opening...' : 'View PDF' }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-edit-change-pdf"
+                    :disabled="isSavingEdit"
+                    @click="triggerEditPdfInput"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                      <polyline points="17 8 12 3 7 8"/>
+                      <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                    <span>Change PDF</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Empty State when module has no existing PDF -->
+              <div v-else class="edit-pdf-empty-card">
+                <div class="edit-pdf-meta">
+                  <span class="edit-pdf-name">No PDF material uploaded yet</span>
+                  <span class="edit-pdf-sub">Select a PDF file (up to 50MB) to attach to this module.</span>
+                </div>
+                <button
+                  type="button"
+                  class="btn-edit-change-pdf"
+                  :disabled="isSavingEdit"
+                  @click="triggerEditPdfInput"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                  </svg>
+                  <span>Change PDF</span>
+                </button>
+              </div>
+
+              <!-- Staged Replacement PDF Preview (Not applied until Save Changes) -->
+              <div v-if="pendingReplacementFile" class="edit-pdf-pending-card">
+                <div class="edit-pdf-badge is-new">NEW</div>
+                <div class="edit-pdf-meta">
+                  <span class="edit-pdf-name">{{ pendingReplacementFile.name }}</span>
+                  <span class="edit-pdf-sub">
+                    {{ formatModuleFileSize(pendingReplacementFile.size) }} &bull; Ready to replace on Save Changes
+                  </span>
+                </div>
+                <div class="edit-pdf-actions">
+                  <button
+                    type="button"
+                    class="btn-edit-keep-pdf"
+                    :disabled="isSavingEdit"
+                    @click="clearPendingReplacementPdf"
+                  >
+                    Keep Current PDF
+                  </button>
+                </div>
+              </div>
+
+              <!-- Inline Notice if Learners Have Already Started This Module -->
+              <div v-if="pendingReplacementFile && hasLearnersStartedModule" class="edit-pdf-started-notice">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                  <line x1="12" y1="9" x2="12" y2="13"/>
+                  <line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+                <span>
+                  Learners have already started this module. You will be asked to confirm before replacing the PDF. Existing learner progress, assessment scores, submissions, and learning records will be preserved.
+                </span>
+              </div>
+
+              <!-- Validation Error for Replacement PDF -->
+              <div v-if="pendingReplacementError" class="edit-pdf-error-box">
+                {{ pendingReplacementError }}
               </div>
             </div>
 
@@ -2014,13 +2300,115 @@
       @clear-error="submissionRecordError = ''"
     />
 
-    <!-- DELETE CONFIRMATION MODAL -->
+    <!-- ARCHIVE MODULE CONFIRMATION MODAL -->
+    <Teleport to="body">
+      <div
+        v-if="showArchiveModal"
+        class="modal-overlay"
+        @click.self="!isArchivingModule && (showArchiveModal = false)"
+      >
+        <div
+          class="modal-box duplicate-confirm-modal archive-confirm-centered"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="archive-module-title"
+        >
+          <div class="dup-modal-header">
+            <div class="dup-modal-icon-circle is-warning">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="21 8 21 21 3 21 3 8" />
+                <rect x="1" y="3" width="22" height="5" rx="1" />
+                <line x1="10" y1="12" x2="14" y2="12" />
+              </svg>
+            </div>
+            <div class="dup-modal-title-group">
+              <h3 id="archive-module-title" class="dup-modal-title">Archive Module?</h3>
+              <p class="dup-modal-desc">
+                Are you sure you want to archive <strong>{{ moduleData?.title || 'this module' }}</strong>? It will be moved to Archived Modules and learners will no longer be able to submit new assessment attempts or activities, while all existing progress, scores, submissions, and records will be preserved.
+              </p>
+              <p v-if="incompleteLearnersCount > 0" class="lifecycle-warning-note">
+                Warning: {{ incompleteLearnersCount }} assigned {{ incompleteLearnersCount === 1 ? 'learner has' : 'learners have' }} not yet completed this module.
+              </p>
+            </div>
+          </div>
+          <div class="dup-modal-actions">
+            <button
+              type="button"
+              class="btn-dup-cancel"
+              :disabled="isArchivingModule"
+              @click="showArchiveModal = false"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="btn-dup-confirm is-warning"
+              :disabled="isArchivingModule"
+              @click="confirmArchiveModule"
+            >
+              {{ isArchivingModule ? 'Archiving...' : 'Archive Module' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- RESTORE MODULE CONFIRMATION MODAL -->
+    <Teleport to="body">
+      <div
+        v-if="showRestoreModal"
+        class="modal-overlay"
+        @click.self="!isRestoringModule && (showRestoreModal = false)"
+      >
+        <div
+          class="modal-box duplicate-confirm-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="restore-module-title"
+        >
+          <div class="dup-modal-header">
+            <div class="dup-modal-icon-circle is-restore">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </div>
+            <div class="dup-modal-title-group">
+              <h3 id="restore-module-title" class="dup-modal-title">Restore Module?</h3>
+              <p class="dup-modal-desc">
+                Are you sure you want to restore <strong>{{ moduleData?.title || 'this module' }}</strong>? It will return to active modules with its original assignments, schedule, and learner progress preserved.
+              </p>
+            </div>
+          </div>
+          <div class="dup-modal-actions">
+            <button
+              type="button"
+              class="btn-dup-cancel"
+              :disabled="isRestoringModule"
+              @click="showRestoreModal = false"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="btn-dup-confirm is-restore"
+              :disabled="isRestoringModule"
+              @click="confirmRestoreModule"
+            >
+              {{ isRestoringModule ? 'Restoring...' : 'Restore Module' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- DELETE CONFIRMATION MODAL (Archived Modules Only) -->
     <DeleteConfirmModal
       :show="showDeleteModal"
-      title="Delete Module"
+      title="Permanently Delete Module?"
       :item-name="moduleData?.title || 'this module'"
       :loading="isDeletingModule"
-      confirm-text="Delete"
+      confirm-text="Delete Permanently"
       cancel-text="Cancel"
       @cancel="showDeleteModal = false"
       @confirm="confirmDeleteModule"
@@ -2116,6 +2504,56 @@
         </div>
       </div>
     </Teleport>
+
+    <!-- Confirmation Warning Dialog: Replace PDF on Started Module -->
+    <Teleport to="body">
+      <div
+        v-if="showReplacePdfConfirmModal"
+        class="modal-overlay replace-pdf-confirm-overlay"
+        @click.self="cancelReplacePdfConfirm"
+      >
+        <div
+          class="modal-box duplicate-confirm-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="replace-pdf-confirm-title"
+        >
+          <div class="dup-modal-header">
+            <div class="dup-modal-icon-circle is-warning">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+            </div>
+            <div class="dup-modal-title-group">
+              <h3 id="replace-pdf-confirm-title" class="dup-modal-title">Replace Learning Material (PDF)?</h3>
+              <p class="dup-modal-desc">
+                One or more learners have already started this module. Replacing the uploaded PDF will update the learning material for all assigned learners. Existing learner progress, assessment results, submissions, and learning records will be preserved.
+              </p>
+            </div>
+          </div>
+          <div class="dup-modal-actions">
+            <button
+              type="button"
+              class="btn-dup-cancel"
+              :disabled="isSavingEdit"
+              @click="cancelReplacePdfConfirm"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="btn-dup-confirm is-warning"
+              :disabled="isSavingEdit"
+              @click="confirmReplacePdfAndSave"
+            >
+              {{ isSavingEdit ? 'Saving...' : 'Replace PDF & Save' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -2131,7 +2569,7 @@ import DeleteConfirmModal from '../components/DeleteConfirmModal.vue';
 import AssignModuleToDropdown from '../components/AssignModuleToDropdown.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import AddLearnerRecordModal from '../components/AddLearnerRecordModal.vue';
-import { getModule, updateModule, deleteModule } from '../api/modules.js';
+import { getModule, updateModule, deleteModule, archiveModule, restoreModule, uploadModuleFile } from '../api/modules.js';
 import { resolveAssetUrl } from '../api/axios.js';
 import { openModuleMaterialInNewTab } from '../utils/materialViewer.js';
 import { useToast } from '../composables/useToast.js';
@@ -2147,6 +2585,80 @@ const route = useRoute();
 const router = useRouter();
 const { showToast } = useToast();
 const isOpeningMaterial = ref(false);
+const MAX_MODULE_PDF_BYTES = 50 * 1024 * 1024; // 50MB (matches Create Module & backend uploadMiddleware)
+const editPdfInputRef = ref(null);
+const pendingReplacementFile = ref(null);
+const pendingReplacementError = ref('');
+const showReplacePdfConfirmModal = ref(false);
+
+const hasLearnersStartedModule = computed(() => {
+  if (Number(moduleData.value?.learnersStartedCount) > 0) return true;
+  if (Array.isArray(submissions.value) && submissions.value.length > 0) {
+    return submissions.value.some((s) => {
+      const status = String(s?.moduleProgressStatus || s?.status || '').toUpperCase();
+      return (
+        Number(s?.progress || 0) > 0 ||
+        Boolean(s?.preTestCompleted) ||
+        Boolean(s?.postTestCompleted) ||
+        Boolean(s?.activitySubmitted) ||
+        (status && status !== 'NOT_STARTED' && status !== 'NOT STARTED')
+      );
+    });
+  }
+  return false;
+});
+
+function formatModuleFileSize(bytes) {
+  const num = Number(bytes);
+  if (!num || Number.isNaN(num) || num <= 0) return '';
+  if (num < 1024) return `${num} B`;
+  if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`;
+  return `${(num / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function triggerEditPdfInput() {
+  pendingReplacementError.value = '';
+  if (editPdfInputRef.value) {
+    editPdfInputRef.value.value = '';
+    editPdfInputRef.value.click();
+  }
+}
+
+function handleEditPdfInputChange(e) {
+  pendingReplacementError.value = '';
+  const file = e.target?.files?.[0];
+  if (!file) return;
+
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  const isPdfMime = !file.type || file.type === 'application/pdf';
+  if (ext !== 'pdf' || !isPdfMime) {
+    pendingReplacementError.value = 'Only PDF files (.pdf) are allowed for learning material replacement.';
+    if (editPdfInputRef.value) editPdfInputRef.value.value = '';
+    return;
+  }
+
+  if (file.size > MAX_MODULE_PDF_BYTES) {
+    pendingReplacementError.value = 'File exceeds the 50MB maximum upload size limit.';
+    if (editPdfInputRef.value) editPdfInputRef.value.value = '';
+    return;
+  }
+
+  if (file.size === 0) {
+    pendingReplacementError.value = 'The selected PDF file is empty. Please choose a valid PDF document.';
+    if (editPdfInputRef.value) editPdfInputRef.value.value = '';
+    return;
+  }
+
+  pendingReplacementFile.value = file;
+}
+
+function clearPendingReplacementPdf() {
+  pendingReplacementFile.value = null;
+  pendingReplacementError.value = '';
+  if (editPdfInputRef.value) {
+    editPdfInputRef.value.value = '';
+  }
+}
 
 async function handleOpenModuleMaterial() {
   if (isOpeningMaterial.value) return;
@@ -2260,21 +2772,107 @@ const backToModulesRoute = computed(() => {
 // Delete Modal State
 const showDeleteModal = ref(false);
 const isDeletingModule = ref(false);
+const showArchiveModal = ref(false);
+const isArchivingModule = ref(false);
+const showRestoreModal = ref(false);
+const isRestoringModule = ref(false);
+
+const isArchivedModule = computed(() => {
+  return String(moduleData.value?.status || '').trim().toUpperCase() === 'ARCHIVED';
+});
+
+const incompleteLearnersCount = computed(() => {
+  return Number(moduleData.value?.incompleteLearnersCount || 0);
+});
+
+const hasProtectedLearnerRecords = computed(() => {
+  if (moduleData.value?.hasProtectedLearnerRecords) return true;
+  if (Array.isArray(submissions.value) && submissions.value.length > 0) return true;
+  if (Number(moduleData.value?.learnersStartedCount || 0) > 0) return true;
+  return false;
+});
+
+function openArchiveModal() {
+  if (isArchivedModule.value) return;
+  showArchiveModal.value = true;
+}
+
+async function confirmArchiveModule() {
+  if (!moduleData.value?.id || isArchivingModule.value) return;
+  isArchivingModule.value = true;
+  try {
+    const res = await archiveModule(moduleData.value.id);
+    if (res?.data) {
+      moduleData.value = { ...moduleData.value, ...res.data, status: 'ARCHIVED' };
+    } else {
+      moduleData.value = { ...moduleData.value, status: 'ARCHIVED' };
+    }
+    showArchiveModal.value = false;
+    showToast('Module archived successfully.', 'success');
+  } catch (err) {
+    console.error('Error archiving module:', err);
+    showToast(err.response?.data?.error || 'Failed to archive module. Please try again.', 'error');
+  } finally {
+    isArchivingModule.value = false;
+  }
+}
+
+function openRestoreModal() {
+  if (!isArchivedModule.value) return;
+  showRestoreModal.value = true;
+}
+
+async function confirmRestoreModule() {
+  if (!moduleData.value?.id || isRestoringModule.value) return;
+  isRestoringModule.value = true;
+  try {
+    const res = await restoreModule(moduleData.value.id);
+    if (res?.data) {
+      moduleData.value = { ...moduleData.value, ...res.data, status: 'PUBLISHED' };
+    } else {
+      moduleData.value = { ...moduleData.value, status: 'PUBLISHED' };
+    }
+    showRestoreModal.value = false;
+    showToast('Module restored successfully.', 'success');
+  } catch (err) {
+    console.error('Error restoring module:', err);
+    showToast(err.response?.data?.error || 'Failed to restore module. Please try again.', 'error');
+  } finally {
+    isRestoringModule.value = false;
+  }
+}
 
 function openDeleteModal() {
+  if (!isArchivedModule.value) {
+    showToast('Only archived modules can be permanently deleted. Please archive this module first.', 'error');
+    return;
+  }
+  if (hasProtectedLearnerRecords.value) {
+    showToast(
+      'This module contains learner progress or assessment records and cannot be permanently deleted.',
+      'error'
+    );
+    return;
+  }
   showDeleteModal.value = true;
 }
 
 async function confirmDeleteModule() {
-  if (!moduleData.value?.id) return;
+  if (!moduleData.value?.id || isDeletingModule.value) return;
+  if (!isArchivedModule.value) {
+    showDeleteModal.value = false;
+    showToast('Only archived modules can be permanently deleted.', 'error');
+    return;
+  }
   isDeletingModule.value = true;
   try {
     await deleteModule(moduleData.value.id);
     showDeleteModal.value = false;
-    showToast('Module deleted successfully.', 'success');
+    showToast('Module permanently deleted.', 'success');
     router.push(backToModulesRoute.value);
   } catch (err) {
     console.error('Error deleting module:', err);
+    showDeleteModal.value = false;
     showToast(err.response?.data?.error || 'Failed to delete module. Please try again.', 'error');
   } finally {
     isDeletingModule.value = false;
@@ -3103,6 +3701,8 @@ function openEditModal() {
   hasUserModifiedEditAssignment.value = false;
   editErrorMessage.value = '';
   editLearnerDropdownOpen.value = false;
+  clearPendingReplacementPdf();
+  showReplacePdfConfirmModal.value = false;
 
   let normLevel = moduleData.value.level || 'A&E Elementary';
   if (normLevel.toLowerCase().includes('elem')) normLevel = 'A&E Elementary';
@@ -3140,6 +3740,18 @@ function closeEditModal() {
   showEditModal.value = false;
   editErrorMessage.value = '';
   editLearnerDropdownOpen.value = false;
+  clearPendingReplacementPdf();
+  showReplacePdfConfirmModal.value = false;
+}
+
+function cancelReplacePdfConfirm() {
+  if (isSavingEdit.value) return;
+  showReplacePdfConfirmModal.value = false;
+}
+
+async function confirmReplacePdfAndSave() {
+  showReplacePdfConfirmModal.value = false;
+  await executeSaveEditModule();
 }
 
 async function saveEditModule() {
@@ -3204,8 +3816,39 @@ async function saveEditModule() {
     return;
   }
 
+  if (pendingReplacementFile.value && hasLearnersStartedModule.value) {
+    showReplacePdfConfirmModal.value = true;
+    return;
+  }
+
+  await executeSaveEditModule();
+}
+
+async function executeSaveEditModule() {
   isSavingEdit.value = true;
   try {
+    let replacementFileUrl = null;
+    if (pendingReplacementFile.value instanceof File) {
+      try {
+        const formData = new FormData();
+        formData.append('file', pendingReplacementFile.value);
+        const uploadRes = await uploadModuleFile(formData);
+        if (!uploadRes?.data?.fileUrl) {
+          throw new Error('Server did not return an uploaded file URL.');
+        }
+        replacementFileUrl = uploadRes.data.fileUrl;
+      } catch (uploadErr) {
+        console.error('Error uploading replacement PDF:', uploadErr);
+        const uploadMsg =
+          uploadErr?.response?.data?.error ||
+          'Failed to upload replacement PDF. The original learning material has been preserved.';
+        pendingReplacementError.value = uploadMsg;
+        editErrorMessage.value = uploadMsg;
+        showToast(uploadMsg, 'error');
+        return;
+      }
+    }
+
     const payload = {
       title: editForm.title.trim(),
       instructions: sanitizeRichText(editForm.instructions),
@@ -3247,6 +3890,7 @@ async function saveEditModule() {
         points: 1,
         sortOrder: idx + 1,
       })),
+      ...(replacementFileUrl ? { fileUrl: replacementFileUrl } : {}),
     };
 
     const res = await updateModule(moduleData.value.id, payload);
@@ -3261,7 +3905,12 @@ async function saveEditModule() {
       );
     }
     closeEditModal();
-    showToast('Changes saved successfully.', 'success');
+    showToast(
+      replacementFileUrl
+        ? 'Changes saved and learning material PDF updated successfully.'
+        : 'Changes saved successfully.',
+      'success'
+    );
   } catch (err) {
     console.error('Error updating module:', err);
     const msg = err.response?.data?.error || 'Failed to update module. Please try again.';
@@ -3295,16 +3944,65 @@ const learnerScores = ref({
   preTestTotal: 10,
   postTestScore: null,
   postTestTotal: 10,
+  preTestDetails: null,
+  postTestDetails: null,
   loading: false,
 });
+const activeAssessmentReviewType = ref(null); // null | 'PRE_TEST' | 'POST_TEST'
+
+const activeAssessmentDetails = computed(() => {
+  if (activeAssessmentReviewType.value === 'PRE_TEST') {
+    return learnerScores.value.preTestDetails;
+  }
+  if (activeAssessmentReviewType.value === 'POST_TEST') {
+    return learnerScores.value.postTestDetails;
+  }
+  return null;
+});
+
+function toggleAssessmentAnswerReview(type) {
+  if (activeAssessmentReviewType.value === type) {
+    activeAssessmentReviewType.value = null;
+  } else {
+    activeAssessmentReviewType.value = type;
+  }
+}
+
+function isTeacherReviewOptionSelected(q, opt) {
+  if (!q || !opt || q.selectedOptionId == null) return false;
+  return Number(q.selectedOptionId) === Number(opt.id);
+}
+
+function getTeacherReviewQuestionFeedback(q) {
+  if (!q) return '';
+  if (q.isCorrect && q.correctFeedback && String(q.correctFeedback).trim()) {
+    return String(q.correctFeedback).trim();
+  }
+  if (!q.isCorrect && q.incorrectFeedback && String(q.incorrectFeedback).trim()) {
+    return String(q.incorrectFeedback).trim();
+  }
+  return '';
+}
 
 // Multi-file & File Preview State
 const selectedFileIndex = ref(0);
 const previewZoom = ref(1.0);
-const isFitToWidth = ref(true);
+const previewMode = ref('fit-width'); // 'fit-width' | 'fit-screen' | 'custom'
+const isFitToWidth = computed(() => previewMode.value === 'fit-width');
+const isFitToScreen = computed(() => previewMode.value === 'fit-screen');
 const isPreviewFullscreen = ref(false);
 const previewFullscreenRef = ref(null);
 const previewViewportRef = ref(null);
+const previewImageRef = ref(null);
+const previewViewportSize = reactive({ width: 0, height: 0 });
+const previewImageNatural = reactive({ width: 0, height: 0 });
+const pdfCurrentScale = ref(1.0);
+const inlinePreviewSnapshot = ref(null);
+const isPanningImage = ref(false);
+let panStartState = null;
+let pinchStartState = null;
+let touchPanState = null;
+let previewResizeObserver = null;
 const pdfPreviewCanvasRef = ref(null);
 const pdfPreviewLoading = ref(false);
 const pdfPreviewFallback = ref(false);
@@ -3615,12 +4313,110 @@ const selectedSubmissionFile = computed(() => {
   return list[selectedFileIndex.value] || list[0];
 });
 
+function updatePreviewViewportMetrics() {
+  const vp = previewViewportRef.value;
+  if (!vp) return;
+  const style = window.getComputedStyle(vp);
+  const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  const padY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+  previewViewportSize.width = Math.max(120, vp.clientWidth - padX);
+  previewViewportSize.height = Math.max(120, vp.clientHeight - padY);
+}
+
+const imageFitScreenScale = computed(() => {
+  const natW = previewImageNatural.width;
+  const natH = previewImageNatural.height;
+  const availW = previewViewportSize.width;
+  const availH = previewViewportSize.height;
+  if (!natW || !natH || !availW || !availH) return 1.0;
+  // Windows Photos-like automatic fitting: maximize height for portrait and width for landscape
+  return Math.min(availW / natW, availH / natH);
+});
+
+const imageFitWidthScale = computed(() => {
+  const natW = previewImageNatural.width;
+  const availW = previewViewportSize.width;
+  if (!natW || !availW) return 1.0;
+  return availW / natW;
+});
+
+const effectivePreviewScale = computed(() => {
+  if (selectedSubmissionFile.value?.isPdf) {
+    return pdfCurrentScale.value || previewZoom.value || 1.0;
+  }
+  if (isPreviewFullscreen.value) {
+    return imageFitScreenScale.value * previewZoom.value;
+  }
+  if (previewMode.value === 'fit-screen') {
+    return imageFitScreenScale.value;
+  }
+  if (previewMode.value === 'fit-width') {
+    return imageFitWidthScale.value;
+  }
+  return previewZoom.value;
+});
+
+const displayedZoomPercent = computed(() => {
+  if (isPreviewFullscreen.value && !selectedSubmissionFile.value?.isPdf) {
+    return Math.max(1, Math.round(previewZoom.value * 100));
+  }
+  return Math.max(1, Math.round(effectivePreviewScale.value * 100));
+});
+
 const imagePreviewDynamicStyle = computed(() => {
-  if (isFitToWidth.value && previewZoom.value === 1) {
+  const natW = previewImageNatural.width;
+  const natH = previewImageNatural.height;
+
+  if (isPreviewFullscreen.value) {
+    if (natW && natH && previewViewportSize.width && previewViewportSize.height) {
+      const scale = imageFitScreenScale.value * previewZoom.value;
+      return {
+        width: `${Math.max(1, Math.round(natW * scale))}px`,
+        height: `${Math.max(1, Math.round(natH * scale))}px`,
+        maxWidth: 'none',
+        maxHeight: 'none',
+      };
+    }
+    return {
+      width: 'auto',
+      height: 'auto',
+      maxWidth: '100%',
+      maxHeight: '100%',
+    };
+  }
+
+  if (previewMode.value === 'fit-screen') {
+    if (natW && natH && previewViewportSize.width && previewViewportSize.height) {
+      const scale = imageFitScreenScale.value;
+      return {
+        width: `${Math.max(1, Math.round(natW * scale))}px`,
+        height: `${Math.max(1, Math.round(natH * scale))}px`,
+        maxWidth: '100%',
+        maxHeight: '100%',
+      };
+    }
+    return {
+      width: 'auto',
+      height: 'auto',
+      maxWidth: '100%',
+      maxHeight: '100%',
+    };
+  }
+
+  if (previewMode.value === 'fit-width') {
     return {
       width: '100%',
       maxWidth: '100%',
       height: 'auto',
+    };
+  }
+
+  // Custom manual zoom mode: scale relative to natural image dimensions when known
+  if (natW && natH) {
+    return {
+      width: `${Math.max(1, Math.round(natW * previewZoom.value))}px`,
+      height: 'auto',
+      maxWidth: 'none',
     };
   }
   return {
@@ -3633,9 +4429,12 @@ const imagePreviewDynamicStyle = computed(() => {
 function selectSubmissionFile(idx) {
   if (idx < 0 || idx >= currentSubmissionFiles.value.length) return;
   selectedFileIndex.value = idx;
+  previewImageNatural.width = 0;
+  previewImageNatural.height = 0;
   previewZoom.value = 1.0;
-  isFitToWidth.value = true;
+  previewMode.value = isPreviewFullscreen.value ? 'fit-screen' : 'fit-width';
   pdfPreviewPage.value = 1;
+  nextTick(() => updatePreviewViewportMetrics());
   const file = currentSubmissionFiles.value[idx];
   if (file) {
     probeFileSizeIfNeeded(file);
@@ -3712,12 +4511,25 @@ async function renderCurrentPdfPreviewPage() {
     if (!canvas) return;
 
     const unscaledViewport = page.getViewport({ scale: 1.0 });
-    const containerWidth = previewViewportRef.value
-      ? Math.max(320, previewViewportRef.value.clientWidth - 48)
-      : 720;
+    updatePreviewViewportMetrics();
+    const availW = previewViewportSize.width || (previewViewportRef.value
+      ? Math.max(320, previewViewportRef.value.clientWidth - 40)
+      : 720);
+    const availH = previewViewportSize.height || (previewViewportRef.value
+      ? Math.max(320, previewViewportRef.value.clientHeight - 40)
+      : 540);
 
-    const baseScale = containerWidth / unscaledViewport.width;
-    const effectiveScale = (isFitToWidth.value ? baseScale : Math.max(baseScale, 1.15)) * previewZoom.value;
+    const widthScale = availW / unscaledViewport.width;
+    const heightScale = availH / unscaledViewport.height;
+    let effectiveScale = 1.0;
+    if (previewMode.value === 'fit-screen') {
+      effectiveScale = Math.min(widthScale, heightScale);
+    } else if (previewMode.value === 'fit-width') {
+      effectiveScale = widthScale;
+    } else {
+      effectiveScale = previewZoom.value;
+    }
+    pdfCurrentScale.value = effectiveScale;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const viewport = page.getViewport({ scale: effectiveScale * dpr });
 
@@ -3752,31 +4564,230 @@ async function changePdfPreviewPage(delta) {
 }
 
 function previewZoomIn() {
-  isFitToWidth.value = false;
-  previewZoom.value = Math.min(3.0, Number((previewZoom.value + 0.25).toFixed(2)));
+  if (isPreviewFullscreen.value && !selectedSubmissionFile.value?.isPdf) {
+    previewMode.value = 'custom';
+    previewZoom.value = Math.min(4.0, Math.max(0.25, Number((previewZoom.value + 0.25).toFixed(2))));
+    return;
+  }
+  const baseScale = previewMode.value === 'custom' ? previewZoom.value : effectivePreviewScale.value;
+  previewMode.value = 'custom';
+  previewZoom.value = Math.min(3.0, Math.max(0.25, Number((baseScale + 0.25).toFixed(2))));
   if (selectedSubmissionFile.value?.isPdf && !pdfPreviewFallback.value) {
     renderCurrentPdfPreviewPage();
   }
 }
 
 function previewZoomOut() {
-  isFitToWidth.value = false;
-  previewZoom.value = Math.max(0.5, Number((previewZoom.value - 0.25).toFixed(2)));
+  if (isPreviewFullscreen.value && !selectedSubmissionFile.value?.isPdf) {
+    previewMode.value = 'custom';
+    previewZoom.value = Math.max(0.25, Math.min(4.0, Number((previewZoom.value - 0.25).toFixed(2))));
+    return;
+  }
+  const baseScale = previewMode.value === 'custom' ? previewZoom.value : effectivePreviewScale.value;
+  previewMode.value = 'custom';
+  previewZoom.value = Math.max(0.25, Math.min(3.0, Number((baseScale - 0.25).toFixed(2))));
   if (selectedSubmissionFile.value?.isPdf && !pdfPreviewFallback.value) {
     renderCurrentPdfPreviewPage();
   }
+}
+
+function previewFitToScreen() {
+  previewMode.value = 'fit-screen';
+  previewZoom.value = 1.0;
+  nextTick(() => {
+    updatePreviewViewportMetrics();
+    if (selectedSubmissionFile.value?.isPdf && !pdfPreviewFallback.value) {
+      renderCurrentPdfPreviewPage();
+    }
+  });
 }
 
 function previewFitToWidth() {
-  isFitToWidth.value = true;
+  previewMode.value = 'fit-width';
   previewZoom.value = 1.0;
-  if (selectedSubmissionFile.value?.isPdf && !pdfPreviewFallback.value) {
-    renderCurrentPdfPreviewPage();
+  nextTick(() => {
+    updatePreviewViewportMetrics();
+    if (selectedSubmissionFile.value?.isPdf && !pdfPreviewFallback.value) {
+      renderCurrentPdfPreviewPage();
+    }
+  });
+}
+
+const canPanPreviewImage = computed(() => {
+  if (!isPreviewFullscreen.value || selectedSubmissionFile.value?.isPdf) return false;
+  if (previewZoom.value > 1.001) return true;
+  const vp = previewViewportRef.value;
+  if (!vp) return false;
+  return vp.scrollWidth > vp.clientWidth + 2 || vp.scrollHeight > vp.clientHeight + 2;
+});
+
+function applyFullscreenZoomAnchored(nextZoom, clientX = null, clientY = null) {
+  const clamped = Math.min(4.0, Math.max(0.25, Number(nextZoom.toFixed(3))));
+  const vp = previewViewportRef.value;
+  const img = previewImageRef.value;
+
+  if (!vp || !img || clientX === null || clientY === null) {
+    previewMode.value = Math.abs(clamped - 1.0) < 0.005 ? 'fit-screen' : 'custom';
+    previewZoom.value = Math.abs(clamped - 1.0) < 0.005 ? 1.0 : clamped;
+    return;
+  }
+
+  const imgRect = img.getBoundingClientRect();
+  if (!imgRect.width || !imgRect.height) {
+    previewMode.value = 'custom';
+    previewZoom.value = clamped;
+    return;
+  }
+
+  const relX = (clientX - imgRect.left) / imgRect.width;
+  const relY = (clientY - imgRect.top) / imgRect.height;
+
+  previewMode.value = Math.abs(clamped - 1.0) < 0.005 ? 'fit-screen' : 'custom';
+  previewZoom.value = Math.abs(clamped - 1.0) < 0.005 ? 1.0 : clamped;
+
+  nextTick(() => {
+    const newImgRect = img.getBoundingClientRect();
+    if (!newImgRect.width || !newImgRect.height) return;
+    const newPointX = newImgRect.left + relX * newImgRect.width;
+    const newPointY = newImgRect.top + relY * newImgRect.height;
+    vp.scrollLeft += newPointX - clientX;
+    vp.scrollTop += newPointY - clientY;
+  });
+}
+
+function handlePreviewWheel(e) {
+  if (!isPreviewFullscreen.value || selectedSubmissionFile.value?.isPdf) return;
+  e.preventDefault();
+
+  const deltaY = e.deltaY;
+  if (!deltaY) return;
+
+  // Support both mouse wheel steps and trackpad pinch-to-zoom (ctrlKey = true)
+  const factor = e.ctrlKey
+    ? Math.exp(-deltaY * 0.01)
+    : deltaY < 0
+    ? 1.12
+    : 1 / 1.12;
+
+  const nextZoom = previewZoom.value * factor;
+  applyFullscreenZoomAnchored(nextZoom, e.clientX, e.clientY);
+}
+
+function handlePreviewMouseDown(e) {
+  if (e.button !== 0 || !canPanPreviewImage.value) return;
+  const vp = previewViewportRef.value;
+  if (!vp) return;
+  e.preventDefault();
+  isPanningImage.value = true;
+  panStartState = {
+    clientX: e.clientX,
+    clientY: e.clientY,
+    scrollLeft: vp.scrollLeft,
+    scrollTop: vp.scrollTop,
+  };
+  window.addEventListener('mousemove', handlePreviewMouseMove);
+  window.addEventListener('mouseup', handlePreviewMouseUp);
+}
+
+function handlePreviewMouseMove(e) {
+  if (!isPanningImage.value || !panStartState) return;
+  const vp = previewViewportRef.value;
+  if (!vp) return;
+  const dx = e.clientX - panStartState.clientX;
+  const dy = e.clientY - panStartState.clientY;
+  vp.scrollLeft = panStartState.scrollLeft - dx;
+  vp.scrollTop = panStartState.scrollTop - dy;
+}
+
+function handlePreviewMouseUp() {
+  isPanningImage.value = false;
+  panStartState = null;
+  window.removeEventListener('mousemove', handlePreviewMouseMove);
+  window.removeEventListener('mouseup', handlePreviewMouseUp);
+}
+
+function handlePreviewTouchStart(e) {
+  if (!isPreviewFullscreen.value || selectedSubmissionFile.value?.isPdf) return;
+  const vp = previewViewportRef.value;
+  if (!vp) return;
+
+  if (e.touches.length === 2) {
+    e.preventDefault();
+    touchPanState = null;
+    const t1 = e.touches[0];
+    const t2 = e.touches[1];
+    pinchStartState = {
+      dist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1,
+      zoom: previewZoom.value,
+      midX: (t1.clientX + t2.clientX) / 2,
+      midY: (t1.clientY + t2.clientY) / 2,
+    };
+  } else if (e.touches.length === 1 && canPanPreviewImage.value) {
+    const t = e.touches[0];
+    touchPanState = {
+      clientX: t.clientX,
+      clientY: t.clientY,
+      scrollLeft: vp.scrollLeft,
+      scrollTop: vp.scrollTop,
+    };
   }
 }
 
-function onPreviewImageLoad() {
-  // Natural proportions preserved by CSS height: auto and object-fit: contain
+function handlePreviewTouchMove(e) {
+  if (!isPreviewFullscreen.value || selectedSubmissionFile.value?.isPdf) return;
+  const vp = previewViewportRef.value;
+  if (!vp) return;
+
+  if (e.touches.length === 2 && pinchStartState) {
+    e.preventDefault();
+    const t1 = e.touches[0];
+    const t2 = e.touches[1];
+    const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    if (dist > 0) {
+      const midX = (t1.clientX + t2.clientX) / 2;
+      const midY = (t1.clientY + t2.clientY) / 2;
+      const nextZoom = pinchStartState.zoom * (dist / pinchStartState.dist);
+      applyFullscreenZoomAnchored(nextZoom, midX, midY);
+    }
+  } else if (e.touches.length === 1 && touchPanState && canPanPreviewImage.value) {
+    e.preventDefault();
+    const t = e.touches[0];
+    const dx = t.clientX - touchPanState.clientX;
+    const dy = t.clientY - touchPanState.clientY;
+    vp.scrollLeft = touchPanState.scrollLeft - dx;
+    vp.scrollTop = touchPanState.scrollTop - dy;
+  }
+}
+
+function handlePreviewTouchEnd(e) {
+  if (e.touches.length < 2) {
+    pinchStartState = null;
+  }
+  if (e.touches.length === 0) {
+    touchPanState = null;
+  }
+}
+
+function handlePreviewDoubleClick() {
+  if (!isPreviewFullscreen.value || selectedSubmissionFile.value?.isPdf) return;
+  previewMode.value = 'fit-screen';
+  previewZoom.value = 1.0;
+  nextTick(() => {
+    const vp = previewViewportRef.value;
+    if (vp) {
+      vp.scrollLeft = 0;
+      vp.scrollTop = 0;
+    }
+  });
+}
+
+function onPreviewImageLoad(event) {
+  const img = event?.target;
+  if (img && img.naturalWidth && img.naturalHeight) {
+    previewImageNatural.width = img.naturalWidth;
+    previewImageNatural.height = img.naturalHeight;
+  }
+  updatePreviewViewportMetrics();
 }
 
 async function togglePreviewFullscreen() {
@@ -3784,12 +4795,24 @@ async function togglePreviewFullscreen() {
   if (!el) return;
   try {
     if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      inlinePreviewSnapshot.value = {
+        mode: previewMode.value,
+        zoom: previewZoom.value,
+      };
       if (el.requestFullscreen) {
         await el.requestFullscreen();
       } else if (el.webkitRequestFullscreen) {
         el.webkitRequestFullscreen();
       }
       isPreviewFullscreen.value = true;
+      previewMode.value = 'fit-screen';
+      previewZoom.value = 1.0;
+      nextTick(() => {
+        updatePreviewViewportMetrics();
+        if (selectedSubmissionFile.value?.isPdf && !pdfPreviewFallback.value) {
+          renderCurrentPdfPreviewPage();
+        }
+      });
     } else {
       if (document.exitFullscreen) {
         await document.exitFullscreen();
@@ -3804,10 +4827,46 @@ async function togglePreviewFullscreen() {
 }
 
 function handleFullscreenChange() {
-  isPreviewFullscreen.value = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-  if (selectedSubmissionFile.value?.isPdf && !pdfPreviewFallback.value) {
-    setTimeout(() => renderCurrentPdfPreviewPage(), 120);
+  const nowFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  const wasFullscreen = isPreviewFullscreen.value;
+  isPreviewFullscreen.value = nowFullscreen;
+
+  if (nowFullscreen && !wasFullscreen) {
+    if (!inlinePreviewSnapshot.value) {
+      inlinePreviewSnapshot.value = {
+        mode: previewMode.value,
+        zoom: previewZoom.value,
+      };
+    }
+    previewMode.value = 'fit-screen';
+    previewZoom.value = 1.0;
+    nextTick(() => {
+      const vp = previewViewportRef.value;
+      if (vp) {
+        vp.scrollLeft = 0;
+        vp.scrollTop = 0;
+      }
+    });
+  } else if (!nowFullscreen && wasFullscreen) {
+    handlePreviewMouseUp();
+    pinchStartState = null;
+    touchPanState = null;
+    if (inlinePreviewSnapshot.value) {
+      previewMode.value = inlinePreviewSnapshot.value.mode || 'fit-width';
+      previewZoom.value = inlinePreviewSnapshot.value.zoom || 1.0;
+      inlinePreviewSnapshot.value = null;
+    } else {
+      previewMode.value = 'fit-width';
+      previewZoom.value = 1.0;
+    }
   }
+
+  setTimeout(() => {
+    updatePreviewViewportMetrics();
+    if (selectedSubmissionFile.value?.isPdf && !pdfPreviewFallback.value) {
+      renderCurrentPdfPreviewPage();
+    }
+  }, 120);
 }
 
 async function downloadSelectedSubmissionFile() {
@@ -4143,9 +5202,13 @@ async function openReviewModal(submission, options = {}) {
 
   // Initialize multi-file selection and preview state
   selectedFileIndex.value = 0;
+  previewImageNatural.width = 0;
+  previewImageNatural.height = 0;
   previewZoom.value = 1.0;
-  isFitToWidth.value = true;
+  previewMode.value = 'fit-width';
+  inlinePreviewSnapshot.value = null;
   pdfPreviewPage.value = 1;
+  nextTick(() => updatePreviewViewportMetrics());
 
   // Determine default questions total from module data if questions exist
   const preTotal = preTestQuestions.value?.length || 10;
@@ -4246,6 +5309,10 @@ async function openReviewModal(submission, options = {}) {
   }
 
   // Fetch real database assessment scores & progress breakdown from backend API
+  activeAssessmentReviewType.value = null;
+  learnerScores.value.preTestDetails = null;
+  learnerScores.value.postTestDetails = null;
+  learnerScores.value.loading = true;
   learnerProgressDetails.value = null;
   loadingProgressDetails.value = true;
   try {
@@ -4253,7 +5320,7 @@ async function openReviewModal(submission, options = {}) {
     const learnerId = submission.learnerId;
     if (moduleId && learnerId) {
       const [scoresRes, progressRes] = await Promise.all([
-        getLearnerAssessmentScores(moduleId, learnerId).catch(() => null),
+        getLearnerAssessmentScores(moduleId, learnerId, { includeDetails: true }).catch(() => null),
         getLearnerModuleProgressBreakdown(moduleId, learnerId).catch(() => null),
       ]);
       if (scoresRes?.data) {
@@ -4269,6 +5336,8 @@ async function openReviewModal(submission, options = {}) {
         if (scoresRes.data.postTestTotal) {
           learnerScores.value.postTestTotal = Number(scoresRes.data.postTestTotal);
         }
+        learnerScores.value.preTestDetails = scoresRes.data.preTestDetails || null;
+        learnerScores.value.postTestDetails = scoresRes.data.postTestDetails || null;
       }
       if (progressRes?.data) {
         learnerProgressDetails.value = progressRes.data;
@@ -4331,11 +5400,14 @@ function closeReviewModal() {
   reviewSuccessMessage.value = '';
   reviewErrorMessage.value = '';
   activeTab.value = 'submissions';
+  activeAssessmentReviewType.value = null;
   learnerScores.value = {
     preTestScore: null,
     preTestTotal: 10,
     postTestScore: null,
     postTestTotal: 10,
+    preTestDetails: null,
+    postTestDetails: null,
     loading: false,
   };
 
@@ -4911,9 +5983,36 @@ async function handleWindowFocusOrVisible() {
   }
 }
 
+function handleViewportResize() {
+  updatePreviewViewportMetrics();
+  if (
+    showReviewModal.value &&
+    selectedSubmissionFile.value?.isPdf &&
+    !pdfPreviewFallback.value &&
+    (previewMode.value === 'fit-screen' || previewMode.value === 'fit-width')
+  ) {
+    renderCurrentPdfPreviewPage();
+  }
+}
+
+watch(previewViewportRef, (newEl) => {
+  if (previewResizeObserver) {
+    previewResizeObserver.disconnect();
+    previewResizeObserver = null;
+  }
+  if (newEl && typeof ResizeObserver !== 'undefined') {
+    previewResizeObserver = new ResizeObserver(() => {
+      handleViewportResize();
+    });
+    previewResizeObserver.observe(newEl);
+    nextTick(() => updatePreviewViewportMetrics());
+  }
+});
+
 onMounted(() => {
   document.addEventListener('fullscreenchange', handleFullscreenChange);
   document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+  window.addEventListener('resize', handleViewportResize);
   window.addEventListener('focus', handleWindowFocusOrVisible);
   document.addEventListener('visibilitychange', handleWindowFocusOrVisible);
   fetchModuleDetails();
@@ -4921,8 +6020,14 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  handlePreviewMouseUp();
   document.removeEventListener('fullscreenchange', handleFullscreenChange);
   document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+  window.removeEventListener('resize', handleViewportResize);
+  if (previewResizeObserver) {
+    previewResizeObserver.disconnect();
+    previewResizeObserver = null;
+  }
   window.removeEventListener('focus', handleWindowFocusOrVisible);
   document.removeEventListener('visibilitychange', handleWindowFocusOrVisible);
   cleanupPdfPreviewDoc();
@@ -5222,6 +6327,102 @@ watch(
   outline: 2px solid var(--action-edit-color, #946B32);
   outline-offset: 1px;
   box-shadow: 0 0 0 3px var(--action-edit-focus-ring, rgba(148, 107, 50, 0.35));
+}
+
+.btn-module-archive {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #b45309;
+}
+
+.btn-module-archive:hover {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.btn-module-archive:focus-visible {
+  outline: 2px solid #d97706;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.25);
+}
+
+.btn-module-restore {
+  background: #ecfdf5;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+}
+
+.btn-module-restore:hover {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.btn-module-restore:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.25);
+}
+
+.lifecycle-warning-note {
+  margin: 0.65rem 0 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.archive-confirm-centered {
+  text-align: center;
+}
+
+.archive-confirm-centered .dup-modal-header {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.archive-confirm-centered .dup-modal-title-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.archive-confirm-centered .dup-modal-title,
+.archive-confirm-centered .dup-modal-desc {
+  text-align: center;
+}
+
+.archive-confirm-centered .lifecycle-warning-note {
+  margin: 0.75rem auto 0;
+  text-align: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.archive-confirm-centered .dup-modal-actions {
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.dup-modal-icon-circle.is-restore {
+  background: #ecfdf5;
+  color: #16a34a;
+  border: 1px solid #bbf7d0;
+}
+
+.btn-dup-confirm.is-restore {
+  background: #16a34a;
+}
+
+.btn-dup-confirm.is-restore:hover:not(:disabled) {
+  background: #15803d;
 }
 
 .btn-module-delete {
@@ -6875,30 +8076,43 @@ watch(
   height: 100vh;
 }
 
+.toolbar-filename-bar {
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  min-width: 0;
+}
+
 .file-preview-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.65rem 1rem;
+  gap: 0.5rem;
+  padding: 0.55rem 1rem;
   background: #ffffff;
   border-bottom: 1px solid #e2e8f0;
   flex-wrap: wrap;
 }
 
-.toolbar-file-info {
+.toolbar-left-group,
+.toolbar-right-group {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
+  gap: 0.4rem;
   flex-wrap: wrap;
+}
+
+.toolbar-spacer {
+  flex: 1;
+  min-width: 0.5rem;
 }
 
 .toolbar-active-filename {
   font-size: 0.825rem;
   font-weight: 600;
   color: #334155;
-  max-width: 220px;
+  width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6971,6 +8185,15 @@ watch(
 }
 
 /* File Preview Viewport */
+.file-preview-container:fullscreen,
+.file-preview-container:-webkit-full-screen {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  background: #1e293b;
+}
+
 .file-preview-viewport {
   flex: 1;
   min-height: 490px;
@@ -6978,33 +8201,59 @@ watch(
   overflow: auto;
   padding: 1.25rem;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
   background: #f1f5f9;
   box-sizing: border-box;
 }
 
-.file-preview-container:fullscreen .file-preview-viewport {
-  max-height: calc(100vh - 56px);
+.file-preview-container:fullscreen .file-preview-viewport,
+.file-preview-container:-webkit-full-screen .file-preview-viewport {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  height: auto;
+  padding: 8px;
   background: #1e293b;
+}
+
+.file-preview-container:fullscreen .preview-image-element,
+.file-preview-container:-webkit-full-screen .preview-image-element {
+  border: none;
+  border-radius: 4px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  transition: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.preview-image-element.can-pan {
+  cursor: grab;
+}
+
+.preview-image-element.is-panning {
+  cursor: grabbing;
 }
 
 .preview-image-element {
   display: block;
+  margin: auto;
   height: auto;
   object-fit: contain;
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1);
   border: 1px solid #e2e8f0;
-  transition: width 0.15s ease;
+  flex-shrink: 0;
+  transition: width 0.15s ease, height 0.15s ease;
 }
 
 .preview-pdf-canvas {
   display: block;
+  margin: auto;
   background: #ffffff;
   border-radius: 6px;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+  flex-shrink: 0;
   border: 1px solid #cbd5e1;
 }
 
@@ -7079,13 +8328,260 @@ watch(
 
 .compact-score-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   padding: 0.7rem 0.9rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.compact-score-row.is-expanded {
+  border-color: #93c5fd;
+  background: #f0f7ff;
+}
+
+.compact-score-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.btn-view-assessment-answers {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0.38rem 0.65rem;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #103C78;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-view-assessment-answers:hover,
+.btn-view-assessment-answers.active {
+  background: #103C78;
+  border-color: #103C78;
+  color: #ffffff;
+}
+
+.assessment-review-panel {
+  margin-top: 0.85rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.assessment-review-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.85rem;
+  background: #eff6ff;
+  border-bottom: 1px solid #dbeafe;
+}
+
+.assessment-review-panel-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #103C78;
+}
+
+.btn-close-assessment-review {
+  background: transparent;
+  border: none;
+  color: #475569;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.15rem 0.4rem;
+  border-radius: 5px;
+}
+
+.btn-close-assessment-review:hover {
+  background: #dbeafe;
+  color: #103C78;
+}
+
+.assessment-review-status,
+.assessment-review-unavailable {
+  padding: 0.9rem;
+  font-size: 0.82rem;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.assessment-review-questions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  max-height: 390px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.teacher-review-q-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  padding: 0.75rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.teacher-review-q-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.teacher-review-q-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.teacher-review-q-status.is-correct {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.teacher-review-q-status.is-incorrect {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.teacher-review-q-text {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.teacher-review-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.teacher-review-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  font-size: 0.81rem;
+  color: #334155;
+}
+
+.teacher-review-opt.opt-selected-correct,
+.teacher-review-opt.opt-correct-answer {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #14532d;
+}
+
+.teacher-review-opt.opt-selected-incorrect {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #7f1d1d;
+}
+
+.teacher-review-opt-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+}
+
+.teacher-review-opt-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.teacher-review-opt-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.teacher-review-opt-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.teacher-review-opt-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding-left: 1.35rem;
+}
+
+.opt-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.1rem 0.42rem;
+  border-radius: 5px;
+}
+
+.opt-badge.badge-correct {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.opt-badge.badge-incorrect {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.teacher-review-feedback {
+  font-size: 0.79rem;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  padding: 0.45rem 0.65rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .compact-score-label {
@@ -7281,10 +8777,6 @@ watch(
     border-right: none;
     border-bottom: 1px solid #e2e8f0;
     max-height: 220px;
-  }
-
-  .btn-ctrl-text {
-    display: none;
   }
 
   .compact-scores-list {
@@ -8847,5 +10339,199 @@ watch(
   color: #64748b;
   max-width: 380px;
   line-height: 1.45;
+}
+
+/* Edit Module — Learning Material (PDF) Section */
+.edit-material-block {
+  margin-top: 1.5rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.edit-material-header h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #092440;
+}
+
+.edit-material-header p {
+  margin: 0;
+  font-size: 0.83rem;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.edit-pdf-card,
+.edit-pdf-empty-card,
+.edit-pdf-pending-card {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  flex-wrap: wrap;
+}
+
+.edit-pdf-card.is-superseded {
+  opacity: 0.78;
+}
+
+.edit-pdf-pending-card {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.edit-pdf-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  background: #fee2e2;
+  color: #dc2626;
+  font-size: 0.75rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+}
+
+.edit-pdf-badge.is-new {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.edit-pdf-meta {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.edit-pdf-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.edit-pdf-sub {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.edit-pdf-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.btn-edit-view-pdf,
+.btn-edit-change-pdf,
+.btn-edit-keep-pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-edit-view-pdf {
+  background: #ffffff;
+  color: #103C78;
+  border: 1px solid #cbd5e1;
+}
+
+.btn-edit-view-pdf:hover:not(:disabled) {
+  background: #eef3fa;
+  border-color: #103C78;
+}
+
+.btn-edit-change-pdf {
+  background: #103C78;
+  color: #ffffff;
+  border: 1px solid #103C78;
+}
+
+.btn-edit-change-pdf:hover:not(:disabled) {
+  background: #0D3163;
+  border-color: #0D3163;
+}
+
+.btn-edit-keep-pdf {
+  background: #ffffff;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.btn-edit-keep-pdf:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.btn-edit-view-pdf:disabled,
+.btn-edit-change-pdf:disabled,
+.btn-edit-keep-pdf:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.edit-pdf-started-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 0.81rem;
+  line-height: 1.45;
+}
+
+.edit-pdf-started-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.edit-pdf-error-box {
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.replace-pdf-confirm-overlay {
+  z-index: 1400;
+}
+
+.dup-modal-icon-circle.is-warning {
+  background: #fffbeb;
+  color: #d97706;
+  border: 1px solid #fde68a;
+}
+
+.btn-dup-confirm.is-warning {
+  background: #d97706;
+}
+
+.btn-dup-confirm.is-warning:hover:not(:disabled) {
+  background: #b45309;
 }
 </style>

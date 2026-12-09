@@ -223,6 +223,22 @@ export async function createNotification({
   const cleanMessage = message.trim();
 
   try {
+    // 0. Do not recreate a notification that the recipient has already deleted/dismissed
+    if (notificationKey) {
+      const dismissedKey = `deleted:${String(notificationKey)}`.slice(0, 120);
+      const dismissed = await prisma.notificationRead.findUnique({
+        where: {
+          userId_notificationKey: {
+            userId: Number(targetUserId),
+            notificationKey: dismissedKey,
+          },
+        },
+      });
+      if (dismissed) {
+        return null;
+      }
+    }
+
     // 1. Deduplicate by notificationKey
     if (notificationKey) {
       const existing = await prisma.notification.findUnique({

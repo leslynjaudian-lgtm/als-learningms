@@ -91,7 +91,7 @@
               :loading="getTranslation(`rev-q-${q.id || qIdx}`).loading"
               :active="getTranslation(`rev-q-${q.id || qIdx}`).visible"
               :error="getTranslation(`rev-q-${q.id || qIdx}`).error"
-              @toggle="toggleQuestionTranslation(`rev-q-${q.id || qIdx}`, q.question)"
+              @toggle="toggleQuestionTranslation(`rev-q-${q.id || qIdx}`, q.question, q.options, { feedbackText: resolveFeedback(q) })"
             />
           </div>
           <div
@@ -146,28 +146,48 @@
                     <line x1="6" y1="6" x2="18" y2="18" />
                   </svg>
                 </div>
-                <span class="review-opt-text">{{ opt.text }}</span>
+                <div class="review-opt-text-stack">
+                  <span class="review-opt-text">{{ opt.text }}</span>
+                  <span
+                    v-if="
+                      getTranslation(`rev-q-${q.id || qIdx}`).visible &&
+                      getTranslation(`rev-q-${q.id || qIdx}`).optionsMap[opt.id]
+                    "
+                    class="review-opt-bisaya"
+                  >
+                    {{ getTranslation(`rev-q-${q.id || qIdx}`).optionsMap[opt.id] }}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
 
           <div v-if="resolveFeedback(q)" class="review-feedback-card">
             <div><strong>Feedback:</strong> {{ resolveFeedback(q) }}</div>
-            <div class="review-translate-row">
-              <TranslateBisayaButton
-                :loading="getTranslation(`rev-fb-${q.id || qIdx}`).loading"
-                :active="getTranslation(`rev-fb-${q.id || qIdx}`).visible"
-                :error="getTranslation(`rev-fb-${q.id || qIdx}`).error"
-                @toggle="toggleTextTranslation(`rev-fb-${q.id || qIdx}`, resolveFeedback(q))"
-              />
-            </div>
             <div
-              v-if="getTranslation(`rev-fb-${q.id || qIdx}`).visible"
+              v-if="getTranslation(`rev-q-${q.id || qIdx}`).visible && getTranslation(`rev-q-${q.id || qIdx}`).feedbackText"
               class="review-bisaya-box"
               style="margin-top: 0.4rem; margin-bottom: 0;"
             >
-              {{ getTranslation(`rev-fb-${q.id || qIdx}`).text }}
+              {{ getTranslation(`rev-q-${q.id || qIdx}`).feedbackText }}
             </div>
+            <template v-else>
+              <div class="review-translate-row">
+                <TranslateBisayaButton
+                  :loading="getTranslation(`rev-fb-${q.id || qIdx}`).loading"
+                  :active="getTranslation(`rev-fb-${q.id || qIdx}`).visible"
+                  :error="getTranslation(`rev-fb-${q.id || qIdx}`).error"
+                  @toggle="toggleTextTranslation(`rev-fb-${q.id || qIdx}`, resolveFeedback(q))"
+                />
+              </div>
+              <div
+                v-if="getTranslation(`rev-fb-${q.id || qIdx}`).visible"
+                class="review-bisaya-box"
+                style="margin-top: 0.4rem; margin-bottom: 0;"
+              >
+                {{ getTranslation(`rev-fb-${q.id || qIdx}`).text }}
+              </div>
+            </template>
           </div>
         </div>
       </div>
@@ -666,12 +686,9 @@ function resolveFeedback(q) {
 }
 
 .review-opt-bisaya {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: #165dfc;
-  background: #eff6ff;
-  border-radius: 6px;
-  padding: 0.2rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #475569;
   line-height: 1.35;
 }
 </style>

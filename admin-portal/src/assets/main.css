@@ -1843,6 +1843,28 @@ input::-webkit-contacts-auto-fill-button {
   box-shadow: 0 0 0 3px var(--action-delete-focus-ring) !important;
 }
 
+/* Action Button Variants: Archive (Warm Amber — reversible soft archive) */
+.btn-icon.btn-icon-archive,
+.btn-icon-archive {
+  background: #fffbeb !important;
+  color: #b45309 !important;
+  border: 1px solid #fde68a !important;
+}
+
+.btn-icon.btn-icon-archive:hover,
+.btn-icon-archive:hover {
+  background: #fef3c7 !important;
+  color: #92400e !important;
+  border-color: #fcd34d !important;
+}
+
+.btn-icon.btn-icon-archive:focus-visible,
+.btn-icon-archive:focus-visible {
+  outline: 2px solid #d97706 !important;
+  outline-offset: 1px !important;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.2) !important;
+}
+
 /* --- Badges --- */
 .badge {
   display: inline-flex;

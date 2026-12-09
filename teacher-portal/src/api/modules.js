@@ -56,3 +56,19 @@ export function deleteModule(id) {
   return api.delete(`/modules/${id}`);
 }
 
+/**
+ * Archive an active module (non-destructive).
+ * @param {number|string} id
+ */
+export function archiveModule(id) {
+  return api.post(`/modules/${id}/archive`);
+}
+
+/**
+ * Restore an archived module back to active/published status.
+ * @param {number|string} id
+ */
+export function restoreModule(id) {
+  return api.post(`/modules/${id}/restore`);
+}
+

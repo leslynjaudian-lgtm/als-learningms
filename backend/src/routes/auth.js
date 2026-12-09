@@ -548,6 +548,38 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
       });
     }
 
+    // Enforce school-year-specific access restriction for teachers
+    if (user.role === 'TEACHER' && user.teacherProfile?.id) {
+      const activeSy = await getActiveSchoolYear();
+      if (activeSy) {
+        const activeTeacherAssign = await prisma.teacherSchoolYearAssignment.findUnique({
+          where: {
+            teacherId_schoolYearId: {
+              teacherId: user.teacherProfile.id,
+              schoolYearId: activeSy.id,
+            },
+          },
+        });
+        if (activeTeacherAssign) {
+          const assignStatus = String(activeTeacherAssign.assignmentStatus || 'Active').trim().toLowerCase();
+          if (assignStatus !== 'active') {
+            return res.status(403).json({
+              error: `Your teaching assignment is inactive for S.Y. ${activeSy.name}. Please contact the ALS Administrator.`,
+            });
+          }
+        } else {
+          const priorTeacherAssignCount = await prisma.teacherSchoolYearAssignment.count({
+            where: { teacherId: user.teacherProfile.id },
+          });
+          if (priorTeacherAssignCount > 0) {
+            return res.status(403).json({
+              error: `Your teaching assignment is not active for S.Y. ${activeSy.name}. Please contact the ALS Administrator.`,
+            });
+          }
+        }
+      }
+    }
+
     // Verify password for teacher/admin
     if (typeof rawPassword === 'string' && rawPassword.length > 0) {
       let match = await bcrypt.compare(rawPassword, user.passwordHash);

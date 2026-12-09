@@ -9,7 +9,14 @@
     >
       <div class="aac-modal-card" role="dialog" aria-modal="true">
         <!-- Icon Badge -->
-        <div class="aac-icon-badge" :class="variant === 'restore' ? 'is-restore' : 'is-archive'">
+        <div
+          class="aac-icon-badge"
+          :class="{
+            'is-restore': variant === 'restore',
+            'is-delete': variant === 'delete',
+            'is-archive': variant !== 'restore' && variant !== 'delete',
+          }"
+        >
           <!-- Trash Icon (Soft Delete) -->
           <svg
             v-if="variant === 'delete'"
@@ -86,7 +93,11 @@
           <button
             type="button"
             class="aac-btn-confirm"
-            :class="variant === 'restore' ? 'is-restore' : 'is-archive'"
+            :class="{
+              'is-restore': variant === 'restore',
+              'is-delete': variant === 'delete',
+              'is-archive': variant !== 'restore' && variant !== 'delete',
+            }"
             :disabled="loading"
             @click="onConfirm"
           >
@@ -159,6 +170,12 @@ function onConfirm() {
 }
 
 .aac-icon-badge.is-archive {
+  background: #fffbeb;
+  color: #d97706;
+  border: 1px solid #fde68a;
+}
+
+.aac-icon-badge.is-delete {
   background: #fef2f2;
   color: #dc2626;
   border: 1px solid #fecaca;
@@ -232,10 +249,18 @@ function onConfirm() {
 }
 
 .aac-btn-confirm.is-archive {
-  background: #dc2626;
+  background: #d97706;
 }
 
 .aac-btn-confirm.is-archive:hover:not(:disabled) {
+  background: #b45309;
+}
+
+.aac-btn-confirm.is-delete {
+  background: #dc2626;
+}
+
+.aac-btn-confirm.is-delete:hover:not(:disabled) {
   background: #b91c1c;
 }
 
