@@ -171,6 +171,7 @@
             Pindota ang <strong>More</strong> sa ubos sa screen para makita ang ubang options:<br />
             &bull; <strong>Home</strong><br />
             &bull; <strong>My Learning Modules</strong><br />
+            &bull; <strong>My Schedule</strong> – Makita dinhi ang imong mga learning session ug schedule sa imong learning modules.<br />
             &bull; <strong>Notifications</strong><br />
             &bull; <strong>My Profile</strong><br />
             &bull; <strong>Help / Guide</strong><br />

@@ -56,7 +56,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
       }).catch(() => []),
       prisma.teacher.findMany({ select: { id: true, fullName: true, learningCenterId: true } }).catch(() => []),
       prisma.learningCenter.findMany({ select: { id: true, name: true } }).catch(() => []),
-      prisma.module.findMany({ select: { id: true, code: true, title: true } }).catch(() => []),
+      prisma.module.findMany({ select: { id: true, code: true, title: true, status: true } }).catch(() => []),
     ]);
 
     const learnerMap = new Map(learners.map((l) => [l.id, l]));
@@ -110,6 +110,9 @@ router.get('/', optionalAuth, async (req, res, next) => {
       const matchedMod =
         (rec.moduleId ? moduleMap.get(Number(rec.moduleId)) : null) ||
         (rec.moduleTitle ? moduleByTitle.get(String(rec.moduleTitle).trim().toLowerCase()) : null);
+      if (matchedMod && String(matchedMod.status || '').toUpperCase() === 'ARCHIVED') {
+        continue;
+      }
 
       combined.push({
         id: rec.id || `rec_${Date.now()}`,

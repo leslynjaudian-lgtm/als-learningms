@@ -65,7 +65,7 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
 
       if (mIdx !== -1) {
         let yr = new Date().getFullYear();
-        const syStr = String(schoolYear || '').trim();
+        const syStr = String(schoolYear || '').replace(/[–—]/g, '-').trim();
         if (syStr && syStr.includes('-')) {
           const [syStart, syEnd] = syStr.split('-').map(Number);
           if (!isNaN(syStart) && !isNaN(syEnd)) {
@@ -85,7 +85,7 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
         toDate = `${yr}-${pad(mIdx + 1)}-${pad(lastDay)}`;
       }
     } else if (schoolYear && !fromDate && !toDate) {
-      const syStr = String(schoolYear).trim();
+      const syStr = String(schoolYear).replace(/[–—]/g, '-').trim();
       if (syStr && syStr.includes('-')) {
         const [syStart, syEnd] = syStr.split('-').map(Number);
         if (!isNaN(syStart) && !isNaN(syEnd)) {
@@ -103,14 +103,13 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
     const useSyAssignments = Boolean(resolvedSy);
 
     // 1. Build base learner query with strict backend role-based access control
-    const learnerWhere = {};
+    const learnerWhere = { isArchived: false };
     const syAssignWhere = resolvedSy
       ? {
           schoolYearId: resolvedSy.id,
           ...(resolvedSy.status === 'ACTIVE'
             ? {
-                continuationStatus: 'CONTINUING',
-                learner: { status: 'Active' },
+                learner: { isArchived: false, status: 'Active' },
               }
             : {}),
         }
@@ -213,15 +212,52 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
           { learner: { fullName: 'asc' } },
         ],
       });
-      learners = syRows.map((sa) => ({
-        ...sa.learner,
-        level: sa.level,
-        learningCenterId: sa.learningCenterId,
-        learningCenter: sa.learningCenter,
-        assignedTeacherId: sa.teacherId,
-        assignedTeacher: sa.teacher,
-        continuationStatus: sa.continuationStatus,
-      }));
+
+      const learnerMap = new Map();
+      for (const sa of syRows) {
+        if (!sa.learner || learnerMap.has(sa.learner.id)) continue;
+        if (resolvedSy.status === 'ACTIVE') {
+          if (sa.learner.isArchived) continue;
+          const effStatus = String(sa.enrollmentStatus || sa.learner.status || 'Active').toLowerCase();
+          if (effStatus !== 'active') continue;
+        }
+        learnerMap.set(sa.learner.id, {
+          ...sa.learner,
+          level: sa.level || sa.learner.level,
+          learningCenterId: sa.learningCenterId ?? sa.learner.learningCenterId,
+          learningCenter: sa.learningCenter,
+          assignedTeacherId: sa.teacherId ?? sa.learner.assignedTeacherId,
+          assignedTeacher: sa.teacher,
+          continuationStatus: sa.continuationStatus,
+        });
+      }
+
+      // For ACTIVE school year, also include directly assigned active learners who do not yet have a SY assignment row
+      if (resolvedSy.status === 'ACTIVE') {
+        const directWhere = { ...learnerWhere, isArchived: false, status: 'Active' };
+        if (syAssignWhere.learningCenterId) {
+          directWhere.learningCenterId = syAssignWhere.learningCenterId;
+        } else if (syAssignWhere.learningCenter?.name) {
+          directWhere.learningCenter = { name: syAssignWhere.learningCenter.name };
+        }
+        if (syAssignWhere.level) {
+          directWhere.level = syAssignWhere.level;
+        }
+        const directLearners = await prisma.learner.findMany({
+          where: directWhere,
+          include: {
+            learningCenter: { select: { id: true, name: true, code: true } },
+            assignedTeacher: { select: { id: true, fullName: true, position: true } },
+          },
+        });
+        for (const dl of directLearners) {
+          if (!learnerMap.has(dl.id)) {
+            learnerMap.set(dl.id, dl);
+          }
+        }
+      }
+
+      learners = Array.from(learnerMap.values());
     } else {
       learners = await prisma.learner.findMany({
         where: learnerWhere,
@@ -262,7 +298,7 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
       }
     }
 
-    const [dbModules, allAssignments, allSubmissions, allAttempts] = await Promise.all([
+    const [dbModulesRaw, allAssignments, allSubmissions, allAttempts, moduleFlagsRows] = await Promise.all([
       prisma.module.findMany({
         where: moduleWhere,
         include: {
@@ -334,7 +370,19 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
             orderBy: { submittedAt: 'desc' },
           }).catch(() => [])
         : Promise.resolve([]),
+      prisma.$queryRawUnsafe('SELECT id, assigned_to_all FROM modules').catch(() => []),
     ]);
+
+    const assignedToAllMap = new Map(
+      (Array.isArray(moduleFlagsRows) ? moduleFlagsRows : []).map((row) => [
+        Number(row.id),
+        Boolean(row.assigned_to_all),
+      ])
+    );
+    const dbModules = dbModulesRaw.map((m) => ({
+      ...m,
+      assignedToAll: assignedToAllMap.has(Number(m.id)) ? assignedToAllMap.get(Number(m.id)) : true,
+    }));
 
     // Include progress only for modules belonging to resolvedSy or explicitly carried forward in allAssignments
     const validSyModuleIds = Array.from(

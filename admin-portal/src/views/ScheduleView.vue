@@ -289,8 +289,8 @@
           </button>
         </div>
 
-        <div class="modal-body">
-          <form @submit.prevent="saveSchedule">
+        <form class="modal-schedule-form-el" @submit.prevent="saveSchedule">
+          <div class="modal-body modal-body-scrollable">
             <!-- Inline Validation Error -->
             <div v-if="validationError" class="form-error-banner" role="alert">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -350,12 +350,10 @@
                 <label class="form-label" for="sched-start-time">
                   Start Time <span class="required">*</span>
                 </label>
-                <input
+                <CustomTimePicker
                   id="sched-start-time"
                   v-model="form.startTime"
-                  type="time"
-                  class="form-input"
-                  required
+                  aria-label="Start Time"
                   @change="onStartTimeChange"
                 />
               </div>
@@ -378,33 +376,30 @@
                 />
               </div>
 
-              <div class="form-group">
+              <div class="form-group" style="margin-bottom: 0;">
                 <label class="form-label" for="sched-end-time">
                   End Time <span class="required">*</span>
                 </label>
-                <input
+                <CustomTimePicker
                   id="sched-end-time"
                   v-model="form.endTime"
-                  type="time"
-                  class="form-input"
-                  required
-                  @input="onEndTimeChange"
+                  aria-label="End Time"
                   @change="onEndTimeChange"
                 />
               </div>
             </div>
+          </div>
 
-            <!-- Modal Footer Buttons -->
-            <div class="modal-footer" style="padding: 1rem 0 0; margin-top: 1.25rem;">
-              <button type="button" class="btn btn-secondary" @click="closeFormModal" :disabled="submitting">
-                Cancel
-              </button>
-              <button type="submit" class="btn btn-primary" :disabled="submitting || !!validationError">
-                {{ submitting ? 'Saving...' : editingSchedule ? 'Save Changes' : 'Save Schedule' }}
-              </button>
-            </div>
-          </form>
-        </div>
+          <!-- Fixed Modal Footer Buttons -->
+          <div class="modal-footer modal-footer-fixed">
+            <button type="button" class="btn btn-secondary" @click="closeFormModal" :disabled="submitting">
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-primary" :disabled="submitting || !!validationError">
+              {{ submitting ? 'Saving...' : editingSchedule ? 'Save Changes' : 'Save Schedule' }}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -523,9 +518,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
+import CustomTimePicker from '../components/CustomTimePicker.vue';
 import { getSchedules, createSchedule, updateSchedule, deleteSchedule } from '../api/schedules.js';
 import {
   getManilaTodayKey,
@@ -1025,8 +1021,13 @@ onMounted(async () => {
   }
 });
 
+watch(showFormModal, (open) => {
+  document.body.style.overflow = open ? 'hidden' : '';
+});
+
 onBeforeUnmount(() => {
   if (todayTimer) clearInterval(todayTimer);
+  document.body.style.overflow = '';
 });
 </script>
 
@@ -1372,6 +1373,54 @@ onBeforeUnmount(() => {
 .modal-schedule-form {
   max-width: 540px;
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  overflow: hidden;
+}
+
+.modal-schedule-form .modal-header {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-border-light, #e2e8f0);
+}
+
+.modal-schedule-form-el {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modal-body-scrollable {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.15rem 1.5rem;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.modal-body-scrollable::-webkit-scrollbar {
+  width: 6px;
+}
+
+.modal-body-scrollable::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.modal-body-scrollable::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.modal-footer-fixed {
+  flex-shrink: 0;
+  padding: 1rem 1.5rem;
+  margin-top: 0;
+  border-top: 1px solid var(--color-border-light, #e2e8f0);
+  background: var(--color-surface, #ffffff);
 }
 
 .modal-schedule-view {

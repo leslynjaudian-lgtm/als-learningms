@@ -252,6 +252,7 @@ router.get('/admin', async (req, res, next) => {
               select: { id: true, moduleId: true, assignedAt: true, dueDate: true },
             },
             progressRecords: {
+              where: { module: { status: { not: 'ARCHIVED' } } },
               select: {
                 id: true,
                 moduleId: true,
@@ -267,6 +268,7 @@ router.get('/admin', async (req, res, next) => {
               },
             },
             attempts: {
+              where: { assessment: { module: { status: { not: 'ARCHIVED' } } } },
               select: {
                 id: true,
                 assessmentId: true,
@@ -2331,6 +2333,7 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
             select: { id: true, moduleId: true, assignedAt: true, dueDate: true },
           },
           progressRecords: {
+            where: { module: { status: { not: 'ARCHIVED' } } },
             select: {
               id: true,
               moduleId: true,
@@ -2346,6 +2349,7 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
             },
           },
           attempts: {
+            where: { assessment: { module: { status: { not: 'ARCHIVED' } } } },
             select: {
               id: true,
               assessmentId: true,
@@ -2454,6 +2458,7 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
         .findMany({
           where: {
             learner: { assignedTeacherId: resolvedTeacherId },
+            module: { status: { not: 'ARCHIVED' } },
           },
           include: {
             learner: {

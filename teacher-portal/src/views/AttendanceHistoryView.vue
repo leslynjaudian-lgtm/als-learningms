@@ -419,7 +419,9 @@
             <thead>
               <tr>
                 <th class="th-no">No.</th>
-                <th class="th-date">Date</th>
+                <th class="th-date">Date &amp; Time</th>
+                <th class="th-session">Session</th>
+                <th class="th-type">Attendance Type</th>
                 <th class="th-center">Learning Center</th>
                 <th class="th-level">ALS Level</th>
                 <th class="th-status">Attendance Status</th>
@@ -432,7 +434,21 @@
               >
                 <td class="col-num">{{ idx + 1 }}</td>
                 <td class="col-date">
-                  <span class="date-text">{{ formatDisplayDate(rec.date) }}</span>
+                  <div class="date-text">{{ formatDisplayDate(rec.date) }}</div>
+                  <div v-if="rec.sessionTime" class="session-time-sub">{{ rec.sessionTime }}</div>
+                </td>
+                <td class="col-session">
+                  <span class="session-title-text">
+                    {{ rec.attendanceType === 'SCHEDULED' ? rec.sessionTitle : 'Manual Attendance' }}
+                  </span>
+                </td>
+                <td class="col-type">
+                  <span
+                    class="att-type-pill"
+                    :class="rec.attendanceType === 'SCHEDULED' ? 'att-type-scheduled' : 'att-type-manual'"
+                  >
+                    {{ rec.attendanceType === 'SCHEDULED' ? 'Scheduled Learning Session' : 'Manual Attendance' }}
+                  </span>
                 </td>
                 <td class="col-center">
                   <span class="center-text">{{ rec.learningCenter || selectedLearner.learningCenter || '—' }}</span>
@@ -469,6 +485,7 @@ import { getAssignedLearners } from '../api/learners.js';
 import { getAttendanceRecords } from '../api/attendance.js';
 import { getSchoolYears } from '../api/schoolYears.js';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
+import { formatTime12h } from '../utils/manilaTime.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -685,9 +702,15 @@ async function loadAttendanceData() {
 
       const centerName = r.learningCenter && r.learningCenter !== '—' ? r.learningCenter : '';
       const levelLabel = formatAlsLevel(r.level);
-      // Unique key per recorded attendance row (id if present, otherwise learnerId + date + center)
-      const uniqueKey = r.id ? `db_${r.id}` : `db_${lid}_${dateStr}_${centerName}`;
-      const semanticDateCenterKey = `${lid}_${dateStr}_${centerName.toLowerCase()}`;
+      const isScheduled = Boolean(r.scheduleId) || r.attendanceType === 'SCHEDULED';
+      const sessionScope = r.scheduleId ? `sched_${r.scheduleId}` : 'manual';
+      // Unique key per recorded attendance row
+      const uniqueKey = r.id ? `db_${r.id}` : `db_${lid}_${dateStr}_${centerName}_${sessionScope}`;
+      const semanticDateCenterKey = `${lid}_${dateStr}_${centerName.toLowerCase()}_${sessionScope}`;
+
+      const startFormatted = r.sessionStartTime ? formatTime12h(r.sessionStartTime) : '';
+      const endFormatted = r.sessionEndTime ? formatTime12h(r.sessionEndTime) : '';
+      const sessionTime = startFormatted && endFormatted ? `${startFormatted} – ${endFormatted}` : (startFormatted || '');
 
       if (!seenSessionLearnerKeys.has(uniqueKey)) {
         seenSessionLearnerKeys.add(uniqueKey);
@@ -698,6 +721,10 @@ async function loadAttendanceData() {
           learnerId: lid,
           learnerName: r.learnerName || '',
           date: dateStr,
+          scheduleId: r.scheduleId ?? null,
+          attendanceType: isScheduled ? 'SCHEDULED' : 'MANUAL',
+          sessionTitle: r.sessionTitle || (isScheduled ? 'Learning Session' : 'Manual Attendance'),
+          sessionTime,
           learningCenter: centerName,
           level: levelLabel,
           status: normalizeStatusUpper(r.status),
@@ -721,16 +748,22 @@ async function loadAttendanceData() {
             for (const lItem of sess.learners) {
               const lid = Number(lItem.id || lItem.learnerId);
               if (!lid) continue;
-              const semanticKey = `${lid}_${dateStr}_${centerName.toLowerCase()}`;
+              const sessScope = sess.scheduleId ? `sched_${sess.scheduleId}` : 'manual';
+              const semanticKey = `${lid}_${dateStr}_${centerName.toLowerCase()}_${sessScope}`;
               const sessSpecificKey = `${sess.id || dateStr}_${lid}`;
               if (!seenSessionLearnerKeys.has(semanticKey) && !seenSessionLearnerKeys.has(sessSpecificKey)) {
                 seenSessionLearnerKeys.add(sessSpecificKey);
+                const isScheduled = Boolean(sess.scheduleId) || sess.attendanceType === 'SCHEDULED';
                 normalizedList.push({
                   uniqueKey: `local_${sessSpecificKey}`,
                   id: sessSpecificKey,
                   learnerId: lid,
                   learnerName: lItem.name || '',
                   date: dateStr,
+                  scheduleId: sess.scheduleId ?? null,
+                  attendanceType: isScheduled ? 'SCHEDULED' : 'MANUAL',
+                  sessionTitle: sess.sessionTitle || (isScheduled ? 'Learning Session' : 'Manual Attendance'),
+                  sessionTime: sess.time && sess.time !== '—' ? sess.time : '',
                   learningCenter: centerName,
                   level: formatAlsLevel(lItem.level || levelLabel),
                   status: normalizeStatusUpper(lItem.status),
@@ -1931,5 +1964,38 @@ watch(
   .summary-cards-four-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.session-time-sub {
+  font-size: 0.78rem;
+  color: #64748b;
+  margin-top: 0.15rem;
+}
+
+.session-title-text {
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.att-type-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.att-type-scheduled {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.att-type-manual {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
 }
 </style>

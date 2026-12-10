@@ -3387,6 +3387,22 @@ watch(
 <style scoped>
 /* Full-Screen Immersive Fixed Container */
 .mock-pdf-viewer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  z-index: 200;
+  background: #0b0f19;
+  color: #f8fafc;
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  box-sizing: border-box;
+}
+
+.mock-pdf-viewer.is-fullscreen {
   position: fixed;
   top: 0;
   left: 0;
@@ -3398,12 +3414,6 @@ watch(
   height: 100dvh;
   max-height: 100dvh;
   z-index: 1000;
-  background: #0b0f19;
-  color: #f8fafc;
-  overflow: hidden;
-  user-select: none;
-  -webkit-font-smoothing: antialiased;
-  box-sizing: border-box;
 }
 
 /* Overlays (GPU transform and opacity transitions; zero layout reflow on PDF) */
@@ -3416,7 +3426,7 @@ watch(
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 100vw;
+  max-width: 100%;
   box-sizing: border-box;
   pointer-events: none;
   transform: translateY(0);
@@ -3444,7 +3454,7 @@ watch(
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 100vw;
+  max-width: 100%;
   box-sizing: border-box;
   pointer-events: none;
   transform: translateY(0);
@@ -3720,7 +3730,7 @@ watch(
   top: 102px;
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100vw - 24px);
+  max-width: calc(100% - 24px);
   background: rgba(15, 23, 42, 0.9);
   border: 1px solid rgba(148, 163, 184, 0.35);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
@@ -4737,12 +4747,57 @@ watch(
     display: inline;
   }
   .tap-hint-pill {
-    max-width: calc(100vw - 24px);
+    max-width: calc(100% - 24px);
     font-size: 0.74rem;
     padding: 0.4rem 0.5rem 0.4rem 0.75rem;
     white-space: normal;
     border-radius: 14px;
   }
+}
+
+/* Compact frame-width adjustments when constrained inside .app-shell (non-fullscreen) */
+.mock-pdf-viewer:not(.is-fullscreen) .viewer-top-bar {
+  padding: max(0.45rem, env(safe-area-inset-top)) 0.6rem 0.45rem 0.6rem;
+}
+
+.mock-pdf-viewer:not(.is-fullscreen) .top-bar-right {
+  gap: 0.35rem;
+}
+
+.mock-pdf-viewer:not(.is-fullscreen) .download-pdf-label {
+  display: none;
+}
+
+.mock-pdf-viewer:not(.is-fullscreen) .download-pdf-btn,
+.mock-pdf-viewer:not(.is-fullscreen) .nav-icon-btn {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+}
+
+.mock-pdf-viewer:not(.is-fullscreen) .pdf-back-btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 0.7rem;
+  font-size: 0.82rem;
+}
+
+.mock-pdf-viewer:not(.is-fullscreen) .viewer-controls-bar {
+  padding: 0.35rem 0.5rem;
+  gap: 0.35rem;
+}
+
+.mock-pdf-viewer:not(.is-fullscreen) .mode-btn {
+  padding: 0.35rem 0.55rem;
+  font-size: 0.76rem;
+  min-height: 40px;
+}
+
+.mock-pdf-viewer:not(.is-fullscreen) .page-badge-pill {
+  padding: 0.25rem 0.45rem;
+  font-size: 0.72rem;
 }
 
 @media (max-width: 360px) {

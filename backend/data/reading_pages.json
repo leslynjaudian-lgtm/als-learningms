@@ -120,7 +120,7 @@
     "viewMode": "wide"
   },
   "18_36": {
-    "currentPage": 5,
+    "currentPage": 39,
     "pagesRead": [
       1,
       2,
@@ -163,7 +163,7 @@
       39
     ],
     "highestPageReached": 39,
-    "viewMode": "long"
+    "viewMode": "wide"
   },
   "18_37": {
     "currentPage": 1,
@@ -732,6 +732,15 @@
       37
     ],
     "highestPageReached": 37,
+    "viewMode": "long"
+  },
+  "18_75": {
+    "currentPage": 1,
+    "pagesRead": [
+      1,
+      2
+    ],
+    "highestPageReached": 2,
     "viewMode": "long"
   }
 }

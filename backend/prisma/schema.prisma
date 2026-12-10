@@ -507,13 +507,18 @@ model Attendance {
   learningCenter   LearningCenter   @relation(fields: [learningCenterId], references: [id], onDelete: Restrict)
   schoolYearId     Int?             @map("school_year_id")
   schoolYear       SchoolYear?      @relation(fields: [schoolYearId], references: [id], onDelete: SetNull)
+  scheduleId       Int?             @map("schedule_id")
+  schedule         Schedule?        @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  attendanceType   String           @default("MANUAL") @map("attendance_type") @db.VarChar(30)
   sessionDate      DateTime         @map("session_date") @db.Date
   status           AttendanceStatus @default(PRESENT)
   remarks          String?          @db.VarChar(255)
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
 
-  @@unique([learnerId, sessionDate])
+  @@unique([learnerId, scheduleId])
+  @@index([learnerId, sessionDate])
+  @@index([scheduleId])
   @@map("attendance")
 }
 
@@ -571,7 +576,9 @@ model Schedule {
   endDate          DateTime?      @map("end_date") @db.Date
   startTime        String         @map("start_time") @db.VarChar(50)
   endTime          String         @map("end_time") @db.VarChar(50)
-  activityType     String         @default("Learning Session") @map("activity_type") @db.VarChar(100)
+  activityType     String         @default("General Schedule") @map("activity_type") @db.VarChar(100)
+  venue            String?        @db.VarChar(255)
+  alsLevel         String?        @map("als_level") @db.VarChar(50)
   learningCenterId Int            @map("learning_center_id")
   learningCenter   LearningCenter @relation(fields: [learningCenterId], references: [id], onDelete: Cascade)
   teacherId        Int?           @map("teacher_id")
@@ -586,6 +593,8 @@ model Schedule {
   priority         String         @default("NORMAL") @db.VarChar(30)
   createdAt        DateTime       @default(now()) @map("created_at")
   updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  attendances      Attendance[]
 
   @@map("schedules")
 }

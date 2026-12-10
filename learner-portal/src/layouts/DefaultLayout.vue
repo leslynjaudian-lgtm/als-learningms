@@ -341,6 +341,16 @@
             <span>My Learning Modules</span>
           </router-link>
 
+          <router-link to="/schedule" class="drawer-nav-item" :class="{ active: isScheduleRoute }" @click="drawerOpen = false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+              <line x1="16" y1="2" x2="16" y2="6"/>
+              <line x1="8" y1="2" x2="8" y2="6"/>
+              <line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            <span>My Schedule</span>
+          </router-link>
+
           <router-link to="/notifications" class="drawer-nav-item" :class="{ active: isNotificationsRoute }" @click="drawerOpen = false">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -575,6 +585,12 @@ const isModulesRoute = computed(() => {
   return p.startsWith('/modules') || n === 'MyModules' || n === 'ModuleDetail';
 });
 
+const isScheduleRoute = computed(() => {
+  const p = route.path || '';
+  const n = route.name || '';
+  return p.startsWith('/schedule') || p.startsWith('/learning-sessions') || n === 'Schedule';
+});
+
 const isNotificationsRoute = computed(() => {
   const p = route.path || '';
   const n = route.name || '';
@@ -598,7 +614,7 @@ const isHelpRoute = computed(() => {
 });
 
 const isMoreRoute = computed(() => {
-  return isNotificationsRoute.value || isProfileRoute.value || isHelpRoute.value;
+  return isScheduleRoute.value || isNotificationsRoute.value || isProfileRoute.value || isHelpRoute.value;
 });
 
 // Bottom navigation active states (strictly mutually exclusive: only one item active at a time)

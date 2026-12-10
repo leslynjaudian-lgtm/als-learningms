@@ -185,7 +185,7 @@
             <div class="activities-info-content">
               <h2 class="activities-info-title">Your Learning Activities</h2>
               <p class="activities-info-desc">
-                Answer first ang Pre-Test para ma-open ang module. After reading, answer ang Post-Test ug i-submit imong activity.
+                Answer first ang Pre-Test para ma-open ang learning module. After reading, answer ang Post-Test ug i-submit imong activity.
               </p>
             </div>
           </div>
@@ -231,7 +231,7 @@
                 </div>
               </div>
 
-              <p class="card-description">Answer ang questions before mag-read sa module.</p>
+              <p class="card-description">Answer ang questions before mag-read sa learning module.</p>
 
               <div class="card-bottom-row">
                 <div class="card-bottom-left">
@@ -274,7 +274,7 @@
               </div>
             </div>
 
-            <!-- Step 2 Card: Read the Module -->
+            <!-- Step 2 Card: Read the Learning Module -->
             <div
               class="activity-card"
               :class="{
@@ -304,7 +304,7 @@
 
                 <div class="card-title-group">
                   <span class="card-step-label">Step 2</span>
-                  <h3 class="card-activity-title">Read the Module</h3>
+                  <h3 class="card-activity-title">Read the Learning Module</h3>
                 </div>
 
                 <div class="card-status-col">
@@ -315,7 +315,7 @@
                 </div>
               </div>
 
-              <p class="card-description">Basaha ang module ug sabta ang lesson.</p>
+              <p class="card-description">Basaha ang learning module ug sabta ang lesson.</p>
 
               <div class="card-bottom-row">
                 <div class="card-bottom-left">
@@ -397,7 +397,7 @@
                 </div>
               </div>
 
-              <p class="card-description">Answer ang questions after mag-read sa module.</p>
+              <p class="card-description">Answer ang questions after mag-read sa learning module.</p>
 
               <div class="card-bottom-row">
                 <div class="card-bottom-left">

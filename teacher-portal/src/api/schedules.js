@@ -8,6 +8,13 @@ export function getSchedules(params = {}) {
 }
 
 /**
+ * Get eligible Learning Sessions for Attendance Recording.
+ */
+export function getEligibleLearningSessions() {
+  return api.get('/schedules/eligible-for-attendance');
+}
+
+/**
  * Get a single schedule by ID.
  */
 export function getSchedule(id) {

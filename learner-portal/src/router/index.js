@@ -4,6 +4,7 @@ import LoginView from '../views/LoginView.vue';
 import DashboardView from '../views/DashboardView.vue';
 import MyModulesView from '../views/MyModulesView.vue';
 import ModuleDetailView from '../views/ModuleDetailView.vue';
+import ScheduleView from '../views/ScheduleView.vue';
 import AnnouncementsView from '../views/AnnouncementsView.vue';
 import ProfileView from '../views/ProfileView.vue';
 import HelpView from '../views/HelpView.vue';
@@ -49,6 +50,16 @@ const routes = [
         name: 'ModuleDetail',
         component: ModuleDetailView,
         meta: { title: 'Study Module', requiresAuth: true },
+      },
+      {
+        path: '/schedule',
+        name: 'Schedule',
+        component: ScheduleView,
+        meta: { title: 'My Schedule', requiresAuth: true },
+      },
+      {
+        path: '/learning-sessions',
+        redirect: (to) => ({ path: '/schedule', query: to.query }),
       },
       {
         path: '/assessments',

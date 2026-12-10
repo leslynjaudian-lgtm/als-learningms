@@ -22,6 +22,8 @@ function formatAttendance(att) {
     displayLevel = 'A&E Junior High';
   }
 
+  const isScheduled = Boolean(att.scheduleId) || att.attendanceType === 'SCHEDULED';
+
   return {
     id: att.id,
     learnerId: att.learnerId,
@@ -38,6 +40,12 @@ function formatAttendance(att) {
     recordedById: att.recordedById,
     teacherName: att.recordedBy?.fullName || '—',
     teacher: att.recordedBy?.fullName || '—',
+    scheduleId: att.scheduleId ?? null,
+    attendanceType: isScheduled ? 'SCHEDULED' : 'MANUAL',
+    sessionTitle: att.schedule?.title || (isScheduled ? 'Learning Session' : 'Manual Attendance'),
+    sessionStartTime: att.schedule?.startTime || '',
+    sessionEndTime: att.schedule?.endTime || '',
+    venue: att.schedule?.venue || '',
     sessionDate: att.sessionDate ? att.sessionDate.toISOString().split('T')[0] : '',
     date: att.sessionDate ? att.sessionDate.toISOString().split('T')[0] : '',
     status: att.status, // PRESENT, ABSENT, LATE, EXCUSED
@@ -47,14 +55,48 @@ function formatAttendance(att) {
   };
 }
 
+function parseScheduleTimeToMinutes(timeStr) {
+  if (!timeStr) return null;
+  const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?$/);
+  if (!match) return null;
+  let h = parseInt(match[1], 10);
+  const min = parseInt(match[2], 10);
+  const meridiem = match[3]?.toUpperCase();
+  if (meridiem) {
+    if (h < 1 || h > 12) return null;
+    if (meridiem === 'AM' && h === 12) h = 0;
+    if (meridiem === 'PM' && h !== 12) h += 12;
+  }
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function hasScheduleStartedInManila(schedule) {
+  const dateStr =
+    schedule.date instanceof Date
+      ? schedule.date.toISOString().split('T')[0]
+      : String(schedule.date).split('T')[0];
+  const startMins = parseScheduleTimeToMinutes(schedule.startTime);
+  if (!dateStr || startMins === null) return false;
+  const [sy, sm, sd] = dateStr.split('-').map((n) => parseInt(n, 10));
+  const sHour = Math.floor(startMins / 60);
+  const sMin = startMins % 60;
+  const startMs = Date.UTC(sy, sm - 1, sd, sHour - 8, sMin, 0);
+  return Date.now() >= startMs;
+}
+
 // ---------------------
 // GET /api/attendance
 // List attendance records with filtering and teacher data isolation
 // ---------------------
 router.get('/', optionalAuth, async (req, res, next) => {
   try {
-    const { learningCenterId, teacherId, level, learnerId, fromDate, toDate, status, portal, schoolYearId } = req.query;
+    const { learningCenterId, teacherId, level, learnerId, fromDate, toDate, status, portal, schoolYearId, scheduleId, attendanceType } = req.query;
     const where = {};
+
+    if (req.user && req.user.role === 'LEARNER') {
+      return res.status(403).json({ error: 'Access denied. Learners cannot access attendance records here.' });
+    }
 
     const { schoolYear: resolvedSy, error: syErr, status: sySt } = await validateSchoolYearParam(schoolYearId);
     if (syErr) return res.status(sySt).json({ error: syErr });
@@ -170,12 +212,37 @@ router.get('/', optionalAuth, async (req, res, next) => {
     // Attendance records follow the learner's current/school-year assignment
     // (do not filter out assigned learners based on teacher.specialization)
 
+    if (scheduleId) {
+      const sid = parseInt(scheduleId, 10);
+      if (!isNaN(sid)) where.scheduleId = sid;
+    }
+    if (attendanceType) {
+      const normType = String(attendanceType).trim().toUpperCase();
+      if (normType === 'SCHEDULED') {
+        where.OR = where.OR ? [...where.OR] : undefined;
+        where.scheduleId = { not: null };
+      } else if (normType === 'MANUAL') {
+        where.scheduleId = null;
+      }
+    }
+
     const records = await prisma.attendance.findMany({
       where,
       include: {
         learner: true,
         recordedBy: true,
         learningCenter: true,
+        schedule: {
+          select: {
+            id: true,
+            title: true,
+            startTime: true,
+            endTime: true,
+            venue: true,
+            activityType: true,
+            status: true,
+          },
+        },
       },
       orderBy: [
         { sessionDate: 'desc' },
@@ -195,7 +262,11 @@ router.get('/', optionalAuth, async (req, res, next) => {
 // ---------------------
 router.post('/batch', optionalAuth, async (req, res, next) => {
   try {
-    let { learningCenterId, teacherId, sessionDate, records, schoolYearId } = req.body;
+    if (req.user && req.user.role === 'LEARNER') {
+      return res.status(403).json({ error: 'Access denied. Learners cannot record or modify attendance.' });
+    }
+
+    let { learningCenterId, teacherId, sessionDate, records, schoolYearId, scheduleId, attendanceType } = req.body;
 
     if (schoolYearId !== undefined && schoolYearId !== null && String(schoolYearId).trim() !== '') {
       const { schoolYear: reqSy, error: syErr, status: sySt } = await validateSchoolYearParam(schoolYearId);
@@ -216,6 +287,50 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
     // If authenticated as TEACHER, enforce their own teacher ID
     if (req.user && req.user.role === 'TEACHER') {
       teacherId = req.user.profileId;
+    }
+
+    const parsedScheduleId =
+      scheduleId !== undefined && scheduleId !== null && String(scheduleId).trim() !== ''
+        ? parseInt(scheduleId, 10)
+        : null;
+    const requestedType = String(attendanceType || (parsedScheduleId ? 'SCHEDULED' : 'MANUAL')).trim().toUpperCase();
+    const isScheduledMode = requestedType === 'SCHEDULED' || parsedScheduleId !== null;
+
+    let linkedSchedule = null;
+    if (isScheduledMode) {
+      if (!parsedScheduleId || isNaN(parsedScheduleId)) {
+        return res.status(400).json({ error: 'Please select a valid Learning Session.' });
+      }
+      linkedSchedule = await prisma.schedule.findUnique({
+        where: { id: parsedScheduleId },
+      });
+      if (!linkedSchedule) {
+        return res.status(404).json({ error: 'Selected Learning Session was not found.' });
+      }
+      if (linkedSchedule.activityType !== 'Learning Session') {
+        return res.status(400).json({ error: 'General Schedules cannot be used for Attendance Recording.' });
+      }
+      if (linkedSchedule.status === 'Cancelled') {
+        return res.status(400).json({ error: 'Attendance cannot be recorded for a cancelled Learning Session.' });
+      }
+      if (req.user && req.user.role === 'TEACHER' && linkedSchedule.teacherId !== req.user.profileId) {
+        return res.status(403).json({ error: 'Access denied. You can only record attendance for your own Learning Sessions.' });
+      }
+      if (linkedSchedule.schoolYearId && linkedSchedule.schoolYearId !== activeSy.id) {
+        return res.status(400).json({ error: 'Selected Learning Session does not belong to the active school year.' });
+      }
+      if (!hasScheduleStartedInManila(linkedSchedule)) {
+        return res.status(400).json({
+          error: 'Attendance cannot be recorded for a future Learning Session that has not yet started.',
+        });
+      }
+      // Derive sessionDate and learningCenterId from the Learning Session
+      sessionDate = linkedSchedule.date instanceof Date
+        ? linkedSchedule.date.toISOString().split('T')[0]
+        : String(linkedSchedule.date).split('T')[0];
+      if (!learningCenterId && linkedSchedule.learningCenterId) {
+        learningCenterId = linkedSchedule.learningCenterId;
+      }
     }
 
     if (!sessionDate || typeof sessionDate !== 'string' || !sessionDate.trim()) {
@@ -296,20 +411,33 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
       }
     }
 
-    const existingRecords = await prisma.attendance.findMany({
-      where: {
-        learnerId: { in: learnerIds },
-        sessionDate: dateObj,
-      },
-      select: { id: true, learnerId: true },
-    });
+    const existingRecords = isScheduledMode
+      ? await prisma.attendance.findMany({
+          where: {
+            learnerId: { in: learnerIds },
+            scheduleId: linkedSchedule.id,
+          },
+          select: { id: true, learnerId: true },
+        })
+      : await prisma.attendance.findMany({
+          where: {
+            learnerId: { in: learnerIds },
+            sessionDate: dateObj,
+            scheduleId: null,
+          },
+          select: { id: true, learnerId: true },
+        });
 
+    const existingByLearnerId = new Map(existingRecords.map((r) => [r.learnerId, r]));
     const existingLearnerIdSet = new Set(existingRecords.map((r) => r.learnerId));
-    const recordsToCreate = normalizedRecords.filter(
-      (r) => !existingLearnerIdSet.has(r.learnerId)
-    );
 
-    if (recordsToCreate.length === 0) {
+    // In Scheduled Learning Session mode, allow updating existing records + creating missing ones (no duplicates)
+    // In Manual mode, preserve existing manual records and prevent overwriting on the same date
+    const recordsToProcess = isScheduledMode
+      ? normalizedRecords
+      : normalizedRecords.filter((r) => !existingLearnerIdSet.has(r.learnerId));
+
+    if (recordsToProcess.length === 0) {
       return res.status(409).json({
         error: `Attendance has already been recorded for the selected learner(s) on ${trimmedDate}. Duplicate records or overwriting existing attendance is not allowed.`,
         existingCount: existingRecords.length,
@@ -317,9 +445,11 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
     }
 
     const results = [];
+    let createdCount = 0;
+    let updatedCount = 0;
 
     await prisma.$transaction(async (tx) => {
-      for (const item of recordsToCreate) {
+      for (const item of recordsToProcess) {
         const dbLearner = learnerById.get(item.learnerId);
         let centerId = parseInt(learningCenterId, 10);
         let teacherIdInt = effectiveTeacherId || parseInt(teacherId, 10);
@@ -339,19 +469,36 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
           continue;
         }
 
-        const saved = await tx.attendance.create({
-          data: {
-            learnerId: item.learnerId,
-            learningCenterId: centerId,
-            recordedById: teacherIdInt,
-            schoolYearId: activeSy?.id || null,
-            sessionDate: dateObj,
-            status: item.status,
-            remarks: item.remarks,
-          },
-        });
-
-        results.push(saved);
+        const existingRow = existingByLearnerId.get(item.learnerId);
+        if (isScheduledMode && existingRow) {
+          const updatedRow = await tx.attendance.update({
+            where: { id: existingRow.id },
+            data: {
+              status: item.status,
+              remarks: item.remarks,
+              recordedById: teacherIdInt,
+              learningCenterId: centerId,
+            },
+          });
+          results.push(updatedRow);
+          updatedCount += 1;
+        } else {
+          const saved = await tx.attendance.create({
+            data: {
+              learnerId: item.learnerId,
+              learningCenterId: centerId,
+              recordedById: teacherIdInt,
+              schoolYearId: activeSy?.id || null,
+              scheduleId: isScheduledMode ? linkedSchedule.id : null,
+              attendanceType: isScheduledMode ? 'SCHEDULED' : 'MANUAL',
+              sessionDate: dateObj,
+              status: item.status,
+              remarks: item.remarks,
+            },
+          });
+          results.push(saved);
+          createdCount += 1;
+        }
       }
     });
 
@@ -359,20 +506,25 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
     if (recordedByTeacherId && results.length > 0) {
       const presentCount = results.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
       const sessionDateLabel = dateObj.toISOString().split('T')[0];
+      const sessionLabel = linkedSchedule ? `"${linkedSchedule.title}" on ${sessionDateLabel}` : `Session on ${sessionDateLabel}`;
       logTeacherActivity({
         teacherId: recordedByTeacherId,
         type: 'ATTENDANCE_RECORDED',
         activityTypeLabel: 'Recorded Attendance',
-        relatedEntity: `Session on ${sessionDateLabel} (${results.length} learner${results.length === 1 ? '' : 's'})`,
-        description: `Recorded attendance for ${results.length} learner${results.length === 1 ? '' : 's'} on ${sessionDateLabel} (${presentCount} present).`,
+        relatedEntity: `${sessionLabel} (${results.length} learner${results.length === 1 ? '' : 's'})`,
+        description: `Recorded attendance for ${results.length} learner${results.length === 1 ? '' : 's'} for ${sessionLabel} (${presentCount} present).`,
         linkUrl: '/dashboard/attendance'
       });
     }
 
     res.status(201).json({
-      message: 'Attendance recorded successfully',
+      message: updatedCount > 0 && createdCount === 0
+        ? 'Attendance updated successfully'
+        : 'Attendance recorded successfully',
       count: results.length,
-      skippedDuplicates: existingLearnerIdSet.size,
+      createdCount,
+      updatedCount,
+      skippedDuplicates: isScheduledMode ? 0 : existingLearnerIdSet.size,
     });
   } catch (err) {
     next(err);
@@ -425,12 +577,37 @@ router.get('/summary', optionalAuth, async (req, res, next) => {
       where.learner = { ...(where.learner || {}), level: prismaLevel };
     }
 
+    if (scheduleId) {
+      const sid = parseInt(scheduleId, 10);
+      if (!isNaN(sid)) where.scheduleId = sid;
+    }
+    if (attendanceType) {
+      const normType = String(attendanceType).trim().toUpperCase();
+      if (normType === 'SCHEDULED') {
+        where.OR = where.OR ? [...where.OR] : undefined;
+        where.scheduleId = { not: null };
+      } else if (normType === 'MANUAL') {
+        where.scheduleId = null;
+      }
+    }
+
     const records = await prisma.attendance.findMany({
       where,
       include: {
         learner: true,
         recordedBy: true,
         learningCenter: true,
+        schedule: {
+          select: {
+            id: true,
+            title: true,
+            startTime: true,
+            endTime: true,
+            venue: true,
+            activityType: true,
+            status: true,
+          },
+        },
       },
     });
 

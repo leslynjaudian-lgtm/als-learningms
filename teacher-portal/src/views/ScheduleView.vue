@@ -67,8 +67,17 @@
         />
       </div>
 
-      <!-- 3. Month Date Selector -->
+      <!-- 3. Schedule Type & Month Filters -->
       <div class="filter-dropdown-group">
+        <div class="filter-dropdown-item">
+          <label class="filter-label" for="schedule-type-filter">Type</label>
+          <select id="schedule-type-filter" v-model="selectedTypeFilter" class="filter-select">
+            <option value="ALL">All Types</option>
+            <option value="General Schedule">General Schedule</option>
+            <option value="Learning Session">Learning Session</option>
+          </select>
+        </div>
+
         <div class="filter-dropdown-item">
           <label class="filter-label">Month</label>
           <div class="month-selector-wrap">
@@ -88,13 +97,14 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th style="width: 45px;">#</th>
+              <th style="width: 45px;">No.</th>
               <th>TITLE</th>
+              <th style="width: 155px;">TYPE</th>
               <th>DESCRIPTION</th>
               <th style="width: 195px;">START DATE &amp; TIME</th>
               <th style="width: 195px;">END DATE &amp; TIME</th>
               <th style="width: 110px;">STATUS</th>
-              <th class="th-actions" style="text-align: right; width: 130px;">ACTIONS</th>
+              <th class="th-actions" style="text-align: right; width: 165px;">ACTIONS</th>
             </tr>
           </thead>
           <tbody v-if="filteredSchedules.length > 0">
@@ -102,6 +112,11 @@
               <td>{{ idx + 1 }}</td>
               <td class="col-title">
                 <span class="schedule-title-text">{{ item.title }}</span>
+              </td>
+              <td>
+                <span class="schedule-type-pill" :class="getTypeBadgeClass(item.activityType)">
+                  {{ item.activityType }}
+                </span>
               </td>
               <td class="col-description">
                 <span class="schedule-desc-text">{{ item.description || '—' }}</span>
@@ -132,6 +147,22 @@
               </td>
               <td class="td-actions" style="text-align: right;">
                 <div class="cell-actions" style="justify-content: flex-end;">
+                  <!-- Take Attendance Icon (Eligible Learning Sessions only) -->
+                  <button
+                    v-if="canTakeAttendance(item)"
+                    type="button"
+                    class="btn-icon btn-icon-attendance"
+                    title="Take Attendance"
+                    aria-label="Take Attendance"
+                    @click="goToTakeAttendance(item)"
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+                      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                      <path d="m9 14 2 2 4-4"/>
+                    </svg>
+                  </button>
+
                   <!-- View Icon -->
                   <button
                     type="button"
@@ -220,6 +251,16 @@
         </div>
 
         <div class="calendar-header-actions">
+          <div class="calendar-legend" aria-label="Schedule type legend">
+            <span class="legend-item">
+              <span class="legend-dot legend-general"></span>
+              <span>General Schedule</span>
+            </span>
+            <span class="legend-item">
+              <span class="legend-dot legend-session"></span>
+              <span>Learning Session</span>
+            </span>
+          </div>
           <button type="button" class="btn btn-secondary btn-sm" @click="jumpToToday">
             Today
           </button>
@@ -262,8 +303,8 @@
               v-for="event in cell.events"
               :key="event.id"
               class="cal-event-chip"
-              :class="getEventChipClass(event.status)"
-              :title="`${event.title} (${event.formattedTime})`"
+              :class="getEventChipClass(event)"
+              :title="`${event.activityType}: ${event.title} (${event.formattedTime})`"
               @click.stop="openViewModal(event)"
             >
               <span class="event-time-short">{{ event.formattedStartTime }}</span>
@@ -291,11 +332,29 @@
 
         <div class="modal-body">
           <div class="details-list">
+            <!-- Schedule Type -->
+            <div class="detail-row">
+              <span class="detail-label">Schedule Type</span>
+              <span class="detail-value">
+                <span class="schedule-type-pill" :class="getTypeBadgeClass(viewingSchedule?.activityType)">
+                  {{ viewingSchedule?.activityType || 'General Schedule' }}
+                </span>
+              </span>
+            </div>
+
             <!-- Title -->
             <div class="detail-row">
               <span class="detail-label">Title</span>
               <span class="detail-value font-bold" style="font-size: 1.05rem;">
                 {{ viewingSchedule?.title }}
+              </span>
+            </div>
+
+            <!-- Venue (Learning Session only, when provided) -->
+            <div v-if="viewingSchedule?.activityType === 'Learning Session' && viewingSchedule?.venue" class="detail-row">
+              <span class="detail-label">Venue</span>
+              <span class="detail-value font-medium">
+                {{ viewingSchedule.venue }}
               </span>
             </div>
 
@@ -346,6 +405,19 @@
             <button type="button" class="btn btn-secondary" @click="showViewModal = false">
               Close
             </button>
+            <button
+              v-if="canTakeAttendance(viewingSchedule)"
+              type="button"
+              class="btn btn-attendance-action"
+              @click="goToTakeAttendance(viewingSchedule)"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                <path d="m9 14 2 2 4-4"/>
+              </svg>
+              <span>Take Attendance</span>
+            </button>
             <button type="button" class="btn btn-primary" @click="editFromView">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
@@ -374,8 +446,8 @@
           </button>
         </div>
 
-        <div class="modal-body">
-          <form @submit.prevent="saveSchedule">
+        <form class="modal-schedule-form-el" @submit.prevent="saveSchedule">
+          <div class="modal-body modal-body-scrollable">
             <!-- Inline Validation Error -->
             <div v-if="validationError" class="form-error-banner" role="alert">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -384,6 +456,67 @@
                 <line x1="12" y1="16" x2="12.01" y2="16"/>
               </svg>
               <span>{{ validationError }}</span>
+            </div>
+
+            <!-- Schedule Type * -->
+            <div class="form-group">
+              <label class="form-label" for="teacher-sched-type">
+                Schedule Type <span class="required">*</span>
+              </label>
+              <select
+                id="teacher-sched-type"
+                v-model="form.activityType"
+                class="form-input"
+                :disabled="isEditingLockedSessionType"
+                required
+              >
+                <option value="General Schedule">General Schedule</option>
+                <option value="Learning Session">Learning Session</option>
+              </select>
+              <p v-if="isEditingLockedSessionType" class="form-helper-warning">
+                Schedule Type cannot be changed to General Schedule because attendance has already been recorded for this Learning Session.
+              </p>
+            </div>
+
+            <!-- Informational Card based on Schedule Type -->
+            <div
+              v-if="form.activityType === 'General Schedule'"
+              class="schedule-type-info-card info-general"
+              role="note"
+            >
+              <div class="info-card-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/>
+                  <path d="M16 2v4"/>
+                  <path d="M8 2v4"/>
+                  <path d="M3 10h5"/>
+                  <circle cx="17.5" cy="17.5" r="4.5"/>
+                  <path d="M17.5 15.5v2l1.5 1"/>
+                </svg>
+              </div>
+              <div class="info-card-body">
+                <div class="info-card-title">Personal Schedule</div>
+                <p class="info-card-text">Keep track of your important tasks, events, and personal reminders.</p>
+              </div>
+            </div>
+
+            <div
+              v-else
+              class="schedule-type-info-card info-session"
+              role="note"
+            >
+              <div class="info-card-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                  <circle cx="9" cy="7" r="4"/>
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+              </div>
+              <div class="info-card-body">
+                <div class="info-card-title">Learning Session</div>
+                <p class="info-card-text">Schedule a learning session with your assigned learners and conveniently record their attendance.</p>
+              </div>
             </div>
 
             <!-- Title * -->
@@ -409,10 +542,24 @@
               <textarea
                 id="teacher-sched-desc"
                 v-model="form.description"
-                rows="4"
+                rows="3"
                 class="form-input"
                 placeholder="Enter schedule details..."
               ></textarea>
+            </div>
+
+            <!-- Venue (Learning Session only, Optional) -->
+            <div v-if="form.activityType === 'Learning Session'" class="form-group">
+              <label class="form-label" for="teacher-sched-venue">
+                Venue <span class="optional-tag">(Optional)</span>
+              </label>
+              <input
+                id="teacher-sched-venue"
+                v-model="form.venue"
+                type="text"
+                class="form-input"
+                placeholder="e.g., Barangay Hall, Waiting Shed"
+              />
             </div>
 
             <!-- Start Date & Time * -->
@@ -435,12 +582,10 @@
                 <label class="form-label" for="teacher-sched-start-time">
                   Start Time <span class="required">*</span>
                 </label>
-                <input
+                <CustomTimePicker
                   id="teacher-sched-start-time"
                   v-model="form.startTime"
-                  type="time"
-                  class="form-input"
-                  required
+                  aria-label="Start Time"
                   @change="onStartTimeChange"
                 />
               </div>
@@ -467,29 +612,37 @@
                 <label class="form-label" for="teacher-sched-end-time">
                   End Time <span class="required">*</span>
                 </label>
-                <input
+                <CustomTimePicker
                   id="teacher-sched-end-time"
                   v-model="form.endTime"
-                  type="time"
-                  class="form-input"
-                  required
-                  @input="onEndTimeChange"
+                  aria-label="End Time"
                   @change="onEndTimeChange"
                 />
               </div>
             </div>
 
-            <!-- Modal Footer Buttons -->
-            <div class="modal-footer" style="padding: 1rem 0 0; margin-top: 1.25rem;">
-              <button type="button" class="btn btn-secondary" @click="closeFormModal" :disabled="submitting">
-                Cancel
-              </button>
-              <button type="submit" class="btn btn-primary" :disabled="submitting || !!validationError">
-                {{ submitting ? 'Saving...' : editingSchedule ? 'Save Changes' : 'Save Schedule' }}
-              </button>
+            <!-- Status (Edit mode only, allows cancelling a session) -->
+            <div v-if="editingSchedule" class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="teacher-sched-status">
+                Status
+              </label>
+              <select id="teacher-sched-status" v-model="form.cancelToggle" class="form-input">
+                <option value="ACTIVE">Active (Auto: Upcoming / Ongoing / Completed)</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
             </div>
-          </form>
-        </div>
+          </div>
+
+          <!-- Fixed Modal Footer Buttons -->
+          <div class="modal-footer modal-footer-fixed">
+            <button type="button" class="btn btn-secondary" @click="closeFormModal" :disabled="submitting">
+              Cancel
+            </button>
+            <button type="submit" class="btn btn-primary" :disabled="submitting || !!validationError">
+              {{ submitting ? 'Saving...' : editingSchedule ? 'Save Changes' : 'Save Schedule' }}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -525,9 +678,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
+import CustomTimePicker from '../components/CustomTimePicker.vue';
 import { getSchedules, createSchedule, updateSchedule, deleteSchedule } from '../api/schedules.js';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { useToast } from '../composables/useToast.js';
@@ -561,6 +715,7 @@ const currentView = ref('list');
 
 // --- Filter State ---
 const searchQuery = ref('');
+const selectedTypeFilter = ref('ALL');
 
 // --- Current Philippine date (Asia/Manila), refreshed every minute ---
 const todayKey = ref(getManilaTodayKey());
@@ -661,12 +816,18 @@ const enrichedSchedules = computed(() => {
 // Filtered schedules for List View
 const filteredSchedules = computed(() => {
   return enrichedSchedules.value.filter((s) => {
+    // 0. Schedule Type Filter
+    if (selectedTypeFilter.value !== 'ALL' && s.activityType !== selectedTypeFilter.value) {
+      return false;
+    }
+
     // 1. Search Query
     const q = searchQuery.value.trim().toLowerCase();
     const matchesSearch =
       !q ||
       s.title?.toLowerCase().includes(q) ||
-      s.description?.toLowerCase().includes(q);
+      s.description?.toLowerCase().includes(q) ||
+      s.venue?.toLowerCase().includes(q);
 
     // 2. Month Filter: active during the month
     let matchesMonth = true;
@@ -742,6 +903,9 @@ const calendarDays = computed(() => {
 
 function getEventsForDate(dateStr) {
   return enrichedSchedules.value.filter((s) => {
+    if (selectedTypeFilter.value !== 'ALL' && s.activityType !== selectedTypeFilter.value) {
+      return false;
+    }
     const sDate = s.startDate || s.date;
     const eDate = s.endDate || sDate;
     if (dateStr < sDate || dateStr > eDate) return false;
@@ -749,10 +913,31 @@ function getEventsForDate(dateStr) {
       const q = searchQuery.value.trim().toLowerCase();
       const m =
         s.title?.toLowerCase().includes(q) ||
-        s.description?.toLowerCase().includes(q);
+        s.description?.toLowerCase().includes(q) ||
+        s.venue?.toLowerCase().includes(q);
       if (!m) return false;
     }
     return true;
+  });
+}
+
+function getTypeBadgeClass(activityType) {
+  return activityType === 'Learning Session' ? 'type-pill-session' : 'type-pill-general';
+}
+
+function canTakeAttendance(item) {
+  if (!item) return false;
+  if (item.activityType !== 'Learning Session') return false;
+  if (item.status === 'Cancelled') return false;
+  return item.status === 'Ongoing' || item.status === 'Completed';
+}
+
+function goToTakeAttendance(item) {
+  if (!canTakeAttendance(item)) return;
+  showViewModal.value = false;
+  router.push({
+    path: '/dashboard/attendance',
+    query: { sessionId: String(item.id) },
   });
 }
 
@@ -771,18 +956,14 @@ function getStatusBadgeClass(status) {
   }
 }
 
-function getEventChipClass(status) {
-  switch (status) {
-    case 'Completed':
-      return 'chip-slate';
-    case 'Ongoing':
-      return 'chip-amber';
-    case 'Cancelled':
-      return 'chip-rose';
-    case 'Upcoming':
-    default:
-      return 'chip-blue';
+function getEventChipClass(event) {
+  if (event?.status === 'Cancelled') {
+    return 'chip-rose';
   }
+  if (event?.activityType === 'Learning Session') {
+    return 'chip-session';
+  }
+  return 'chip-general';
 }
 
 // --- Modal State: View Details ---
@@ -811,12 +992,22 @@ const hasManuallySetEndTime = ref(false);
 const form = reactive({
   title: '',
   description: '',
+  venue: '',
   startDate: '',
   startTime: '',
   endDate: '',
   endTime: '',
-  activityType: 'Learning Session',
+  activityType: 'General Schedule',
   status: 'Upcoming',
+  cancelToggle: 'ACTIVE',
+});
+
+const isEditingLockedSessionType = computed(() => {
+  return Boolean(
+    editingSchedule.value &&
+      editingSchedule.value.activityType === 'Learning Session' &&
+      Number(editingSchedule.value.attendanceCount || 0) > 0
+  );
 });
 
 // Inline validation error: End Date & Time must be later than Start Date & Time
@@ -857,12 +1048,14 @@ function openAddModal() {
   const defaults = getDefaultScheduleDateTimes();
   form.title = '';
   form.description = '';
+  form.venue = '';
   form.startDate = defaults.startDate;
   form.startTime = defaults.startTime;
   form.endDate = defaults.endDate;
   form.endTime = defaults.endTime;
-  form.activityType = 'Learning Session';
+  form.activityType = 'General Schedule';
   form.status = 'Upcoming';
+  form.cancelToggle = 'ACTIVE';
   hasManuallySetEndDate.value = false;
   hasManuallySetEndTime.value = false;
 
@@ -885,14 +1078,16 @@ function openEditModal(item) {
   editingSchedule.value = item;
   form.title = item.title || '';
   form.description = item.description || '';
+  form.venue = item.venue || '';
   const sDate = toDateKey(item.startDate || item.date) || getManilaTodayKey();
   const eDate = toDateKey(item.endDate || item.startDate || item.date) || sDate;
   form.startDate = sDate;
   form.endDate = eDate;
   form.startTime = toTimeInputValue(item.startTime) || '09:00';
   form.endTime = toTimeInputValue(item.endTime) || '10:00';
-  form.activityType = item.activityType || item.type || 'Learning Session';
+  form.activityType = item.activityType === 'Learning Session' ? 'Learning Session' : 'General Schedule';
   form.status = item.status || 'Upcoming';
+  form.cancelToggle = item.status === 'Cancelled' ? 'Cancelled' : 'ACTIVE';
   hasManuallySetEndDate.value = true;
   hasManuallySetEndTime.value = true;
 
@@ -936,24 +1131,35 @@ async function saveSchedule() {
     return;
   }
 
+  if (isEditingLockedSessionType.value && form.activityType !== 'Learning Session') {
+    showToast('Cannot change a Learning Session with recorded attendance to a General Schedule.', 'error');
+    return;
+  }
+
   submitting.value = true;
   try {
     const descText = form.description ? form.description.trim() : '';
+    const venueText = form.activityType === 'Learning Session' && form.venue ? form.venue.trim() : '';
     // Automatically use teacher's assigned learning center
     const centerId = assignedCenters.value?.[0]?.id || undefined;
 
     const payload = {
       title: form.title.trim(),
       description: descText || null,
+      venue: venueText || null,
       startDate: form.startDate,
       date: form.startDate,
       endDate: form.endDate,
       startTime: form.startTime,
       endTime: form.endTime,
-      activityType: editingSchedule.value?.activityType || form.activityType || 'Learning Session',
+      activityType: form.activityType || 'General Schedule',
       learningCenterId: editingSchedule.value?.learningCenterId || centerId,
       teacherId: teacherId.value || undefined,
-      status: editingSchedule.value?.status || form.status || 'Upcoming',
+      status: editingSchedule.value
+        ? (form.cancelToggle === 'Cancelled'
+            ? 'Cancelled'
+            : calculateScheduleStatus(form.startDate, form.startTime, form.endDate, form.endTime))
+        : form.status || 'Upcoming',
     };
 
     if (editingSchedule.value) {
@@ -1049,8 +1255,13 @@ onMounted(async () => {
   }
 });
 
+watch(showFormModal, (open) => {
+  document.body.style.overflow = open ? 'hidden' : '';
+});
+
 onBeforeUnmount(() => {
   if (todayTimer) clearInterval(todayTimer);
+  document.body.style.overflow = '';
 });
 </script>
 
@@ -1409,6 +1620,162 @@ onBeforeUnmount(() => {
   border-left-color: #e11d48;
 }
 
+.chip-general {
+  background: #f1f5f9;
+  color: #334155;
+  border-left-color: #64748b;
+}
+
+.chip-session {
+  background: #eff6ff;
+  color: #1e40af;
+  border-left-color: #2563eb;
+}
+
+/* Schedule Type Pill & Calendar Legend */
+.schedule-type-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.type-pill-general {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.type-pill-session {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.btn-icon-attendance {
+  color: #0f766e;
+  background: #f0fdfa;
+  border-color: #99f6e4;
+}
+
+.btn-icon-attendance:hover {
+  background: #ccfbf1;
+  color: #0d9488;
+}
+
+.btn-attendance-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #0f766e;
+  color: #ffffff;
+  border: 1px solid #0f766e;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-md, 8px);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.btn-attendance-action:hover {
+  background: #0d9488;
+}
+
+.calendar-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.calendar-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.legend-general {
+  background: #64748b;
+}
+
+.legend-session {
+  background: #2563eb;
+}
+
+/* Schedule Type Info Card in Modal */
+.schedule-type-info-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  margin-bottom: 1rem;
+  border: 1px solid transparent;
+}
+
+.schedule-type-info-card.info-general {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+.schedule-type-info-card.info-session {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e3a8a;
+}
+
+.info-card-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.info-card-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  margin-bottom: 0.15rem;
+}
+
+.info-card-text {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  margin: 0;
+  opacity: 0.9;
+}
+
+.optional-tag {
+  font-weight: 400;
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.form-helper-warning {
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  color: #b45309;
+  font-weight: 500;
+}
+
 /* Modals */
 .modal-subtitle {
   font-size: 0.85rem;
@@ -1421,6 +1788,54 @@ onBeforeUnmount(() => {
 .modal-schedule-form {
   max-width: 540px;
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  overflow: hidden;
+}
+
+.modal-schedule-form .modal-header {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-border-light, #e2e8f0);
+}
+
+.modal-schedule-form-el {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modal-body-scrollable {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.15rem 1.5rem;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.modal-body-scrollable::-webkit-scrollbar {
+  width: 6px;
+}
+
+.modal-body-scrollable::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.modal-body-scrollable::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.modal-footer-fixed {
+  flex-shrink: 0;
+  padding: 1rem 1.5rem;
+  margin-top: 0;
+  border-top: 1px solid var(--color-border-light, #e2e8f0);
+  background: var(--color-surface, #ffffff);
 }
 
 .modal-schedule-view {

@@ -41,6 +41,10 @@
           </template>
         </p>
 
+        <p v-if="warning" class="delete-modal-warning">{{ warning }}</p>
+        <p v-if="impactSummary" class="delete-modal-impact">{{ impactSummary }}</p>
+        <p v-if="additionalMessage" class="delete-modal-additional">{{ additionalMessage }}</p>
+
         <!-- Action Buttons -->
         <div class="delete-modal-actions">
           <button
@@ -84,7 +88,9 @@
 </template>
 
 <script setup>
-defineProps({
+import { watch, onBeforeUnmount } from 'vue';
+
+const props = defineProps({
   show: {
     type: Boolean,
     default: false,
@@ -98,6 +104,18 @@ defineProps({
     default: '',
   },
   message: {
+    type: String,
+    default: '',
+  },
+  warning: {
+    type: String,
+    default: '',
+  },
+  additionalMessage: {
+    type: String,
+    default: '',
+  },
+  impactSummary: {
     type: String,
     default: '',
   },
@@ -117,6 +135,29 @@ defineProps({
 
 const emit = defineEmits(['confirm', 'cancel', 'close']);
 
+let previousBodyOverflow = null;
+watch(
+  () => props.show,
+  (isOpen) => {
+    if (typeof document === 'undefined') return;
+    if (isOpen) {
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    } else if (previousBodyOverflow !== null) {
+      document.body.style.overflow = previousBodyOverflow;
+      previousBodyOverflow = null;
+    }
+  },
+  { immediate: true }
+);
+
+onBeforeUnmount(() => {
+  if (typeof document !== 'undefined' && previousBodyOverflow !== null) {
+    document.body.style.overflow = previousBodyOverflow;
+    previousBodyOverflow = null;
+  }
+});
+
 function onCancel() {
   emit('cancel');
   emit('close');
@@ -131,12 +172,16 @@ function onConfirm() {
 .delete-modal-overlay {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100dvh;
   background: rgba(15, 23, 42, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 2000;
+  z-index: 9999;
   padding: 1.25rem;
+  overflow-y: auto;
+  box-sizing: border-box;
   animation: deleteOverlayFadeIn 0.18s ease-out;
 }
 
@@ -154,6 +199,9 @@ function onConfirm() {
   border-radius: 18px;
   width: 100%;
   max-width: 480px;
+  max-height: calc(100dvh - 2.5rem);
+  overflow-y: auto;
+  margin: auto;
   padding: 2.25rem 2.5rem 2.25rem;
   box-shadow: 0 20px 30px -10px rgba(0, 0, 0, 0.15), 0 10px 15px -5px rgba(0, 0, 0, 0.05);
   text-align: center;
@@ -305,5 +353,30 @@ function onConfirm() {
   .btn-delete-confirm {
     width: 100%;
   }
+}
+
+.delete-modal-warning {
+  margin: 0.65rem 0 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.delete-modal-impact {
+  margin: 0.6rem 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.delete-modal-additional {
+  margin: 0.6rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #dc2626;
 }
 </style>

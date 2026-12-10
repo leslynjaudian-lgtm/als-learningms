@@ -37,7 +37,23 @@
           </div>
         </router-link>
 
-        <!-- Option 2: Notifications (Bell) -->
+        <!-- Option 2: Schedule (Calendar) -->
+        <router-link to="/schedule" class="quick-access-card">
+          <div class="quick-icon-wrap icon-blue" aria-hidden="true">
+            <svg class="quick-option-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </div>
+          <div class="quick-card-text">
+            <span class="quick-card-label">My Schedule</span>
+            <span class="quick-card-desc">Tan-awa imong mga schedule.</span>
+          </div>
+        </router-link>
+
+        <!-- Option 3: Notifications (Bell) -->
         <router-link to="/notifications" class="quick-access-card">
           <div class="quick-icon-wrap icon-blue" aria-hidden="true">
             <svg class="quick-option-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -52,7 +68,7 @@
           </div>
         </router-link>
 
-        <!-- Option 3: Help / Guide (CircleHelp) -->
+        <!-- Option 4: Help / Guide (CircleHelp) -->
         <router-link to="/help" class="quick-access-card">
           <div class="quick-icon-wrap icon-blue" aria-hidden="true">
             <svg class="quick-option-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -69,10 +85,82 @@
       </div>
     </section>
 
+    <!-- Upcoming Schedule Section -->
+    <section class="upcoming-session-section" aria-label="Upcoming Schedule">
+      <div class="section-header-row">
+        <div class="section-heading-group">
+          <h2 class="section-title">Upcoming Schedule</h2>
+          <p class="section-subtitle">Tan-awa imong mga upcoming schedule.</p>
+        </div>
+        <router-link to="/schedule" class="section-link">
+          View All
+        </router-link>
+      </div>
+
+      <div v-if="loadingSessions && loadingModules" class="learner-card empty-module-card">
+        <p class="empty-module-main-text">Nag-load sa mga schedule...</p>
+      </div>
+
+      <div v-else-if="upcomingSchedulePreview.length > 0" class="upcoming-schedule-list">
+        <router-link
+          v-for="item in upcomingSchedulePreview"
+          :key="item.key"
+          :to="item.to"
+          class="learner-card upcoming-session-card upcoming-schedule-link"
+        >
+          <div class="upcoming-session-top">
+            <div
+              class="upcoming-session-icon"
+              :class="item.category === 'module' ? 'icon-amber' : ''"
+              aria-hidden="true"
+            >
+              <svg v-if="item.category === 'module'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+              </svg>
+              <svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                <line x1="16" y1="2" x2="16" y2="6"/>
+                <line x1="8" y1="2" x2="8" y2="6"/>
+                <line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+            </div>
+            <div class="upcoming-session-info">
+              <div class="upcoming-session-title-row">
+                <h3 class="upcoming-session-title">{{ item.title }}</h3>
+                <span
+                  class="upcoming-type-badge"
+                  :class="item.isOngoing ? 'badge-ongoing' : (item.category === 'module' ? 'badge-module' : 'badge-session')"
+                >
+                  {{ item.badgeLabel }}
+                </span>
+              </div>
+              <div class="upcoming-session-meta">
+                <span>{{ item.formattedDate }}</span>
+                <span v-if="item.timeText" aria-hidden="true">&bull;</span>
+                <span v-if="item.timeText">{{ item.timeText }}</span>
+              </div>
+              <div v-if="item.venue" class="upcoming-session-venue">
+                Venue: {{ item.venue }}
+              </div>
+            </div>
+          </div>
+        </router-link>
+      </div>
+
+      <div v-else class="learner-card empty-module-card">
+        <p class="empty-module-main-text">No upcoming schedules.</p>
+        <p class="empty-module-sub-text">Wala pa kay upcoming schedule.</p>
+      </div>
+    </section>
+
     <!-- New Learning Modules Section -->
     <section class="continue-learning-section" aria-label="New Learning Modules">
       <div class="section-header-row">
-        <h2 class="section-title">New Learning Modules</h2>
+        <div class="section-heading-group">
+          <h2 class="section-title">New Learning Modules</h2>
+          <p class="section-subtitle">Tan-awa imong mga bag-ong learning modules.</p>
+        </div>
         <router-link to="/modules" class="section-link">
           View All ({{ newLearningModules.length }})
         </router-link>
@@ -204,6 +292,7 @@ import ModuleThumbnail from '../components/ModuleThumbnail.vue';
 import { useNotifications } from '../composables/useNotifications.js';
 import { formatStrandName } from '../utils/formatStrand.js';
 import { stripRichTextToPlain } from '../utils/sanitizeRichText.js';
+import { getUpcomingScheduleItems } from '../utils/scheduleHelpers.js';
 
 const { unreadCount, fetchNotifications } = useNotifications();
 
@@ -303,6 +392,8 @@ function loadStoredUser() {
 const userStored = ref(loadStoredUser());
 const modules = ref([]);
 const loadingModules = ref(true);
+const learningSessions = ref([]);
+const loadingSessions = ref(true);
 const activeSchoolYearName = ref('');
 
 function extractFirstName(userObj) {
@@ -394,6 +485,10 @@ const newLearningModules = computed(() => {
   return assignedModules.value.filter((mod) => !isModuleCompleted(mod));
 });
 
+const upcomingSchedulePreview = computed(() => {
+  return getUpcomingScheduleItems(learningSessions.value, modules.value).slice(0, 3);
+});
+
 async function loadLearnerData() {
   loadingModules.value = modules.value.length === 0;
   try {
@@ -421,6 +516,18 @@ async function loadLearnerData() {
     modules.value = [];
   } finally {
     loadingModules.value = false;
+  }
+
+  loadingSessions.value = learningSessions.value.length === 0;
+  try {
+    const schedRes = await api.get('/schedules');
+    const list = Array.isArray(schedRes.data?.data) ? schedRes.data.data : Array.isArray(schedRes.data) ? schedRes.data : [];
+    learningSessions.value = list.filter((s) => s.activityType === 'Learning Session');
+  } catch (err) {
+    console.warn('Failed to load learning sessions:', err);
+    learningSessions.value = [];
+  } finally {
+    loadingSessions.value = false;
   }
 
   try {
@@ -538,7 +645,7 @@ onUnmounted(() => {
 
 .quick-access-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   align-items: stretch;
 }
@@ -705,9 +812,16 @@ onUnmounted(() => {
 
 .section-header-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.75rem;
+}
+
+.section-heading-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
 }
 
 .section-title {
@@ -716,6 +830,13 @@ onUnmounted(() => {
   color: #0b1e36;
   letter-spacing: -0.01em;
   margin: 0;
+}
+
+.section-subtitle {
+  font-size: 0.9rem;
+  color: #475569;
+  margin: 0;
+  line-height: 1.4;
 }
 
 .section-link {
@@ -942,5 +1063,140 @@ onUnmounted(() => {
   font-weight: 500;
   color: #475569;
   line-height: 1.25;
+}
+
+/* Upcoming Learning Session Card */
+.upcoming-session-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.upcoming-session-card {
+  padding: 1rem 1.1rem;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.upcoming-session-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.upcoming-session-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #165dfc;
+  border: 1px solid #dbeafe;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.upcoming-session-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.upcoming-session-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.upcoming-session-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #0b1e36;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.upcoming-schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.upcoming-schedule-link {
+  text-decoration: none;
+  color: inherit;
+  display: block;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.upcoming-schedule-link:hover {
+  border-color: #93c5fd;
+  background: #f8fafc;
+}
+
+.upcoming-session-icon.icon-amber {
+  background: #fff7ed;
+  color: #c2410c;
+  border-color: #fed7aa;
+}
+
+.upcoming-type-badge {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.upcoming-type-badge.badge-session {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.upcoming-type-badge.badge-module {
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+}
+
+.upcoming-type-badge.badge-ongoing {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.upcoming-ongoing-badge {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+  flex-shrink: 0;
+}
+
+.upcoming-session-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.upcoming-session-venue {
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+  color: #64748b;
+  font-weight: 500;
 }
 </style>

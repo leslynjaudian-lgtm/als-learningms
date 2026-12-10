@@ -79,7 +79,7 @@ export function handleProfilePhotoUpload(req, res, next) {
 
 // ==========================================
 // MODULE FILES UPLOAD
-// Supports: PDF, DOCX, DOC, JPG, JPEG, PNG
+// Supports ONLY: PDF (.pdf) and Word Document (.docx) up to 50MB
 // ==========================================
 const moduleUploadsDir = path.join(BACKEND_ROOT, 'uploads/modules');
 if (!fs.existsSync(moduleUploadsDir)) {
@@ -99,11 +99,11 @@ const moduleStorage = multer.diskStorage({
 });
 
 const moduleFileFilter = (_req, file, cb) => {
-  const allowedExts = ['.pdf', '.docx', '.doc', '.jpg', '.jpeg', '.png'];
-  const ext = path.extname(file.originalname).toLowerCase();
+  const allowedExts = ['.pdf', '.docx'];
+  const ext = path.extname(file.originalname || '').toLowerCase();
 
   if (!allowedExts.includes(ext)) {
-    return cb(new Error('Only PDF, DOCX, DOC, JPG, JPEG, and PNG files are allowed.'), false);
+    return cb(new Error('Unsupported file format. Please upload a PDF or DOCX file.'), false);
   }
   cb(null, true);
 };

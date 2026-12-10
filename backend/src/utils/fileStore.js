@@ -275,3 +275,97 @@ export async function resolveOrRestoreUploadFile(rawUrlPath, moduleTitle = '') {
 
   return resolveOrRestoreModuleFile(cleanPath, moduleTitle);
 }
+
+let docMetaTableInitialized = false;
+let docMetaInitPromise = null;
+
+/**
+ * Ensures the `module_document_metadata` table exists in MySQL so original DOCX
+ * uploads, filenames, and generated readable PDF URLs remain tracked without
+ * requiring destructive schema migrations.
+ */
+export async function ensureModuleDocumentMetadataTable() {
+  if (docMetaTableInitialized) return true;
+  if (docMetaInitPromise) return docMetaInitPromise;
+
+  docMetaInitPromise = (async () => {
+    try {
+      await prisma.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS module_document_metadata (
+          readable_pdf_url VARCHAR(500) NOT NULL PRIMARY KEY,
+          original_file_url VARCHAR(500) NOT NULL,
+          original_file_name VARCHAR(255) NOT NULL,
+          original_file_type VARCHAR(20) NOT NULL DEFAULT 'PDF',
+          processing_status VARCHAR(30) NOT NULL DEFAULT 'COMPLETED',
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+      docMetaTableInitialized = true;
+      return true;
+    } catch (err) {
+      console.warn('[FileStore] Could not initialize module_document_metadata table:', err.message);
+      return false;
+    } finally {
+      docMetaInitPromise = null;
+    }
+  })();
+
+  return docMetaInitPromise;
+}
+
+export async function saveModuleDocumentMetadata({
+  readablePdfUrl,
+  originalFileUrl,
+  originalFileName,
+  originalFileType = 'PDF',
+  processingStatus = 'COMPLETED',
+}) {
+  try {
+    if (!readablePdfUrl) return false;
+    const ready = await ensureModuleDocumentMetadataTable();
+    if (!ready) return false;
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO module_document_metadata
+         (readable_pdf_url, original_file_url, original_file_name, original_file_type, processing_status)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         original_file_url = VALUES(original_file_url),
+         original_file_name = VALUES(original_file_name),
+         original_file_type = VALUES(original_file_type),
+         processing_status = VALUES(processing_status)`,
+      String(readablePdfUrl).trim(),
+      String(originalFileUrl || readablePdfUrl).trim(),
+      String(originalFileName || path.basename(readablePdfUrl)).slice(0, 255),
+      String(originalFileType || 'PDF').slice(0, 20),
+      String(processingStatus || 'COMPLETED').slice(0, 30)
+    );
+    return true;
+  } catch (err) {
+    console.warn('[FileStore] Could not save module document metadata:', err.message);
+    return false;
+  }
+}
+
+export async function getModuleDocumentMetadata(readablePdfUrl) {
+  try {
+    if (!readablePdfUrl) return null;
+    const ready = await ensureModuleDocumentMetadataTable();
+    if (!ready) return null;
+    const cleanUrl = String(readablePdfUrl).trim().split('?')[0].split('#')[0];
+    const rows = await prisma.$queryRawUnsafe(
+      `SELECT readable_pdf_url AS readablePdfUrl,
+              original_file_url AS originalFileUrl,
+              original_file_name AS originalFileName,
+              original_file_type AS originalFileType,
+              processing_status AS processingStatus
+       FROM module_document_metadata
+       WHERE readable_pdf_url = ? OR original_file_url = ?
+       LIMIT 1`,
+      cleanUrl,
+      cleanUrl
+    );
+    return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+  } catch {
+    return null;
+  }
+}

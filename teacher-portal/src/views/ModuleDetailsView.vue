@@ -1551,7 +1551,47 @@
               <!-- ROW 4 — TWO COLUMNS: Learning Center * | Learning Strand Code * -->
               <div class="field-item">
                 <label class="field-lbl">Learning Center <span class="req">*</span></label>
-                <select v-model="editForm.learningCenterId" class="field-select-box" required>
+                <template v-if="isHistoricalModule">
+                  <LockedFieldTooltip message="Historical module Learning Center is preserved.">
+                    <input
+                      type="text"
+                      :value="displayedEditLearningCenterName"
+                      class="field-input-box is-readonly"
+                      readonly
+                      title="Historical module Learning Center is preserved."
+                    />
+                  </LockedFieldTooltip>
+                  <p style="margin: 6px 0 0; font-size: 12px; color: #64748b;">
+                    Preserved from historical module record
+                  </p>
+                </template>
+                <template v-else-if="availableLearningCenters.length === 1">
+                  <LockedFieldTooltip message="Locked to your assigned Learning Center">
+                    <input
+                      type="text"
+                      :value="displayedEditLearningCenterName"
+                      class="field-input-box is-readonly"
+                      readonly
+                      title="Locked to your assigned Learning Center"
+                    />
+                  </LockedFieldTooltip>
+                  <p style="margin: 6px 0 0; font-size: 12px; color: #64748b;">
+                    Locked to your assigned Learning Center
+                  </p>
+                </template>
+                <template v-else-if="availableLearningCenters.length === 0">
+                  <input
+                    type="text"
+                    value=""
+                    placeholder="No active Learning Center assignment"
+                    class="field-input-box is-readonly"
+                    readonly
+                  />
+                  <p style="margin: 6px 0 0; font-size: 12px; color: #dc2626;">
+                    No active Learning Center assignment found for the current school year.
+                  </p>
+                </template>
+                <select v-else v-model="editForm.learningCenterId" class="field-select-box" required>
                   <option value="" disabled>Select Assigned Learning Center</option>
                   <option v-for="c in availableLearningCenters" :key="c.id" :value="c.id">
                     {{ c.name }}
@@ -1604,28 +1644,28 @@
               </div>
             </div>
 
-            <!-- LEARNING MATERIAL (PDF) SECTION -->
+            <!-- LEARNING MATERIAL (PDF or DOCX) SECTION -->
             <div class="edit-material-block">
               <div class="edit-material-header">
-                <h3>Learning Material (PDF)</h3>
-                <p>View or replace the uploaded PDF learning material for this module. Supported format: PDF (up to 50MB).</p>
+                <h3>Learning Material (PDF or DOCX)</h3>
+                <p>View or replace the uploaded learning material for this module. Supported Formats: PDF, DOCX (up to 50MB).</p>
               </div>
 
               <input
                 ref="editPdfInputRef"
                 type="file"
-                accept=".pdf,application/pdf"
+                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 style="display: none;"
                 @change="handleEditPdfInputChange"
               />
 
-              <!-- Current Uploaded PDF Card -->
+              <!-- Current Uploaded Material Card -->
               <div v-if="moduleData?.fileUrl" class="edit-pdf-card" :class="{ 'is-superseded': Boolean(pendingReplacementFile) }">
-                <div class="edit-pdf-badge">PDF</div>
+                <div class="edit-pdf-badge">{{ moduleData.originalFileType || moduleData.fileType || 'PDF' }}</div>
                 <div class="edit-pdf-meta">
-                  <span class="edit-pdf-name">{{ moduleData.fileName || 'Learning Module Document.pdf' }}</span>
+                  <span class="edit-pdf-name">{{ moduleData.originalFileName || moduleData.fileName || 'Learning Module Document.pdf' }}</span>
                   <span class="edit-pdf-sub">
-                    <span>Current uploaded PDF</span>
+                    <span>Current uploaded {{ (moduleData.originalFileType || moduleData.fileType) === 'DOCX' ? 'DOCX (PDF ready)' : 'PDF' }}</span>
                     <template v-if="formatModuleFileSize(moduleData.fileSize)">
                       &bull; {{ formatModuleFileSize(moduleData.fileSize) }}
                     </template>
@@ -1656,16 +1696,16 @@
                       <polyline points="17 8 12 3 7 8"/>
                       <line x1="12" y1="3" x2="12" y2="15"/>
                     </svg>
-                    <span>Change PDF</span>
+                    <span>Replace File</span>
                   </button>
                 </div>
               </div>
 
-              <!-- Empty State when module has no existing PDF -->
+              <!-- Empty State when module has no existing material -->
               <div v-else class="edit-pdf-empty-card">
                 <div class="edit-pdf-meta">
-                  <span class="edit-pdf-name">No PDF material uploaded yet</span>
-                  <span class="edit-pdf-sub">Select a PDF file (up to 50MB) to attach to this module.</span>
+                  <span class="edit-pdf-name">No learning material uploaded yet</span>
+                  <span class="edit-pdf-sub">Supported Formats: PDF, DOCX (up to 50MB)</span>
                 </div>
                 <button
                   type="button"
@@ -1678,7 +1718,7 @@
                     <polyline points="17 8 12 3 7 8"/>
                     <line x1="12" y1="3" x2="12" y2="15"/>
                   </svg>
-                  <span>Change PDF</span>
+                  <span>Upload File</span>
                 </button>
               </div>
 
@@ -2322,9 +2362,12 @@
               </svg>
             </div>
             <div class="dup-modal-title-group">
-              <h3 id="archive-module-title" class="dup-modal-title">Archive Module?</h3>
+              <h3 id="archive-module-title" class="dup-modal-title">Archive Learning Module?</h3>
+              <p class="dup-modal-desc" style="font-weight: 600; color: #0f172a; margin-bottom: 0.4rem;">
+                Are you sure you want to archive this learning module?
+              </p>
               <p class="dup-modal-desc">
-                Are you sure you want to archive <strong>{{ moduleData?.title || 'this module' }}</strong>? It will be moved to Archived Modules and learners will no longer be able to submit new assessment attempts or activities, while all existing progress, scores, submissions, and records will be preserved.
+                This learning module and all associated learner progress, assessments, submissions, and academic records will be hidden from active records and reports. You can restore them at any time.
               </p>
               <p v-if="incompleteLearnersCount > 0" class="lifecycle-warning-note">
                 Warning: {{ incompleteLearnersCount }} assigned {{ incompleteLearnersCount === 1 ? 'learner has' : 'learners have' }} not yet completed this module.
@@ -2361,7 +2404,7 @@
         @click.self="!isRestoringModule && (showRestoreModal = false)"
       >
         <div
-          class="modal-box duplicate-confirm-modal"
+          class="modal-box duplicate-confirm-modal archive-confirm-centered"
           role="dialog"
           aria-modal="true"
           aria-labelledby="restore-module-title"
@@ -2374,9 +2417,12 @@
               </svg>
             </div>
             <div class="dup-modal-title-group">
-              <h3 id="restore-module-title" class="dup-modal-title">Restore Module?</h3>
+              <h3 id="restore-module-title" class="dup-modal-title">Restore Learning Module?</h3>
+              <p class="dup-modal-desc" style="font-weight: 600; color: #0f172a; margin-bottom: 0.4rem;">
+                Are you sure you want to restore this learning module?
+              </p>
               <p class="dup-modal-desc">
-                Are you sure you want to restore <strong>{{ moduleData?.title || 'this module' }}</strong>? It will return to active modules with its original assignments, schedule, and learner progress preserved.
+                This learning module and all associated records will become available again, subject to existing access restrictions.
               </p>
             </div>
           </div>
@@ -2405,8 +2451,12 @@
     <!-- DELETE CONFIRMATION MODAL (Archived Modules Only) -->
     <DeleteConfirmModal
       :show="showDeleteModal"
-      title="Permanently Delete Module?"
-      :item-name="moduleData?.title || 'this module'"
+      title="Permanently Delete Learning Module?"
+      :item-name="moduleData?.title || 'this learning module'"
+      message="Are you sure you want to permanently delete this learning module?"
+      warning="All associated learner progress, assessment results, submissions, and academic records will also be permanently deleted."
+      :impact-summary="permanentDeleteImpactSummary"
+      additional-message="This action cannot be undone."
       :loading="isDeletingModule"
       confirm-text="Delete Permanently"
       cancel-text="Cancel"
@@ -2575,9 +2625,10 @@ import { openModuleMaterialInNewTab } from '../utils/materialViewer.js';
 import { useToast } from '../composables/useToast.js';
 import { getLearningAreas } from '../api/learningAreas.js';
 import { getAssignedLearners } from '../api/learners.js';
-import { getLearningCenters } from '../api/learningCenters.js';
+import { getTeacherLearningCentersBySchoolYear } from '../api/schoolYears.js';
 import { getSubmissions, updateSubmission, getLearnerAssessmentScores, getLearnerModuleProgressBreakdown } from '../api/submissions.js';
 import { getRecordContext, createRecord } from '../api/records.js';
+import { validateSelectedModuleFile } from '../utils/moduleFileValidation.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
 
@@ -2624,27 +2675,14 @@ function triggerEditPdfInput() {
   }
 }
 
-function handleEditPdfInputChange(e) {
+async function handleEditPdfInputChange(e) {
   pendingReplacementError.value = '';
   const file = e.target?.files?.[0];
   if (!file) return;
 
-  const ext = file.name.split('.').pop()?.toLowerCase() || '';
-  const isPdfMime = !file.type || file.type === 'application/pdf';
-  if (ext !== 'pdf' || !isPdfMime) {
-    pendingReplacementError.value = 'Only PDF files (.pdf) are allowed for learning material replacement.';
-    if (editPdfInputRef.value) editPdfInputRef.value.value = '';
-    return;
-  }
-
-  if (file.size > MAX_MODULE_PDF_BYTES) {
-    pendingReplacementError.value = 'File exceeds the 50MB maximum upload size limit.';
-    if (editPdfInputRef.value) editPdfInputRef.value.value = '';
-    return;
-  }
-
-  if (file.size === 0) {
-    pendingReplacementError.value = 'The selected PDF file is empty. Please choose a valid PDF document.';
+  const check = await validateSelectedModuleFile(file);
+  if (!check.valid) {
+    pendingReplacementError.value = check.error;
     if (editPdfInputRef.value) editPdfInputRef.value.value = '';
     return;
   }
@@ -2792,6 +2830,31 @@ const hasProtectedLearnerRecords = computed(() => {
   return false;
 });
 
+const permanentDeleteImpactSummary = computed(() => {
+  const learners = Number(moduleData.value?.affectedLearnersCount || 0);
+  const subs = Number(moduleData.value?.affectedSubmissionsCount || 0);
+  const recs = Number(moduleData.value?.affectedRecordsCount || 0);
+  if (learners === 0 && subs === 0 && recs === 0) return '';
+  return `Affected data: ${learners} learner(s), ${subs} submission(s), and ${recs} academic record(s).`;
+});
+
+let previousModuleLifecycleBodyOverflow = null;
+watch(
+  [showArchiveModal, showRestoreModal],
+  ([arcOpen, resOpen]) => {
+    if (typeof document === 'undefined') return;
+    if (arcOpen || resOpen) {
+      if (previousModuleLifecycleBodyOverflow === null) {
+        previousModuleLifecycleBodyOverflow = document.body.style.overflow;
+      }
+      document.body.style.overflow = 'hidden';
+    } else if (previousModuleLifecycleBodyOverflow !== null) {
+      document.body.style.overflow = previousModuleLifecycleBodyOverflow;
+      previousModuleLifecycleBodyOverflow = null;
+    }
+  }
+);
+
 function openArchiveModal() {
   if (isArchivedModule.value) return;
   showArchiveModal.value = true;
@@ -2808,7 +2871,7 @@ async function confirmArchiveModule() {
       moduleData.value = { ...moduleData.value, status: 'ARCHIVED' };
     }
     showArchiveModal.value = false;
-    showToast('Module archived successfully.', 'success');
+    showToast('Learning module and all associated records have been archived successfully.', 'success');
   } catch (err) {
     console.error('Error archiving module:', err);
     showToast(err.response?.data?.error || 'Failed to archive module. Please try again.', 'error');
@@ -2833,7 +2896,7 @@ async function confirmRestoreModule() {
       moduleData.value = { ...moduleData.value, status: 'PUBLISHED' };
     }
     showRestoreModal.value = false;
-    showToast('Module restored successfully.', 'success');
+    showToast('Learning module and all associated records have been restored successfully.', 'success');
   } catch (err) {
     console.error('Error restoring module:', err);
     showToast(err.response?.data?.error || 'Failed to restore module. Please try again.', 'error');
@@ -2845,13 +2908,6 @@ async function confirmRestoreModule() {
 function openDeleteModal() {
   if (!isArchivedModule.value) {
     showToast('Only archived modules can be permanently deleted. Please archive this module first.', 'error');
-    return;
-  }
-  if (hasProtectedLearnerRecords.value) {
-    showToast(
-      'This module contains learner progress or assessment records and cannot be permanently deleted.',
-      'error'
-    );
     return;
   }
   showDeleteModal.value = true;
@@ -2868,8 +2924,8 @@ async function confirmDeleteModule() {
   try {
     await deleteModule(moduleData.value.id);
     showDeleteModal.value = false;
-    showToast('Module permanently deleted.', 'success');
-    router.push(backToModulesRoute.value);
+    showToast('Learning module and all associated records have been permanently deleted.', 'success');
+    router.push({ path: backToModulesRoute.value, query: { filter: 'archived' } });
   } catch (err) {
     console.error('Error deleting module:', err);
     showDeleteModal.value = false;
@@ -2885,8 +2941,18 @@ const isSavingEdit = ref(false);
 const editErrorMessage = ref('');
 const editLearnerDropdownOpen = ref(false);
 const teacherLearners = ref([]);
-const allLearningCenters = ref([]);
+const currentAssignedCenters = ref([]);
+const activeSchoolYearId = ref(null);
 const allLearningAreas = ref([]);
+
+const isHistoricalModule = computed(() =>
+  Boolean(
+    isArchivedModule.value ||
+      (moduleData.value?.schoolYearId &&
+        activeSchoolYearId.value &&
+        Number(moduleData.value.schoolYearId) !== Number(activeSchoolYearId.value))
+  )
+);
 
 const editableLearningAreas = computed(() => {
   const currentId = Number(moduleData.value?.learningAreaId || 0);
@@ -3490,26 +3556,36 @@ function validateEditAssessmentQuestions(questionsArray, label, prefix = 'preTes
 }
 
 const availableLearningCenters = computed(() => {
+  if (isHistoricalModule.value && moduleData.value?.learningCenterId) {
+    const histId = Number(moduleData.value.learningCenterId);
+    const histName =
+      typeof moduleData.value.learningCenter === 'object'
+        ? moduleData.value.learningCenter?.name
+        : moduleData.value.learningCenter;
+    return [{ id: histId, name: histName || 'Assigned Learning Center' }];
+  }
   const map = new Map();
-  (assignedCenters.value || []).forEach((c) => {
-    if (c.id && c.name && c.name !== '—') {
-      map.set(Number(c.id), { id: Number(c.id), name: c.name });
-    }
-  });
-  (allLearningCenters.value || []).forEach((c) => {
-    if (c.id && c.name) {
-      map.set(Number(c.id), { id: Number(c.id), name: c.name });
-    }
-  });
-  (teacherLearners.value || []).forEach((l) => {
-    if (l.learningCenterId && l.learningCenter && l.learningCenter !== '—') {
-      const idNum = Number(l.learningCenterId);
-      if (!map.has(idNum)) {
-        map.set(idNum, { id: idNum, name: l.learningCenter });
-      }
+  (currentAssignedCenters.value || []).forEach((c) => {
+    const cId = Number(c.learningCenterId || c.id);
+    const cName = c.name;
+    if (cId && cName && cName !== '—') {
+      map.set(cId, { id: cId, name: cName });
     }
   });
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+});
+
+const displayedEditLearningCenterName = computed(() => {
+  const matched = availableLearningCenters.value.find(
+    (c) => Number(c.id) === Number(editForm.learningCenterId)
+  );
+  if (matched) return matched.name;
+  if (availableLearningCenters.value.length === 1) return availableLearningCenters.value[0].name;
+  const rawName =
+    typeof moduleData.value?.learningCenter === 'object'
+      ? moduleData.value?.learningCenter?.name
+      : moduleData.value?.learningCenter;
+  return rawName || '';
 });
 
 const displayedEditLearningStrandCode = computed(() => {
@@ -3638,9 +3714,21 @@ watch(
 async function loadEditPrerequisites(shouldSyncInitial = false) {
   const tid = teacherId.value;
   try {
-    const [learnersRes, centersRes, areasRes] = await Promise.allSettled([
-      getAssignedLearners(tid ? { teacherId: tid } : {}),
-      getLearningCenters(),
+    const syRes = await getTeacherLearningCentersBySchoolYear().catch(() => null);
+    if (syRes && syRes.data) {
+      activeSchoolYearId.value = syRes.data.activeSchoolYear?.id ? Number(syRes.data.activeSchoolYear.id) : null;
+      currentAssignedCenters.value = Array.isArray(syRes.data.currentAssignments)
+        ? syRes.data.currentAssignments
+        : [];
+    }
+
+    const effectiveSyId = moduleData.value?.schoolYearId || activeSchoolYearId.value || undefined;
+    const learnerParams = {};
+    if (tid) learnerParams.teacherId = tid;
+    if (effectiveSyId) learnerParams.schoolYearId = effectiveSyId;
+
+    const [learnersRes, areasRes] = await Promise.allSettled([
+      getAssignedLearners(learnerParams),
       getLearningAreas({ _t: Date.now() }),
     ]);
 
@@ -3665,8 +3753,8 @@ async function loadEditPrerequisites(shouldSyncInitial = false) {
       });
     }
 
-    if (centersRes.status === 'fulfilled' && Array.isArray(centersRes.value.data)) {
-      allLearningCenters.value = centersRes.value.data;
+    if (!isHistoricalModule.value && availableLearningCenters.value.length === 1) {
+      editForm.learningCenterId = availableLearningCenters.value[0].id;
     }
 
     if (areasRes.status === 'fulfilled' && Array.isArray(areasRes.value.data)) {
@@ -3838,10 +3926,10 @@ async function executeSaveEditModule() {
         }
         replacementFileUrl = uploadRes.data.fileUrl;
       } catch (uploadErr) {
-        console.error('Error uploading replacement PDF:', uploadErr);
+        console.error('Error uploading replacement learning material:', uploadErr);
         const uploadMsg =
           uploadErr?.response?.data?.error ||
-          'Failed to upload replacement PDF. The original learning material has been preserved.';
+          'Unable to process the learning module. Please try uploading the file again.';
         pendingReplacementError.value = uploadMsg;
         editErrorMessage.value = uploadMsg;
         showToast(uploadMsg, 'error');
@@ -9447,17 +9535,24 @@ watch(
 .modal-overlay {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100dvh;
   background-color: rgba(15, 23, 42, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 9999;
   padding: 1rem;
+  overflow-y: auto;
+  box-sizing: border-box;
 }
 
 .duplicate-confirm-modal {
   max-width: 480px;
   width: 90%;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  margin: auto;
   padding: 1.6rem;
   border-radius: 12px;
   background: #ffffff;

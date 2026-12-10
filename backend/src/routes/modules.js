@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __modulesFilename = fileURLToPath(import.meta.url);
+const __modulesDirname = path.dirname(__modulesFilename);
+const BACKEND_ROOT = path.resolve(__modulesDirname, '../..');
 import prisma from '../config/prisma.js';
 import { optionalAuth, authenticate, requireRole } from '../middleware/authMiddleware.js';
 import { handleModuleFileUpload } from '../middleware/uploadMiddleware.js';
@@ -15,13 +20,25 @@ import { parseManilaDeadline, isSubmissionDeadlinePassed } from '../utils/dateUt
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import { formatLearningArea, normalizeLearningAreaStatus } from './learningAreas.js';
 import { sanitizeInstructionsHtml } from '../utils/sanitizeInstructions.js';
-import { persistUploadedFileToDb, resolveOrRestoreModuleFile } from '../utils/fileStore.js';
+import {
+  persistUploadedFileToDb,
+  resolveOrRestoreModuleFile,
+  saveModuleDocumentMetadata,
+  getModuleDocumentMetadata,
+} from '../utils/fileStore.js';
+import {
+  validateModuleDocumentFile,
+  convertDocxToPdf,
+  UNSUPPORTED_FORMAT_ERROR,
+  CONVERSION_FAILED_ERROR,
+} from '../utils/documentConverter.js';
 import { saveAttemptSnapshot } from '../utils/attemptSnapshotStore.js';
-import { readAf2Records } from '../utils/af2RecordStore.js';
+import { readAf2Records, writeAf2Records } from '../utils/af2RecordStore.js';
 import {
   resolveSchoolYear,
   getActiveSchoolYear,
   isArchivedSchoolYear,
+  getTeacherSchoolYearAssignment,
 } from '../utils/schoolYearHelper.js';
 import { evaluateAndAwardAchievements } from '../services/achievementService.js';
 
@@ -1006,20 +1023,28 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
       learnerProfileId ? { ...req.user, profileId: learnerProfileId } : req.user
     );
 
-    const [fileSize, learnersStartedCount, moduleLifecycleMeta] = await Promise.all([
+    const [fileSize, learnersStartedCount, moduleLifecycleMeta, docMeta] = await Promise.all([
       resolveModuleFileSizeBytes(mod.fileUrl || mod.pages?.[0]?.mediaUrl, mod.title),
       req.user && req.user.role !== 'LEARNER' ? getLearnersStartedCount(mod.id) : Promise.resolve(0),
       req.user && req.user.role !== 'LEARNER'
         ? getModuleLifecycleMetadata(mod)
         : Promise.resolve({ incompleteLearnersCount: 0, hasProtectedLearnerRecords: false }),
+      getModuleDocumentMetadata(mod.fileUrl || mod.pages?.[0]?.mediaUrl),
     ]);
 
     res.json({
       ...formatted,
       fileSize,
+      originalFileUrl: docMeta?.originalFileUrl || formatted.fileUrl || '',
+      originalFileName: docMeta?.originalFileName || formatted.fileName || '',
+      originalFileType: docMeta?.originalFileType || formatted.fileType || 'PDF',
+      processingStatus: docMeta?.processingStatus || 'COMPLETED',
       learnersStartedCount,
       incompleteLearnersCount: moduleLifecycleMeta.incompleteLearnersCount,
       hasProtectedLearnerRecords: moduleLifecycleMeta.hasProtectedLearnerRecords,
+      affectedLearnersCount: moduleLifecycleMeta.affectedLearnersCount,
+      affectedSubmissionsCount: moduleLifecycleMeta.affectedSubmissionsCount,
+      affectedRecordsCount: moduleLifecycleMeta.affectedRecordsCount,
     });
   } catch (err) {
     next(err);
@@ -1116,14 +1141,33 @@ async function getModuleLifecycleMetadata(mod) {
       incompleteLearnersCount = Math.max(0, targetLearnerIds.length - completedCount);
     }
 
+    const [progressRows, attemptRows, submissionRows] = await Promise.all([
+      prisma.learnerProgress.findMany({ where: { moduleId: mod.id }, select: { learnerId: true } }),
+      prisma.assessmentAttempt.findMany({ where: { assessment: { moduleId: mod.id } }, select: { learnerId: true } }),
+      prisma.submission.findMany({ where: { moduleId: mod.id }, select: { id: true, learnerId: true } }),
+    ]);
+    const af2Matches = readAf2Records().filter((r) => Number(r?.moduleId) === Number(mod.id));
+    const affectedLearnerIds = new Set([
+      ...progressRows.map((r) => Number(r.learnerId)),
+      ...attemptRows.map((r) => Number(r.learnerId)),
+      ...submissionRows.map((r) => Number(r.learnerId)),
+      ...af2Matches.map((r) => Number(r.learnerId)),
+    ].filter((x) => !isNaN(x) && x > 0));
+
     return {
       incompleteLearnersCount,
       hasProtectedLearnerRecords: protectedCount > 0,
+      affectedLearnersCount: affectedLearnerIds.size,
+      affectedSubmissionsCount: submissionRows.length,
+      affectedRecordsCount: af2Matches.length,
     };
   } catch {
     return {
       incompleteLearnersCount: 0,
       hasProtectedLearnerRecords: false,
+      affectedLearnersCount: 0,
+      affectedSubmissionsCount: 0,
+      affectedRecordsCount: 0,
     };
   }
 }
@@ -1191,16 +1235,26 @@ router.get('/:id/download', authenticate, async (req, res, next) => {
       }
     }
 
-    const rawFileUrl = String(mod.fileUrl || mod.pages?.[0]?.mediaUrl || '').trim();
+    let rawFileUrl = String(mod.fileUrl || mod.pages?.[0]?.mediaUrl || '').trim();
     if (!rawFileUrl) {
       return res.status(404).json({
         error: 'No learning material file is attached to this module.',
       });
     }
 
-    const cleanUrlPath = rawFileUrl.split('?')[0].split('#')[0];
-    const safeBasename = path.basename(cleanUrlPath);
-    const ext = path.extname(safeBasename).toLowerCase();
+    const wantsOriginal =
+      String(req.query.variant || '').toLowerCase() === 'original' &&
+      (req.user.role === 'TEACHER' || req.user.role === 'ADMIN');
+    if (wantsOriginal) {
+      const docMeta = await getModuleDocumentMetadata(rawFileUrl);
+      if (docMeta?.originalFileUrl) {
+        rawFileUrl = String(docMeta.originalFileUrl).trim();
+      }
+    }
+
+    let cleanUrlPath = rawFileUrl.split('?')[0].split('#')[0];
+    let safeBasename = path.basename(cleanUrlPath);
+    let ext = path.extname(safeBasename).toLowerCase();
 
     const MIME_BY_EXT = {
       '.pdf': 'application/pdf',
@@ -1213,19 +1267,49 @@ router.get('/:id/download', authenticate, async (req, res, next) => {
       '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     };
 
-    const resolvedMimeType = MIME_BY_EXT[ext];
+    let resolvedMimeType = MIME_BY_EXT[ext];
     if (!safeBasename || !resolvedMimeType) {
       return res.status(400).json({
         error: 'The learning material for this module has an unsupported file type.',
       });
     }
 
-    const resolvedFilePath = await resolveOrRestoreModuleFile(cleanUrlPath, mod.title);
+    let resolvedFilePath = await resolveOrRestoreModuleFile(cleanUrlPath, mod.title);
 
     if (!resolvedFilePath) {
       return res.status(404).json({
         error: 'The learning material file for this module could not be found on the server.',
       });
+    }
+
+    // Legacy DOCX modules (uploaded before automatic conversion) are converted once on demand
+    // and cached as PDF so learners receive the readable PDF seamlessly.
+    if (ext === '.docx' && !wantsOriginal) {
+      const cachedPdfBasename = safeBasename.replace(/\.docx$/i, '.pdf');
+      const cachedPdfUrl = `/uploads/modules/${cachedPdfBasename}`;
+      let cachedPdfPath = await resolveOrRestoreModuleFile(cachedPdfUrl, mod.title);
+      if (!cachedPdfPath || !fs.existsSync(cachedPdfPath)) {
+        const targetPdfPath = path.join(path.dirname(resolvedFilePath), cachedPdfBasename);
+        await convertDocxToPdf(resolvedFilePath, targetPdfPath);
+        await persistUploadedFileToDb({
+          filename: cachedPdfBasename,
+          originalName: cachedPdfBasename,
+          mimeType: 'application/pdf',
+          filePath: targetPdfPath,
+        });
+        await saveModuleDocumentMetadata({
+          readablePdfUrl: cachedPdfUrl,
+          originalFileUrl: cleanUrlPath,
+          originalFileName: safeBasename,
+          originalFileType: 'DOCX',
+          processingStatus: 'COMPLETED',
+        });
+        cachedPdfPath = targetPdfPath;
+      }
+      resolvedFilePath = cachedPdfPath;
+      safeBasename = cachedPdfBasename;
+      ext = '.pdf';
+      resolvedMimeType = 'application/pdf';
     }
 
     // Verify PDF files have a valid %PDF- header
@@ -1274,24 +1358,109 @@ router.get('/:id/download', authenticate, async (req, res, next) => {
 // ---------------------
 // ---------------------
 // POST /api/modules/upload
-// Upload module learning material (PDF, DOCX, JPG, PNG)
+// Upload module learning material (PDF or DOCX only, up to 50MB)
+// Automatically validates content and converts DOCX -> readable PDF
 // ---------------------
 router.post('/upload', optionalAuth, handleModuleFileUpload, async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No file uploaded' });
   }
+
+  const cleanupTemp = (p) => {
+    try {
+      if (p && fs.existsSync(p)) fs.unlinkSync(p);
+    } catch {
+      // ignore cleanup errors
+    }
+  };
+
+  const validation = validateModuleDocumentFile(
+    req.file.path,
+    req.file.originalname,
+    req.file.mimetype
+  );
+  if (!validation.valid) {
+    cleanupTemp(req.file.path);
+    return res.status(400).json({ error: validation.error || UNSUPPORTED_FORMAT_ERROR });
+  }
+
+  if (validation.fileType === 'DOCX') {
+    const originalFileUrl = `/uploads/modules/${req.file.filename}`;
+    const pdfFilename = `${path.basename(req.file.filename, path.extname(req.file.filename))}.pdf`;
+    const pdfOutputPath = path.join(path.dirname(req.file.path), pdfFilename);
+    const readablePdfUrl = `/uploads/modules/${pdfFilename}`;
+
+    try {
+      await convertDocxToPdf(req.file.path, pdfOutputPath);
+    } catch (convErr) {
+      console.error('[Module Upload] DOCX-to-PDF conversion failed:', convErr);
+      cleanupTemp(req.file.path);
+      cleanupTemp(pdfOutputPath);
+      return res.status(422).json({ error: CONVERSION_FAILED_ERROR });
+    }
+
+    await persistUploadedFileToDb({
+      filename: req.file.filename,
+      originalName: req.file.originalname,
+      mimeType:
+        req.file.mimetype ||
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      filePath: req.file.path,
+    });
+    await persistUploadedFileToDb({
+      filename: pdfFilename,
+      originalName: `${path.basename(req.file.originalname, path.extname(req.file.originalname))}.pdf`,
+      mimeType: 'application/pdf',
+      filePath: pdfOutputPath,
+    });
+    await saveModuleDocumentMetadata({
+      readablePdfUrl,
+      originalFileUrl,
+      originalFileName: req.file.originalname,
+      originalFileType: 'DOCX',
+      processingStatus: 'COMPLETED',
+    });
+
+    const pdfStat = fs.statSync(pdfOutputPath);
+    return res.status(201).json({
+      fileUrl: readablePdfUrl,
+      fileName: req.file.originalname,
+      fileSize: pdfStat.size,
+      fileType: 'DOCX',
+      originalFileUrl,
+      originalFileName: req.file.originalname,
+      originalFileType: 'DOCX',
+      readablePdfUrl,
+      processingStatus: 'COMPLETED',
+    });
+  }
+
+  // PDF upload
   await persistUploadedFileToDb({
     filename: req.file.filename,
     originalName: req.file.originalname,
-    mimeType: req.file.mimetype,
+    mimeType: 'application/pdf',
     filePath: req.file.path,
   });
   const fileUrl = `/uploads/modules/${req.file.filename}`;
-  res.status(201).json({
+  await saveModuleDocumentMetadata({
+    readablePdfUrl: fileUrl,
+    originalFileUrl: fileUrl,
+    originalFileName: req.file.originalname,
+    originalFileType: 'PDF',
+    processingStatus: 'COMPLETED',
+  });
+
+  return res.status(201).json({
     fileUrl,
     fileName: req.file.originalname,
     fileSize: req.file.size,
-    fileType: req.file.mimetype,
+    fileType: 'PDF',
+    originalFileUrl: fileUrl,
+    originalFileName: req.file.originalname,
+    originalFileType: 'PDF',
+    readablePdfUrl: fileUrl,
+    processingStatus: 'COMPLETED',
   });
 });
 
@@ -1420,18 +1589,37 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
       return res.status(400).json({ error: 'Teacher assignment is required to create a module.' });
     }
 
-    // Resolve Learning Center
+    // Resolve Learning Center & enforce current school year CLC assignment for Teachers
     let resolvedCenterId = learningCenterId ? parseInt(learningCenterId, 10) : null;
-    if (!resolvedCenterId && resolvedTeacherId) {
-      const teacherObj = await prisma.teacher.findUnique({
-        where: { id: resolvedTeacherId },
-        select: { learningCenterId: true },
-      });
-      resolvedCenterId = teacherObj?.learningCenterId || null;
-    }
-    if (!resolvedCenterId) {
-      const firstCenter = await prisma.learningCenter.findFirst();
-      if (firstCenter) resolvedCenterId = firstCenter.id;
+    if (req.user && req.user.role === 'TEACHER') {
+      const syForAssign = await getActiveSchoolYear();
+      const tAssign = syForAssign
+        ? await getTeacherSchoolYearAssignment(resolvedTeacherId, syForAssign)
+        : null;
+      const authorizedCenterId = tAssign?.learningCenterId ? Number(tAssign.learningCenterId) : null;
+      if (!authorizedCenterId) {
+        return res.status(400).json({
+          error: 'No active Community Learning Center assignment found for the current school year. Please contact your administrator.',
+        });
+      }
+      if (resolvedCenterId && resolvedCenterId !== authorizedCenterId) {
+        return res.status(403).json({
+          error: 'Access denied. You can only create learning modules for your currently assigned Community Learning Center.',
+        });
+      }
+      resolvedCenterId = authorizedCenterId;
+    } else {
+      if (!resolvedCenterId && resolvedTeacherId) {
+        const teacherObj = await prisma.teacher.findUnique({
+          where: { id: resolvedTeacherId },
+          select: { learningCenterId: true },
+        });
+        resolvedCenterId = teacherObj?.learningCenterId || null;
+      }
+      if (!resolvedCenterId) {
+        const firstCenter = await prisma.learningCenter.findFirst();
+        if (firstCenter) resolvedCenterId = firstCenter.id;
+      }
     }
 
     // Resolve ALS Level
@@ -1957,10 +2145,25 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
       }
     }
 
-    // Map learning center
+    // Map learning center (validate against teacher's assignment if changed)
     if (learningCenterId !== undefined) {
       const parsedCenterId = parseInt(learningCenterId, 10);
-      updateData.learningCenterId = !isNaN(parsedCenterId) ? parsedCenterId : null;
+      if (!isNaN(parsedCenterId)) {
+        if (req.user && req.user.role === 'TEACHER' && parsedCenterId !== Number(existingMod.learningCenterId)) {
+          const syForMod = existingMod.schoolYearId
+            ? await resolveSchoolYear(existingMod.schoolYearId)
+            : await getActiveSchoolYear();
+          const tAssign = syForMod
+            ? await getTeacherSchoolYearAssignment(req.user.profileId, syForMod)
+            : null;
+          if (!tAssign?.learningCenterId || Number(tAssign.learningCenterId) !== parsedCenterId) {
+            return res.status(403).json({
+              error: 'Access denied. You can only assign modules to your assigned Community Learning Center.',
+            });
+          }
+        }
+        updateData.learningCenterId = parsedCenterId;
+      }
     }
 
     // Dates
@@ -1976,10 +2179,10 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
         return res.status(400).json({ error: 'Invalid learning material file URL.' });
       }
       const incomingExt = path.extname(cleanIncomingFileUrl).toLowerCase();
-      const allowedModuleExts = new Set(['.pdf', '.docx', '.doc', '.jpg', '.jpeg', '.png']);
+      const allowedModuleExts = new Set(['.pdf', '.docx']);
       if (!allowedModuleExts.has(incomingExt)) {
         return res.status(400).json({
-          error: 'Only PDF, DOCX, DOC, JPG, JPEG, and PNG files are allowed.',
+          error: UNSUPPORTED_FORMAT_ERROR,
         });
       }
 
@@ -1990,16 +2193,11 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
             error: 'Uploaded replacement file could not be verified on the server. The original material was preserved.',
           });
         }
-        if (incomingExt === '.pdf') {
-          const fd = fs.openSync(verifiedPath, 'r');
-          const headerBuf = Buffer.alloc(5);
-          const bytesRead = fs.readSync(fd, headerBuf, 0, 5, 0);
-          fs.closeSync(fd);
-          if (bytesRead < 5 || headerBuf.toString('ascii') !== '%PDF-') {
-            return res.status(400).json({
-              error: 'The uploaded replacement file is not a valid PDF document. The original material was preserved.',
-            });
-          }
+        const validation = validateModuleDocumentFile(verifiedPath, cleanIncomingFileUrl);
+        if (!validation.valid) {
+          return res.status(400).json({
+            error: `${validation.error} The original material was preserved.`,
+          });
         }
         updateData.fileUrl = cleanIncomingFileUrl;
         replacedFileUrl = cleanIncomingFileUrl;
@@ -2328,14 +2526,21 @@ router.post('/:id/restore', authenticate, requireRole(['TEACHER', 'ADMIN']), asy
 
 // ---------------------
 // DELETE /api/modules/:id
-// Permanently delete an ARCHIVED module (blocked if protected learner progress, attempts, submissions, or records exist)
+// Permanently delete an ARCHIVED module and all directly associated records & unreferenced files
 // ---------------------
 router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, res, next) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) return res.status(400).json({ error: 'Invalid module ID' });
 
-    const mod = await prisma.module.findUnique({ where: { id }, include: { schoolYear: true } });
+    const mod = await prisma.module.findUnique({
+      where: { id },
+      include: {
+        schoolYear: true,
+        pages: { select: { mediaUrl: true } },
+        submissions: { select: { id: true, fileUrl: true } },
+      },
+    });
     if (!mod) return res.status(404).json({ error: 'Module not found' });
     if (isArchivedSchoolYear(mod.schoolYear)) {
       return res.status(403).json({ error: 'Archived school year modules cannot be deleted.' });
@@ -2351,18 +2556,39 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
       });
     }
 
-    const protectedCount = await getModuleProtectedRecordsCount(id);
-    if (protectedCount > 0) {
-      return res.status(409).json({
-        error: 'This module contains learner progress or assessment records and cannot be permanently deleted.',
-        restricted: true,
-      });
-    }
+    // Collect candidate file URLs before deleting DB rows
+    const docMeta = mod.fileUrl ? await getModuleDocumentMetadata(mod.fileUrl) : null;
+    const candidateModuleFileUrls = new Set(
+      [
+        mod.fileUrl,
+        docMeta?.originalFileUrl,
+        docMeta?.readablePdfUrl,
+        ...(mod.pages || []).map((p) => p.mediaUrl),
+      ]
+        .map((u) => String(u || '').trim().split('?')[0].split('#')[0])
+        .filter((u) => u.startsWith('/uploads/modules/'))
+    );
+    const candidateSubmissionUrls = new Set(
+      (mod.submissions || [])
+        .map((s) => s.fileUrl)
+        .map((u) => String(u || '').trim().split('?')[0].split('#')[0])
+        .filter((u) => u.startsWith('/uploads/submissions/'))
+    );
 
     await prisma.$transaction(async (tx) => {
       const assessments = await tx.assessment.findMany({ where: { moduleId: id }, select: { id: true } });
       const assessmentIds = assessments.map((a) => a.id);
       if (assessmentIds.length > 0) {
+        const attempts = await tx.assessmentAttempt.findMany({
+          where: { assessmentId: { in: assessmentIds } },
+          select: { id: true },
+        });
+        const attemptIds = attempts.map((a) => a.id);
+        if (attemptIds.length > 0) {
+          await tx.learnerAnswer.deleteMany({ where: { attemptId: { in: attemptIds } } });
+          await tx.assessmentAttempt.deleteMany({ where: { id: { in: attemptIds } } });
+        }
+
         const questions = await tx.question.findMany({ where: { assessmentId: { in: assessmentIds } }, select: { id: true } });
         const questionIds = questions.map((q) => q.id);
         if (questionIds.length > 0) {
@@ -2371,10 +2597,81 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
         }
         await tx.assessment.deleteMany({ where: { id: { in: assessmentIds } } });
       }
+
+      await tx.submission.deleteMany({ where: { moduleId: id } });
+      await tx.learnerProgress.deleteMany({ where: { moduleId: id } });
       await tx.moduleAssignment.deleteMany({ where: { moduleId: id } });
       await tx.modulePage.deleteMany({ where: { moduleId: id } });
+      await tx.notification.deleteMany({
+        where: {
+          OR: [
+            { sourceType: 'MODULE', sourceId: id },
+            { linkUrl: { contains: `/modules/${id}` } },
+          ],
+        },
+      });
       await tx.module.delete({ where: { id } });
     });
+
+    // Clean up AF2 records belonging exclusively to this module
+    try {
+      const af2List = readAf2Records();
+      const filteredAf2 = af2List.filter((r) => Number(r?.moduleId) !== Number(id));
+      if (filteredAf2.length !== af2List.length) {
+        writeAf2Records(filteredAf2);
+      }
+    } catch (af2Err) {
+      console.warn('[Module Delete] Failed to clean AF2 records:', af2Err.message);
+    }
+
+    // Invalidate translation cache
+    invalidateModuleTranslationCache(id).catch(() => {});
+
+    // Safely remove module files only if no other Module or ModulePage references them
+    for (const url of candidateModuleFileUrls) {
+      try {
+        const [otherModCount, otherPageCount] = await Promise.all([
+          prisma.module.count({ where: { fileUrl: url } }),
+          prisma.modulePage.count({ where: { mediaUrl: url } }),
+        ]);
+        if (otherModCount === 0 && otherPageCount === 0) {
+          const fname = path.basename(url);
+          const diskPath = path.resolve(path.join(BACKEND_ROOT, 'uploads/modules', fname));
+          if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
+          await prisma.$executeRawUnsafe(`DELETE FROM uploaded_files WHERE filename = ?`, fname).catch(() => {});
+          await prisma
+            .$executeRawUnsafe(
+              `DELETE FROM module_document_metadata WHERE readable_pdf_url = ? OR original_file_url = ?`,
+              url,
+              url
+            )
+            .catch(() => {});
+        }
+      } catch (fileErr) {
+        console.warn('[Module Delete] File cleanup warning:', fileErr.message);
+      }
+    }
+
+    // Safely remove submission attachment files if unreferenced
+    for (const url of candidateSubmissionUrls) {
+      try {
+        const otherSubCount = await prisma.submission.count({ where: { fileUrl: url } });
+        if (otherSubCount === 0) {
+          const fname = path.basename(url);
+          const diskPath = path.resolve(path.join(BACKEND_ROOT, 'uploads/submissions', fname));
+          if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
+          await prisma
+            .$executeRawUnsafe(
+              `DELETE FROM uploaded_files WHERE filename IN (?, ?)`,
+              `submissions/${fname}`,
+              fname
+            )
+            .catch(() => {});
+        }
+      } catch (subFileErr) {
+        console.warn('[Module Delete] Submission file cleanup warning:', subFileErr.message);
+      }
+    }
 
     res.status(204).send();
   } catch (err) {
@@ -2393,6 +2690,12 @@ router.post('/:id/attempt', authenticate, requireRole(['LEARNER']), async (req, 
 
     const learnerId = req.user.profileId;
     if (!learnerId) return res.status(400).json({ error: 'Learner profile not found' });
+
+    const modCheck = await prisma.module.findUnique({ where: { id: moduleId }, select: { id: true, status: true } });
+    if (!modCheck) return res.status(404).json({ error: 'Module not found' });
+    if (modCheck.status !== 'PUBLISHED') {
+      return res.status(403).json({ error: 'This learning module is archived and no longer available.' });
+    }
 
     const { assessmentId, answers } = req.body;
     const parsedAssessmentId = parseInt(assessmentId, 10);
@@ -2608,6 +2911,12 @@ router.post('/:id/progress', authenticate, requireRole(['LEARNER']), async (req,
 
     const learnerId = req.user.profileId;
     if (!learnerId) return res.status(400).json({ error: 'Learner profile not found' });
+
+    const modCheck = await prisma.module.findUnique({ where: { id: moduleId }, select: { id: true, status: true } });
+    if (!modCheck) return res.status(404).json({ error: 'Module not found' });
+    if (modCheck.status !== 'PUBLISHED') {
+      return res.status(403).json({ error: 'This learning module is archived and no longer available.' });
+    }
 
     const { completedPages, currentPage, totalPages, status, pagesRead, viewMode } = req.body;
 

@@ -571,9 +571,95 @@ export async function notifyLearnerAssigned({ learnerId, teacherId, assignedByNa
   }
 }
 
+const SCHEDULE_REMINDER_1D_HOURS = Number(process.env.SCHEDULE_REMINDER_1D_HOURS || 24);
+const SCHEDULE_REMINDER_1H_HOURS = Number(process.env.SCHEDULE_REMINDER_1H_HOURS || 1);
+
+function normalizeLevelForSchedule(val) {
+  if (!val) return null;
+  const s = String(val).trim().toUpperCase();
+  if (!s || s === 'BOTH' || s === 'ALL') return 'BOTH';
+  if (s.includes('ELEM')) return 'ELEMENTARY';
+  if (s.includes('JUN') || s.includes('JHS') || s.includes('SEC')) return 'JUNIOR';
+  return s;
+}
+
+async function getAssignedLearnersForSchedule(schedule) {
+  if (!schedule || schedule.activityType !== 'Learning Session' || !schedule.teacherId) {
+    return [];
+  }
+  const teacherId = Number(schedule.teacherId);
+  const schoolYearId = schedule.schoolYearId ? Number(schedule.schoolYearId) : null;
+  const schedLevel = normalizeLevelForSchedule(schedule.alsLevel);
+
+  const learnerMap = new Map();
+
+  if (schoolYearId) {
+    const syAssignments = await prisma.learnerSchoolYearAssignment.findMany({
+      where: {
+        teacherId,
+        schoolYearId,
+      },
+      include: {
+        learner: {
+          include: {
+            user: { select: { id: true, status: true } },
+          },
+        },
+      },
+    });
+    for (const a of syAssignments) {
+      const l = a.learner;
+      if (!l || !l.user || l.user.status !== 'ACTIVE' || l.isArchived) continue;
+      const lvl = normalizeLevelForSchedule(a.level || l.level);
+      if (schedLevel && schedLevel !== 'BOTH' && lvl && lvl !== schedLevel) continue;
+      learnerMap.set(l.id, {
+        id: l.id,
+        userId: l.user.id,
+        fullName: l.fullName,
+        learningCenterId: a.learningCenterId || l.learningCenterId,
+      });
+    }
+  }
+
+  // Also include active learners directly assigned to this teacher if not already in syAssignments
+  const directLearners = await prisma.learner.findMany({
+    where: {
+      assignedTeacherId: teacherId,
+      isArchived: false,
+    },
+    include: {
+      user: { select: { id: true, status: true } },
+    },
+  });
+  for (const l of directLearners) {
+    if (learnerMap.has(l.id)) continue;
+    if (!l.user || l.user.status !== 'ACTIVE') continue;
+    if ((l.status || 'Active').toLowerCase() !== 'active') continue;
+    const lvl = normalizeLevelForSchedule(l.level);
+    if (schedLevel && schedLevel !== 'BOTH' && lvl && lvl !== schedLevel) continue;
+    learnerMap.set(l.id, {
+      id: l.id,
+      userId: l.user.id,
+      fullName: l.fullName,
+      learningCenterId: l.learningCenterId,
+    });
+  }
+
+  return Array.from(learnerMap.values());
+}
+
+function buildLearningSessionSummary(s) {
+  const span = formatScheduleDateTimeSpan(s.date, s.startTime, s.endTime);
+  const venuePart = s.venue ? ` at ${s.venue}` : '';
+  const descPart = s.description ? ` — ${s.description.trim()}` : '';
+  return `${span}${venuePart}${descPart}`.trim();
+}
+
 /**
  * EVENT 2D: Schedule Created
- * Informs involved teacher (if created by Admin) or Admin (if created by Teacher).
+ * Informs involved teacher (if created by Admin) or Admin (if created by Teacher),
+ * and notifies assigned learners when a Learning Session is created.
+ * General Schedules NEVER generate learner notifications.
  */
 export async function notifyScheduleCreated({ scheduleId, creatorRole, creatorUserId }) {
   if (!scheduleId) return;
@@ -588,12 +674,6 @@ export async function notifyScheduleCreated({ scheduleId, creatorRole, creatorUs
     });
 
     if (!s) return;
-
-    const centerName = s.learningCenter?.name || 'Assigned Learning Center';
-    const time12h = formatTime12h(s.startTime);
-    const dateStr = s.date instanceof Date
-      ? s.date.toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' })
-      : String(s.date).slice(0, 10);
 
     // If created by Admin and assigned to a teacher -> notify teacher
     if (creatorRole === 'ADMIN' && s.teacher?.user) {
@@ -642,6 +722,32 @@ export async function notifyScheduleCreated({ scheduleId, creatorRole, creatorUs
         });
       }
     }
+
+    // Learning Session: notify assigned learners (General Schedules never notify learners)
+    if (s.activityType === 'Learning Session' && s.status !== 'Cancelled') {
+      const learners = await getAssignedLearnersForSchedule(s);
+      const teacherName = s.teacher?.fullName || 'ALS Teacher';
+      const summary = buildLearningSessionSummary(s);
+      for (const learner of learners) {
+        await createNotification({
+          notificationKey: `learning_session:${s.id}:learner:${learner.userId}`,
+          title: `New Learning Session: ${(s.title || 'Learning Session').trim()}`,
+          message: summary,
+          type: 'SCHEDULE',
+          priority: 'NORMAL',
+          isImportant: Boolean(s.isImportant),
+          targetRole: 'LEARNER',
+          targetUserId: learner.userId,
+          targetLearnerId: learner.id,
+          learningCenterId: learner.learningCenterId || s.learningCenterId,
+          sourceType: 'schedule',
+          sourceId: s.id,
+          linkUrl: `/schedule?id=${s.id}`,
+          createdByName: teacherName,
+          createdByRole: 'TEACHER',
+        });
+      }
+    }
   } catch (err) {
     console.error('[NotificationService] notifyScheduleCreated error:', err);
   }
@@ -649,9 +755,10 @@ export async function notifyScheduleCreated({ scheduleId, creatorRole, creatorUs
 
 /**
  * EVENT 2E: Schedule Updated
- * Updates existing linked notifications and cleans up old reminders.
+ * Updates existing linked notifications, cleans up old reminders, and notifies assigned learners
+ * when a Learning Session is updated, rescheduled, or cancelled.
  */
-export async function notifyScheduleUpdated({ scheduleId, updaterRole, updaterUserId }) {
+export async function notifyScheduleUpdated({ scheduleId, updaterRole, updaterUserId, previousSchedule = null }) {
   if (!scheduleId) return;
 
   try {
@@ -674,11 +781,95 @@ export async function notifyScheduleUpdated({ scheduleId, updaterRole, updaterUs
       },
     }).catch(() => {});
 
-    // Update all existing notifications for this schedule to reflect current title & message
+    // If switched to General Schedule (or is General Schedule), ensure no learner notifications exist
+    if (s.activityType !== 'Learning Session') {
+      await prisma.notification.deleteMany({
+        where: {
+          sourceType: 'schedule',
+          sourceId: s.id,
+          targetRole: 'LEARNER',
+        },
+      }).catch(() => {});
+
+      await prisma.notification.updateMany({
+        where: {
+          sourceType: 'schedule',
+          sourceId: s.id,
+          targetRole: { in: ['TEACHER', 'ADMIN'] },
+        },
+        data: {
+          title: (s.title || 'Schedule').trim(),
+          message: s.description ? s.description.trim() : '',
+          isImportant: Boolean(s.isImportant || s.priority === 'IMPORTANT'),
+          priority: s.priority || 'NORMAL',
+          linkUrl: `/dashboard/schedule?id=${s.id}`,
+          updatedAt: new Date(),
+        },
+      }).catch(() => {});
+
+      if (s.status === 'Cancelled') {
+        await prisma.notification.deleteMany({
+          where: {
+            sourceType: 'schedule',
+            sourceId: s.id,
+          },
+        }).catch(() => {});
+      }
+      return;
+    }
+
+    // Handle Learning Session cancellation
+    if (s.status === 'Cancelled') {
+      await prisma.notification.deleteMany({
+        where: {
+          sourceType: 'schedule',
+          sourceId: s.id,
+        },
+      }).catch(() => {});
+
+      const learners = await getAssignedLearnersForSchedule(s);
+      const teacherName = s.teacher?.fullName || 'ALS Teacher';
+      const span = formatScheduleDateTimeSpan(s.date, s.startTime, s.endTime);
+      for (const learner of learners) {
+        await createNotification({
+          notificationKey: `learning_session_cancelled:${s.id}:learner:${learner.userId}`,
+          title: `Learning Session Cancelled: ${(s.title || 'Learning Session').trim()}`,
+          message: `The learning session "${(s.title || 'Learning Session').trim()}" scheduled for ${span} has been cancelled.`,
+          type: 'SCHEDULE',
+          priority: 'IMPORTANT',
+          isImportant: true,
+          targetRole: 'LEARNER',
+          targetUserId: learner.userId,
+          targetLearnerId: learner.id,
+          learningCenterId: learner.learningCenterId || s.learningCenterId,
+          sourceType: 'schedule_cancelled',
+          sourceId: s.id,
+          linkUrl: '/notifications',
+          createdByName: teacherName,
+          createdByRole: 'TEACHER',
+        });
+      }
+      return;
+    }
+
+    // Detect if rescheduled (date/time changed)
+    const prevDate = previousSchedule?.date
+      ? (previousSchedule.date instanceof Date ? previousSchedule.date.toISOString().split('T')[0] : String(previousSchedule.date).split('T')[0])
+      : null;
+    const nextDate = s.date instanceof Date ? s.date.toISOString().split('T')[0] : String(s.date).split('T')[0];
+    const isRescheduled = Boolean(
+      previousSchedule &&
+        (prevDate !== nextDate ||
+          previousSchedule.startTime !== s.startTime ||
+          previousSchedule.endTime !== s.endTime)
+    );
+
+    // Update teacher/admin notifications
     await prisma.notification.updateMany({
       where: {
         sourceType: 'schedule',
         sourceId: s.id,
+        targetRole: { in: ['TEACHER', 'ADMIN'] },
       },
       data: {
         title: (s.title || 'Schedule').trim(),
@@ -690,15 +881,41 @@ export async function notifyScheduleUpdated({ scheduleId, updaterRole, updaterUs
       },
     }).catch(() => {});
 
-    // If schedule was marked Cancelled, delete its notifications
-    if (s.status === 'Cancelled') {
-      await prisma.notification.deleteMany({
-        where: {
-          sourceType: 'schedule',
-          sourceId: s.id,
-        },
-      }).catch(() => {});
-      return;
+    // Notify / update assigned learners for Learning Session
+    const learners = await getAssignedLearnersForSchedule(s);
+    const teacherName = s.teacher?.fullName || 'ALS Teacher';
+    const summary = buildLearningSessionSummary(s);
+    const learnerTitle = isRescheduled
+      ? `Learning Session Rescheduled: ${(s.title || 'Learning Session').trim()}`
+      : `Learning Session Updated: ${(s.title || 'Learning Session').trim()}`;
+
+    for (const learner of learners) {
+      const notifKey = `learning_session:${s.id}:learner:${learner.userId}`;
+      if (isRescheduled) {
+        await prisma.notificationRead.deleteMany({
+          where: {
+            userId: learner.userId,
+            notificationKey: notifKey,
+          },
+        }).catch(() => {});
+      }
+      await createNotification({
+        notificationKey: notifKey,
+        title: learnerTitle,
+        message: summary,
+        type: 'SCHEDULE',
+        priority: isRescheduled ? 'IMPORTANT' : 'NORMAL',
+        isImportant: Boolean(s.isImportant || isRescheduled),
+        targetRole: 'LEARNER',
+        targetUserId: learner.userId,
+        targetLearnerId: learner.id,
+        learningCenterId: learner.learningCenterId || s.learningCenterId,
+        sourceType: 'schedule',
+        sourceId: s.id,
+        linkUrl: `/schedule?id=${s.id}`,
+        createdByName: teacherName,
+        createdByRole: 'TEACHER',
+      });
     }
 
     // If updated by Admin and assigned to a teacher -> notify teacher
@@ -728,7 +945,8 @@ export async function notifyScheduleUpdated({ scheduleId, updaterRole, updaterUs
 
 /**
  * EVENT 2F: Schedule Canceled or Deleted
- * Cleans up existing reminders and notifications for the deleted schedule.
+ * Cleans up existing reminders and notifications for the deleted schedule,
+ * and notifies assigned learners if a Learning Session was deleted.
  */
 export async function notifyScheduleCanceled({ schedule, cancelerRole, cancelerUserId }) {
   if (!schedule) return;
@@ -749,6 +967,39 @@ export async function notifyScheduleCanceled({ schedule, cancelerRole, cancelerU
         notificationKey: { contains: `:${schedule.id}:` },
       },
     }).catch(() => {});
+
+    // If a Learning Session was deleted, inform assigned learners without linking to unavailable session
+    if (schedule.activityType === 'Learning Session') {
+      const learners = await getAssignedLearnersForSchedule(schedule);
+      let teacherName = 'ALS Teacher';
+      if (schedule.teacherId) {
+        const t = await prisma.teacher.findUnique({
+          where: { id: Number(schedule.teacherId) },
+          select: { fullName: true },
+        }).catch(() => null);
+        if (t?.fullName) teacherName = t.fullName;
+      }
+      const span = formatScheduleDateTimeSpan(schedule.date, schedule.startTime, schedule.endTime);
+      for (const learner of learners) {
+        await createNotification({
+          notificationKey: `learning_session_deleted:${schedule.id}:learner:${learner.userId}`,
+          title: `Learning Session Cancelled: ${(schedule.title || 'Learning Session').trim()}`,
+          message: `The learning session "${(schedule.title || 'Learning Session').trim()}" scheduled for ${span} has been cancelled.`,
+          type: 'SCHEDULE',
+          priority: 'IMPORTANT',
+          isImportant: true,
+          targetRole: 'LEARNER',
+          targetUserId: learner.userId,
+          targetLearnerId: learner.id,
+          learningCenterId: learner.learningCenterId || schedule.learningCenterId,
+          sourceType: 'schedule_deleted',
+          sourceId: schedule.id,
+          linkUrl: '/notifications',
+          createdByName: teacherName,
+          createdByRole: 'TEACHER',
+        });
+      }
+    }
   } catch (err) {
     console.error('[NotificationService] notifyScheduleCanceled error:', err);
   }
@@ -1170,8 +1421,8 @@ export async function checkScheduleReminders() {
       const schedTitle = (s.title || 'Schedule').trim();
       const schedMessage = s.description ? s.description.trim() : '';
 
-      // --- 1 DAY BEFORE (within 24 hours and > 1 hour remaining) ---
-      if (diffHours <= 24 && diffHours > 1) {
+      // --- 1 DAY BEFORE (configurable window, default 24h to 1h remaining) ---
+      if (diffHours <= SCHEDULE_REMINDER_1D_HOURS && diffHours > SCHEDULE_REMINDER_1H_HOURS) {
         // A. For Admin (only if Admin is involved: created by Admin or district coordination session)
         if (adminInvolved) {
           for (const admin of admins) {
@@ -1215,10 +1466,37 @@ export async function checkScheduleReminders() {
             deadlineAt: schedStart,
           });
         }
+
+        // C. For Assigned Learners (Learning Session only)
+        if (s.activityType === 'Learning Session') {
+          const learners = await getAssignedLearnersForSchedule(s);
+          const summary = buildLearningSessionSummary(s);
+          for (const learner of learners) {
+            const key = `schedule_reminder_1d:${s.id}:learner:${learner.userId}`;
+            await createNotification({
+              notificationKey: key,
+              title: `Upcoming Learning Session: ${schedTitle}`,
+              message: summary,
+              type: 'SCHEDULE',
+              priority: 'IMPORTANT',
+              isImportant: true,
+              targetRole: 'LEARNER',
+              targetUserId: learner.userId,
+              targetLearnerId: learner.id,
+              learningCenterId: learner.learningCenterId || s.learningCenterId,
+              sourceType: 'schedule',
+              sourceId: s.id,
+              linkUrl: `/schedule?id=${s.id}`,
+              createdByName: s.teacher?.fullName || 'ALS Teacher',
+              createdByRole: 'TEACHER',
+              deadlineAt: schedStart,
+            });
+          }
+        }
       }
 
-      // --- 1 HOUR BEFORE (within 1 hour and > 0 minutes remaining) ---
-      if (diffHours <= 1 && diffHours > 0) {
+      // --- 1 HOUR BEFORE (configurable window, default 1h to 0m remaining) ---
+      if (diffHours <= SCHEDULE_REMINDER_1H_HOURS && diffHours > 0) {
         // A. For Admin (only if Admin is directly involved)
         if (adminInvolved) {
           for (const admin of admins) {
@@ -1261,6 +1539,33 @@ export async function checkScheduleReminders() {
             linkUrl: `/dashboard/schedule?id=${s.id}`,
             deadlineAt: schedStart,
           });
+        }
+
+        // C. For Assigned Learners (Learning Session only)
+        if (s.activityType === 'Learning Session') {
+          const learners = await getAssignedLearnersForSchedule(s);
+          const summary = buildLearningSessionSummary(s);
+          for (const learner of learners) {
+            const key = `schedule_reminder_1h:${s.id}:learner:${learner.userId}`;
+            await createNotification({
+              notificationKey: key,
+              title: `Starting Soon: ${schedTitle}`,
+              message: summary,
+              type: 'SCHEDULE',
+              priority: 'IMPORTANT',
+              isImportant: true,
+              targetRole: 'LEARNER',
+              targetUserId: learner.userId,
+              targetLearnerId: learner.id,
+              learningCenterId: learner.learningCenterId || s.learningCenterId,
+              sourceType: 'schedule',
+              sourceId: s.id,
+              linkUrl: `/schedule?id=${s.id}`,
+              createdByName: s.teacher?.fullName || 'ALS Teacher',
+              createdByRole: 'TEACHER',
+              deadlineAt: schedStart,
+            });
+          }
         }
       }
     }

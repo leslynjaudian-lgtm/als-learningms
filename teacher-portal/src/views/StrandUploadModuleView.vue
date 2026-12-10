@@ -59,15 +59,15 @@
           ></textarea>
         </div>
 
-        <!-- Upload Module File (PDF) -->
+        <!-- Upload Module File (PDF or DOCX) -->
         <div class="form-group">
-          <label class="form-label">Upload Module File (PDF) <span class="required">*</span></label>
+          <label class="form-label">Upload Module File (PDF or DOCX) <span class="required">*</span></label>
           
           <div v-if="!selectedFile" class="file-dropzone" @click="triggerFileInput">
             <input
               ref="fileInputRef"
               type="file"
-              accept=".pdf"
+              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               style="display: none;"
               @change="onFileSelected"
             />
@@ -77,8 +77,8 @@
               </svg>
             </div>
             <div class="dropzone-text">
-              <span class="dropzone-primary-text">Click to upload or drag and drop</span>
-              <span class="dropzone-sub-text">PDF document up to 25MB</span>
+              <span class="dropzone-primary-text">Click to select or drag &amp; drop file here</span>
+              <span class="dropzone-sub-text">Supported Formats: PDF, DOCX (up to 50MB)</span>
             </div>
           </div>
 
@@ -163,9 +163,16 @@ function triggerFileInput() {
   fileInputRef.value?.click();
 }
 
-function onFileSelected(event) {
+async function onFileSelected(event) {
   const file = event.target.files[0];
   if (file) {
+    const { validateSelectedModuleFile } = await import('../utils/moduleFileValidation.js');
+    const check = await validateSelectedModuleFile(file);
+    if (!check.valid) {
+      alert(check.error);
+      if (fileInputRef.value) fileInputRef.value.value = '';
+      return;
+    }
     selectedFile.value = {
       name: file.name,
       size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,

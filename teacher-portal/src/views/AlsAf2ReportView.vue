@@ -683,6 +683,16 @@ const activeSchoolYearId = ref('');
 
 function onSchoolYearChange() {
   selectedLearnerId.value = '';
+  validationError.value = '';
+  dateError.value = '';
+  reportError.value = '';
+  hasGeneratedReport.value = false;
+  reportData.learnerId = null;
+  reportData.learnerName = '';
+  reportData.lrn = '';
+  reportData.level = '';
+  reportData.learningCenter = '';
+  reportData.records = [];
   loadLearners();
 }
 
@@ -752,6 +762,11 @@ function normalizeLevel(lvl) {
 
 function handleLearnerChange() {
   validationError.value = '';
+  if (hasGeneratedReport.value && String(reportData.learnerId) !== String(selectedLearnerId.value)) {
+    hasGeneratedReport.value = false;
+    reportData.learnerId = null;
+    reportData.records = [];
+  }
 }
 
 function resetFilters() {
@@ -804,7 +819,10 @@ async function generateReport() {
     reportData.learnerName = found.name;
     reportData.lrn = found.lrn || '';
     reportData.level = found.level || 'A&E Elementary';
-    reportData.learningCenter = found.learningCenter || '';
+    reportData.learningCenter =
+      found.learningCenter && found.learningCenter !== '—'
+        ? found.learningCenter
+        : (currentTeacher.value?.learningCenter?.name || currentTeacher.value?.learningCenters?.[0]?.name || '');
     reportData.teacherName = teacherName.value && teacherName.value !== 'ALS Teacher' ? teacherName.value : (currentTeacher.value?.fullName || found.assignedTeacher || '');
 
     // 1. Fetch live learner performance records from backend /api/records
@@ -1303,8 +1321,13 @@ const newRecordForm = reactive({
 });
 
 function openAddRecordModal() {
-  if (!reportData.learnerId) {
-    validationError.value = 'Please select a Learning Center, ALS Level, and Learner Name, and click Generate Report first.';
+  validationError.value = '';
+  if (!selectedLearnerId.value) {
+    validationError.value = 'Please select a learner first.';
+    return;
+  }
+  if (!hasGeneratedReport.value || String(reportData.learnerId) !== String(selectedLearnerId.value)) {
+    validationError.value = 'Please generate the report first before adding a learner record.';
     return;
   }
   newRecordForm.moduleTitle = '';
@@ -1344,6 +1367,7 @@ async function saveNewAf2Record() {
     level: reportData.level,
     centerName: reportData.learningCenter,
     learningCenter: reportData.learningCenter,
+    schoolYearId: selectedSchoolYearId.value || undefined,
     moduleTitle: newRecordForm.moduleTitle.trim(),
     strandName: newRecordForm.strandName,
     dateStarted: newRecordForm.dateStarted,

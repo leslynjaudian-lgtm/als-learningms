@@ -8,7 +8,10 @@ import {
   notifyScheduleCanceled,
 } from '../services/notificationService.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
-import { getActiveSchoolYear } from '../utils/schoolYearHelper.js';
+import {
+  getActiveSchoolYear,
+  getTeacherSchoolYearAssignment,
+} from '../utils/schoolYearHelper.js';
 
 const router = Router();
 
@@ -144,6 +147,54 @@ function calculateScheduleStatus(startDate, startTime, endDate, endTime, now = n
   return 'Ongoing';
 }
 
+function normalizeScheduleType(val, fallback = 'General Schedule') {
+  if (val === undefined || val === null || String(val).trim() === '') return fallback;
+  const s = String(val).trim().toLowerCase();
+  if (s === 'learning session' || s === 'learning_session') return 'Learning Session';
+  if (s === 'general schedule' || s === 'general_schedule') return 'General Schedule';
+  return null;
+}
+
+function normalizeAlsLevelKey(val) {
+  if (!val) return null;
+  const s = String(val).trim().toUpperCase();
+  if (!s || s === 'BOTH' || s === 'ALL') return 'BOTH';
+  if (s.includes('ELEM')) return 'ELEMENTARY';
+  if (s.includes('JUN') || s.includes('JHS') || s.includes('SEC')) return 'JUNIOR';
+  return s;
+}
+
+function doesScheduleMatchLearnerLevel(scheduleAlsLevel, learnerLevel) {
+  const schedKey = normalizeAlsLevelKey(scheduleAlsLevel);
+  if (!schedKey || schedKey === 'BOTH') return true;
+  const learnerKey = normalizeAlsLevelKey(learnerLevel);
+  if (!learnerKey) return true;
+  return schedKey === learnerKey;
+}
+
+async function resolveLearnerScope(learnerProfileId) {
+  const activeSy = await getActiveSchoolYear();
+  if (!learnerProfileId || !activeSy) {
+    return { activeSy, teacherId: null, learningCenterId: null, level: null };
+  }
+  const [learner, assignment] = await Promise.all([
+    prisma.learner.findUnique({
+      where: { id: Number(learnerProfileId) },
+      select: { id: true, assignedTeacherId: true, learningCenterId: true, level: true, status: true },
+    }),
+    prisma.learnerSchoolYearAssignment.findFirst({
+      where: { learnerId: Number(learnerProfileId), schoolYearId: activeSy.id },
+      select: { teacherId: true, learningCenterId: true, level: true, enrollmentStatus: true },
+    }),
+  ]);
+  return {
+    activeSy,
+    teacherId: assignment?.teacherId ?? learner?.assignedTeacherId ?? null,
+    learningCenterId: assignment?.learningCenterId ?? learner?.learningCenterId ?? null,
+    level: assignment?.level ?? learner?.level ?? null,
+  };
+}
+
 // Helper to format schedule for frontend
 function formatSchedule(s) {
   const dateStr =
@@ -160,6 +211,9 @@ function formatSchedule(s) {
       ? 'Cancelled'
       : calculateScheduleStatus(dateStr, s.startTime, endDateStr, s.endTime);
 
+  const normalizedType =
+    s.activityType === 'Learning Session' ? 'Learning Session' : 'General Schedule';
+
   return {
     id: s.id,
     title: s.title,
@@ -168,8 +222,12 @@ function formatSchedule(s) {
     endDate: endDateStr,
     startTime: s.startTime,
     endTime: s.endTime,
-    type: s.activityType || 'General Schedule',
-    activityType: s.activityType || 'General Schedule',
+    type: normalizedType,
+    activityType: normalizedType,
+    venue: s.venue || '',
+    alsLevel: s.alsLevel || '',
+    schoolYearId: s.schoolYearId ?? null,
+    attendanceCount: s._count?.attendances ?? 0,
     learningCenterId: s.learningCenterId,
     learningCenter: s.learningCenter?.name || '—',
     learningCenterDetails: s.learningCenter || null,
@@ -187,12 +245,14 @@ function formatSchedule(s) {
 
 // ---------------------
 // GET /api/schedules
-// List schedules strictly scoped to the authenticated user (Admin sees Admin's own; Teacher sees Teacher's own)
+// List schedules strictly scoped to the authenticated user
 // ---------------------
 router.get('/', authenticate, async (req, res, next) => {
   try {
-    const { month, search } = req.query;
+    const { month, search, type, activityType } = req.query;
+    const requestedTypeRaw = activityType ?? type;
     const whereConditions = [];
+    let learnerScope = null;
 
     // Enforce strict separation at the database query level
     if (req.user.role === 'ADMIN') {
@@ -237,8 +297,28 @@ router.get('/', authenticate, async (req, res, next) => {
           },
         ],
       });
+    } else if (req.user.role === 'LEARNER') {
+      if (requestedTypeRaw && normalizeScheduleType(requestedTypeRaw, '') === 'General Schedule') {
+        return res.status(403).json({ error: 'Access denied. Learners cannot access General Schedules.' });
+      }
+      learnerScope = await resolveLearnerScope(req.user.profileId);
+      if (!learnerScope.activeSy || !learnerScope.teacherId) {
+        return res.json([]);
+      }
+      whereConditions.push({
+        activityType: 'Learning Session',
+        teacherId: learnerScope.teacherId,
+        schoolYearId: learnerScope.activeSy.id,
+      });
     } else {
       return res.status(403).json({ error: 'Access denied.' });
+    }
+
+    if (requestedTypeRaw && req.user.role !== 'LEARNER') {
+      const normalizedFilter = normalizeScheduleType(requestedTypeRaw, null);
+      if (normalizedFilter) {
+        whereConditions.push({ activityType: normalizedFilter });
+      }
     }
 
     if (month) {
@@ -283,10 +363,62 @@ router.get('/', authenticate, async (req, res, next) => {
 
     const schedules = await prisma.schedule.findMany({
       where,
+      include: {
+        learningCenter: { select: { id: true, name: true, code: true } },
+        teacher: { select: { id: true, fullName: true, specialization: true } },
+        _count: { select: { attendances: true } },
+      },
       orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
     });
 
-    res.json(schedules.map(formatSchedule));
+    const filtered = learnerScope
+      ? schedules.filter((s) => doesScheduleMatchLearnerLevel(s.alsLevel, learnerScope.level))
+      : schedules;
+
+    res.json(filtered.map(formatSchedule));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
+// GET /api/schedules/eligible-for-attendance
+// List eligible Learning Sessions created by the authenticated teacher for Attendance Recording
+// Excludes General Schedules, Cancelled sessions, and future sessions that have not yet started.
+// ---------------------
+router.get('/eligible-for-attendance', authenticate, requireRole('TEACHER'), async (req, res, next) => {
+  try {
+    const activeSy = await getActiveSchoolYear();
+    if (!activeSy) {
+      return res.json([]);
+    }
+
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        teacherId: req.user.profileId,
+        activityType: 'Learning Session',
+        schoolYearId: activeSy.id,
+        status: { not: 'Cancelled' },
+      },
+      include: {
+        learningCenter: { select: { id: true, name: true, code: true } },
+        teacher: { select: { id: true, fullName: true, specialization: true } },
+        _count: { select: { attendances: true } },
+      },
+      orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
+    });
+
+    const now = new Date();
+    const eligible = schedules.filter((s) => {
+      const dateStr = s.date instanceof Date ? s.date.toISOString().split('T')[0] : String(s.date).split('T')[0];
+      const endDateStr = s.endDate
+        ? (s.endDate instanceof Date ? s.endDate.toISOString().split('T')[0] : String(s.endDate).split('T')[0])
+        : dateStr;
+      const computedStatus = calculateScheduleStatus(dateStr, s.startTime, endDateStr, s.endTime, now);
+      return computedStatus === 'Ongoing' || computedStatus === 'Completed';
+    });
+
+    res.json(eligible.map(formatSchedule));
   } catch (err) {
     next(err);
   }
@@ -294,7 +426,7 @@ router.get('/', authenticate, async (req, res, next) => {
 
 // ---------------------
 // GET /api/schedules/:id
-// Get a single schedule by ID (owner only)
+// Get a single schedule by ID (owner, or assigned learner for Learning Sessions)
 // ---------------------
 router.get('/:id', authenticate, async (req, res, next) => {
   try {
@@ -305,13 +437,18 @@ router.get('/:id', authenticate, async (req, res, next) => {
 
     const schedule = await prisma.schedule.findUnique({
       where: { id },
+      include: {
+        learningCenter: { select: { id: true, name: true, code: true } },
+        teacher: { select: { id: true, fullName: true, specialization: true } },
+        _count: { select: { attendances: true } },
+      },
     });
 
     if (!schedule) {
       return res.status(404).json({ error: 'Schedule not found' });
     }
 
-    // Strict ownership verification
+    // Strict ownership / learner assignment verification
     if (req.user.role === 'ADMIN') {
       const isOwner =
         schedule.createdByUserId === req.user.id ||
@@ -326,6 +463,20 @@ router.get('/:id', authenticate, async (req, res, next) => {
         (schedule.teacherId === req.user.profileId && (!schedule.createdByUserId || schedule.createdByUserId === req.user.id));
       if (!isOwner || schedule.createdByRole === 'ADMIN' || !schedule.teacherId) {
         return res.status(403).json({ error: 'Access denied. You can only view your own schedules.' });
+      }
+    } else if (req.user.role === 'LEARNER') {
+      if (schedule.activityType !== 'Learning Session') {
+        return res.status(403).json({ error: 'Access denied. Learners cannot access General Schedules.' });
+      }
+      const scope = await resolveLearnerScope(req.user.profileId);
+      if (
+        !scope.activeSy ||
+        !scope.teacherId ||
+        schedule.teacherId !== scope.teacherId ||
+        schedule.schoolYearId !== scope.activeSy.id ||
+        !doesScheduleMatchLearnerLevel(schedule.alsLevel, scope.level)
+      ) {
+        return res.status(403).json({ error: 'Access denied. You can only view Learning Sessions assigned to you.' });
       }
     } else {
       return res.status(403).json({ error: 'Access denied.' });
@@ -346,6 +497,10 @@ router.post('/', authenticate, async (req, res, next) => {
     const {
       title,
       description,
+      venue,
+      activityType: rawActivityType,
+      type: rawType,
+      scheduleType: rawScheduleType,
       startDate,
       date,
       endDate,
@@ -354,6 +509,18 @@ router.post('/', authenticate, async (req, res, next) => {
       learningCenterId,
       status,
     } = req.body;
+
+    if (req.user.role !== 'TEACHER' && req.user.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Only Admins and Teachers can create schedules.' });
+    }
+
+    const activityType = normalizeScheduleType(
+      rawActivityType ?? rawType ?? rawScheduleType,
+      'General Schedule'
+    );
+    if (!activityType) {
+      return res.status(400).json({ error: 'Invalid Schedule Type. Must be General Schedule or Learning Session.' });
+    }
 
     if (!title || !String(title).trim()) {
       return res.status(400).json({ error: 'Title is required' });
@@ -394,24 +561,42 @@ router.post('/', authenticate, async (req, res, next) => {
       return res.status(400).json({ error: rangeError });
     }
 
+    const activeSy = await getActiveSchoolYear();
+
     // Determine ownership strictly from authenticated session
     let createdByUserId = req.user.id;
     let createdByRole = req.user.role;
     let teacherId = null;
+    let alsLevel = null;
+    let teacherAssign = null;
 
     if (req.user.role === 'TEACHER') {
       teacherId = req.user.profileId;
+      if (activeSy) {
+        teacherAssign = await getTeacherSchoolYearAssignment(teacherId, activeSy);
+      }
+      if (activityType === 'Learning Session') {
+        alsLevel = teacherAssign?.alsLevel || req.user.teacherProfile?.specialization || null;
+      }
     } else if (req.user.role === 'ADMIN') {
       teacherId = null;
     } else {
       return res.status(403).json({ error: 'Only Admins and Teachers can create schedules.' });
     }
 
-    // Default learning center if needed for database integrity
-    let parsedCenterId = learningCenterId ? parseInt(learningCenterId, 10) : null;
+    // Automatically apply teacher's assigned learning center for Learning Sessions (and fallback for General Schedule)
+    let parsedCenterId = null;
+    if (req.user.role === 'TEACHER' && activityType === 'Learning Session') {
+      parsedCenterId =
+        teacherAssign?.learningCenterId ||
+        req.user.teacherProfile?.learningCenterId ||
+        (learningCenterId ? parseInt(learningCenterId, 10) : null);
+    } else {
+      parsedCenterId = learningCenterId ? parseInt(learningCenterId, 10) : null;
+    }
     if (!parsedCenterId || isNaN(parsedCenterId)) {
-      if (req.user.role === 'TEACHER' && req.user.teacherProfile?.learningCenterId) {
-        parsedCenterId = req.user.teacherProfile.learningCenterId;
+      if (req.user.role === 'TEACHER') {
+        parsedCenterId = teacherAssign?.learningCenterId || req.user.teacherProfile?.learningCenterId || null;
       }
       if (!parsedCenterId) {
         const firstCenter = await prisma.learningCenter.findFirst();
@@ -420,6 +605,7 @@ router.post('/', authenticate, async (req, res, next) => {
     }
 
     const descText = description ? String(description).trim() : null;
+    const venueText = activityType === 'Learning Session' && venue ? String(venue).trim() : null;
 
     // Auto-calculate initial status based on Manila time
     const computedStatus = calculateScheduleStatus(
@@ -429,11 +615,12 @@ router.post('/', authenticate, async (req, res, next) => {
       endTime
     );
 
-    const activeSy = await getActiveSchoolYear();
     const newSchedule = await prisma.schedule.create({
       data: {
         title: String(title).trim(),
-        activityType: 'General Schedule',
+        activityType,
+        venue: venueText,
+        alsLevel,
         date: scheduleStartDate,
         endDate: scheduleEndDate,
         startTime: normalizeTime(startTime),
@@ -544,6 +731,10 @@ router.put('/:id', authenticate, async (req, res, next) => {
     const {
       title,
       description,
+      venue,
+      activityType: rawActivityType,
+      type: rawType,
+      scheduleType: rawScheduleType,
       startDate,
       date,
       endDate,
@@ -551,6 +742,25 @@ router.put('/:id', authenticate, async (req, res, next) => {
       endTime,
       status,
     } = req.body;
+
+    const attendanceCount = await prisma.attendance.count({ where: { scheduleId: id } });
+
+    const rawIncomingType = rawActivityType ?? rawType ?? rawScheduleType;
+    const currentType = existing.activityType === 'Learning Session' ? 'Learning Session' : 'General Schedule';
+    const nextActivityType =
+      rawIncomingType !== undefined
+        ? normalizeScheduleType(rawIncomingType, null)
+        : currentType;
+
+    if (!nextActivityType) {
+      return res.status(400).json({ error: 'Invalid Schedule Type. Must be General Schedule or Learning Session.' });
+    }
+
+    if (attendanceCount > 0 && currentType === 'Learning Session' && nextActivityType === 'General Schedule') {
+      return res.status(400).json({
+        error: 'Cannot change a Learning Session to a General Schedule because attendance has already been recorded for this session.',
+      });
+    }
 
     const existingStartStr = existing.date instanceof Date ? existing.date.toISOString().split('T')[0] : String(existing.date).split('T')[0];
     const existingEndStr = existing.endDate ? (existing.endDate instanceof Date ? existing.endDate.toISOString().split('T')[0] : String(existing.endDate).split('T')[0]) : existingStartStr;
@@ -583,11 +793,34 @@ router.put('/:id', authenticate, async (req, res, next) => {
     if (startTime !== undefined) updateData.startTime = normalizeTime(startTime);
     if (endTime !== undefined) updateData.endTime = normalizeTime(endTime);
     if (description !== undefined) updateData.description = description ? description.trim() : null;
+    updateData.activityType = nextActivityType;
+
+    if (nextActivityType === 'General Schedule') {
+      updateData.venue = null;
+      updateData.alsLevel = null;
+    } else {
+      if (venue !== undefined) {
+        updateData.venue = venue ? String(venue).trim() : null;
+      }
+      if (req.user.role === 'TEACHER' && (currentType !== 'Learning Session' || !existing.alsLevel)) {
+        const activeSy = await getActiveSchoolYear();
+        const teacherAssign = activeSy
+          ? await getTeacherSchoolYearAssignment(req.user.profileId, activeSy)
+          : null;
+        if (teacherAssign?.learningCenterId) {
+          updateData.learningCenterId = teacherAssign.learningCenterId;
+        }
+        updateData.alsLevel = teacherAssign?.alsLevel || req.user.teacherProfile?.specialization || existing.alsLevel || null;
+        if (!existing.schoolYearId && activeSy?.id) {
+          updateData.schoolYearId = activeSy.id;
+        }
+      }
+    }
 
     // Automatically calculate status if not explicitly overridden
     if (status !== undefined) {
       updateData.status = status;
-    } else {
+    } else if (existing.status !== 'Cancelled') {
       updateData.status = calculateScheduleStatus(nextStartStr, nextStart, nextEndStr, nextEnd);
     }
 
@@ -608,6 +841,9 @@ router.put('/:id', authenticate, async (req, res, next) => {
             fullName: true,
             specialization: true,
           },
+        },
+        _count: {
+          select: { attendances: true },
         },
       },
     });
@@ -638,6 +874,7 @@ router.put('/:id', authenticate, async (req, res, next) => {
       scheduleId: id,
       updaterRole: req.user?.role,
       updaterUserId: req.user?.id,
+      previousSchedule: existing,
     }).catch((e) => console.error('[Schedules] notifyScheduleUpdated error:', e));
 
     res.json(formatSchedule(updated));
@@ -683,6 +920,13 @@ router.delete('/:id', authenticate, async (req, res, next) => {
       }
     } else {
       return res.status(403).json({ error: 'Access denied.' });
+    }
+
+    const attendanceCount = await prisma.attendance.count({ where: { scheduleId: id } });
+    if (attendanceCount > 0) {
+      return res.status(409).json({
+        error: 'Cannot delete this Learning Session because attendance records already exist for it. Historical attendance records must be preserved.',
+      });
     }
 
     await prisma.schedule.delete({

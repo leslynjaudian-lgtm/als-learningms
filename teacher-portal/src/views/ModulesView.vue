@@ -341,20 +341,47 @@
             <!-- ROW 2 — TWO COLUMNS: Learning Center * | Learning Strand Code * -->
             <div class="field-item">
               <label class="field-lbl" for="step1-learning-center">Learning Center <span class="req">*</span></label>
-              <select
-                id="step1-learning-center"
-                v-model="newModule.learningCenterId"
-                class="field-select-box"
-                :class="{ 'field-has-error': Boolean(step1Errors.learningCenterId) }"
-                required
-                @change="clearStep1Error('learningCenterId')"
-              >
-                <option value="" disabled>Select Assigned Learning Center</option>
-                <option v-for="c in availableLearningCenters" :key="c.id" :value="c.id">
-                  {{ c.name }}
-                </option>
-              </select>
-              <span v-if="step1Errors.learningCenterId" class="field-error-text">{{ step1Errors.learningCenterId }}</span>
+              <div v-if="availableLearningCenters.length === 1" class="locked-level-box">
+                <LockedFieldTooltip message="This field cannot be edited.">
+                  <input
+                    id="step1-learning-center"
+                    type="text"
+                    :value="availableLearningCenters[0].name"
+                    class="field-input-box is-locked"
+                    readonly
+                    title="This field cannot be edited."
+                  />
+                </LockedFieldTooltip>
+                <span class="locked-level-badge">Locked to your assigned Learning Center</span>
+              </div>
+              <div v-else-if="availableLearningCenters.length === 0" class="locked-level-box">
+                <input
+                  id="step1-learning-center"
+                  type="text"
+                  :value="loadingCurrentCenters ? 'Loading assigned Learning Center...' : 'No active Learning Center assigned'"
+                  class="field-input-box is-locked field-has-error"
+                  readonly
+                />
+                <span v-if="!loadingCurrentCenters" class="field-error-text">
+                  {{ step1Errors.learningCenterId || 'No active Community Learning Center assignment found for the current school year. Please contact your administrator.' }}
+                </span>
+              </div>
+              <template v-else>
+                <select
+                  id="step1-learning-center"
+                  v-model="newModule.learningCenterId"
+                  class="field-select-box"
+                  :class="{ 'field-has-error': Boolean(step1Errors.learningCenterId) }"
+                  required
+                  @change="clearStep1Error('learningCenterId')"
+                >
+                  <option value="" disabled>Select Assigned Learning Center</option>
+                  <option v-for="c in availableLearningCenters" :key="c.id" :value="c.id">
+                    {{ c.name }}
+                  </option>
+                </select>
+                <span v-if="step1Errors.learningCenterId" class="field-error-text">{{ step1Errors.learningCenterId }}</span>
+              </template>
             </div>
 
             <div class="field-item">
@@ -704,11 +731,11 @@
           </div>
         </div>
 
-        <!-- STEP 3: LEARNING MODULE (PDF / DOCX / Image Upload with replace & remove) -->
+        <!-- STEP 3: LEARNING MODULE (PDF / DOCX Upload with replace & remove) -->
         <div v-else-if="currentStepIndex === 2" class="step-form-pane">
           <div class="pane-header-info">
             <h3>Step 3: Learning Module Files</h3>
-            <p>Upload your instructional material file (PDF, DOCX, or Image). This will be linked to the module record.</p>
+            <p>Upload your instructional material file (PDF or DOCX). This will be linked to the module record.</p>
           </div>
 
           <!-- File Upload Dropzone -->
@@ -721,7 +748,7 @@
             <input
               ref="fileInputRef"
               type="file"
-              accept=".pdf,.docx,.doc,.png,.jpg,.jpeg"
+              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               style="display: none;"
               @change="handleFileInputChange"
             />
@@ -736,7 +763,7 @@
                 </svg>
               </div>
               <p class="dropzone-title">Click to select or drag &amp; drop file here</p>
-              <p class="dropzone-types">Supported Formats: PDF, DOCX, JPG, JPEG, PNG (up to 50MB)</p>
+              <p class="dropzone-types">Supported Formats: PDF, DOCX (up to 50MB)</p>
             </div>
 
             <!-- Attached File State with Replace and Remove -->
@@ -749,14 +776,23 @@
                 <span class="file-meta-size">{{ newModule.fileSize }} &bull; Ready to publish</span>
               </div>
               <div class="file-meta-actions">
-                <button type="button" class="btn-replace-file" @click="triggerFileInput">
+                <button type="button" class="btn-replace-file" :disabled="isSubmitting" @click="triggerFileInput">
                   Replace File
                 </button>
-                <button type="button" class="btn-remove-file" @click="removeSelectedFile">
+                <button type="button" class="btn-remove-file" :disabled="isSubmitting" @click="removeSelectedFile">
                   Remove File
                 </button>
               </div>
             </div>
+          </div>
+
+          <div v-if="step3FileError" class="wizard-submit-error" role="alert" style="margin-top: 12px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <span>{{ step3FileError }}</span>
           </div>
         </div>
 
@@ -1099,7 +1135,7 @@
             <svg v-if="!isSubmitting" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="20 6 9 17 4 12"/>
             </svg>
-            <span v-if="isSubmitting">Saving Module...</span>
+            <span v-if="isSubmitting">{{ processingStatusText || 'Saving Module...' }}</span>
             <span v-else>Save &amp; Publish Module</span>
           </button>
         </div>
@@ -1166,10 +1202,12 @@ import ModuleThumbnail from '../components/ModuleThumbnail.vue';
 import InstructionsRichEditor from '../components/InstructionsRichEditor.vue';
 import { formatRichTextPreview, sanitizeRichText } from '../utils/sanitizeRichText.js';
 import { getModules, createModule, uploadModuleFile } from '../api/modules.js';
+import { validateSelectedModuleFile } from '../utils/moduleFileValidation.js';
 import { openModuleMaterialInNewTab } from '../utils/materialViewer.js';
 import { useToast } from '../composables/useToast.js';
 import { getLearningAreas } from '../api/learningAreas.js';
 import { getAssignedLearners } from '../api/learners.js';
+import { getTeacherLearningCentersBySchoolYear } from '../api/schoolYears.js';
 import { getManilaTodayKey, toDateKey } from '../utils/manilaTime.js';
 
 const props = defineProps({
@@ -1264,7 +1302,7 @@ const loading = ref(true);
 const isSubmitting = ref(false);
 
 // Module Upload Age Filter: 'all' | 'recent' (0–2 days old) | 'older' (3+ days old)
-const activeFilter = ref('all');
+const activeFilter = ref(route.query?.filter === 'archived' ? 'archived' : 'all');
 
 function getModuleAgeInDays(createdAt, now = new Date()) {
   if (!createdAt) return 999999;
@@ -1756,6 +1794,8 @@ function generateClientRequestId() {
 }
 
 const submitError = ref('');
+const step3FileError = ref('');
+const processingStatusText = ref('');
 
 const newModule = reactive({
   clientRequestId: generateClientRequestId(),
@@ -1824,20 +1864,50 @@ watch(
   { immediate: true }
 );
 
-// Available Learning Centers (combined teacher assigned centers and distinct centers from assigned learners)
+// Current School Year CLC Assignments (authoritative from backend)
+const currentAssignedCenters = ref([]);
+const activeSchoolYearId = ref(null);
+const loadingCurrentCenters = ref(false);
+const hasLoadedCurrentCenters = ref(false);
+
+async function loadCurrentTeacherCenters() {
+  loadingCurrentCenters.value = true;
+  try {
+    const res = await getTeacherLearningCentersBySchoolYear();
+    activeSchoolYearId.value = res.data?.activeSchoolYear?.id || null;
+    const rows = Array.isArray(res.data?.currentAssignments) ? res.data.currentAssignments : [];
+    const map = new Map();
+    for (const r of rows) {
+      const cid = Number(r.learningCenterId || r.id);
+      if (cid && r.name && r.name !== '—') {
+        map.set(cid, {
+          id: cid,
+          name: r.name,
+          code: r.code || '',
+          programLevel: r.programLevel || '',
+        });
+      }
+    }
+    currentAssignedCenters.value = Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+    hasLoadedCurrentCenters.value = true;
+  } catch (err) {
+    console.error('Failed to load current teacher CLC assignments:', err);
+    currentAssignedCenters.value = [];
+    hasLoadedCurrentCenters.value = false;
+  } finally {
+    loadingCurrentCenters.value = false;
+  }
+}
+
+// Available Learning Centers: strictly the teacher's active CLC assignment(s) for the current school year
 const availableLearningCenters = computed(() => {
+  if (hasLoadedCurrentCenters.value) {
+    return currentAssignedCenters.value;
+  }
   const map = new Map();
   (assignedCenters.value || []).forEach((c) => {
     if (c.id && c.name && c.name !== '—') {
       map.set(Number(c.id), { id: Number(c.id), name: c.name });
-    }
-  });
-  (teacherLearners.value || []).forEach((l) => {
-    if (l.learningCenterId && l.learningCenter && l.learningCenter !== '—') {
-      const idNum = Number(l.learningCenterId);
-      if (!map.has(idNum)) {
-        map.set(idNum, { id: idNum, name: l.learningCenter });
-      }
     }
   });
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -1946,7 +2016,11 @@ function validateStep1() {
     }
   }
 
-  if (!newModule.learningCenterId) {
+  if (availableLearningCenters.value.length === 0) {
+    step1Errors.learningCenterId =
+      'No active Community Learning Center assignment found for the current school year. Please contact your administrator.';
+    setFirst('step1-learning-center');
+  } else if (!newModule.learningCenterId) {
     step1Errors.learningCenterId = 'Please select a Learning Center.';
     setFirst('step1-learning-center');
   }
@@ -2110,12 +2184,16 @@ async function loadModules() {
   }
 }
 
-// Fetch assigned learners for the currently logged-in teacher
+// Fetch assigned learners for the currently logged-in teacher (current school year)
 async function loadTeacherLearners() {
   const tid = teacherId.value || currentTeacher.value?.id;
   if (!tid) return;
   try {
-    const { data } = await getAssignedLearners({ teacherId: tid });
+    const params = { teacherId: tid };
+    if (activeSchoolYearId.value) {
+      params.schoolYearId = activeSchoolYearId.value;
+    }
+    const { data } = await getAssignedLearners(params);
     teacherLearners.value = (data || []).map((l) => {
       const isElem =
         l.targetLevel === 'ELEMENTARY' ||
@@ -2142,12 +2220,13 @@ async function loadTeacherLearners() {
 
 async function startModuleCreation() {
   resetWizard();
-  await loadLearningAreas();
-  // Set default center if available
+  await Promise.all([loadLearningAreas(), loadCurrentTeacherCenters()]);
+  await loadTeacherLearners();
+  // Automatically populate from the teacher's active current school year CLC assignment
   if (availableLearningCenters.value && availableLearningCenters.value.length > 0) {
     newModule.learningCenterId = availableLearningCenters.value[0].id;
-  } else if (assignedCenters.value && assignedCenters.value.length > 0) {
-    newModule.learningCenterId = assignedCenters.value[0].id;
+  } else {
+    newModule.learningCenterId = '';
   }
   // Automatically lock to the currently active ALS Level
   newModule.level = activeLevel.value;
@@ -2437,30 +2516,34 @@ function handleFileInputChange(e) {
   }
 }
 
-function handleFileDrop(e) {
+async function handleFileDrop(e) {
   const file = e.dataTransfer?.files?.[0];
   if (file) {
-    processSelectedFile(file);
+    await processSelectedFile(file);
   }
 }
 
-function processSelectedFile(file) {
+async function processSelectedFile(file) {
+  step3FileError.value = '';
+  const check = await validateSelectedModuleFile(file);
+  if (!check.valid) {
+    step3FileError.value = check.error;
+    if (fileInputRef.value) {
+      fileInputRef.value.value = '';
+    }
+    showToast(check.error, 'error');
+    return;
+  }
+
   newModule.uploadedFile = file;
   newModule.uploadedFileUrl = null;
   newModule.fileName = file.name;
   newModule.fileSize = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
-
-  const ext = file.name.split('.').pop()?.toUpperCase() || 'FILE';
-  if (['PNG', 'JPG', 'JPEG'].includes(ext)) {
-    newModule.fileType = 'IMAGE';
-  } else if (['DOC', 'DOCX'].includes(ext)) {
-    newModule.fileType = 'DOCX';
-  } else {
-    newModule.fileType = 'PDF';
-  }
+  newModule.fileType = check.fileType;
 }
 
 function removeSelectedFile() {
+  step3FileError.value = '';
   newModule.uploadedFile = null;
   newModule.uploadedFileUrl = null;
   newModule.fileName = '';
@@ -2495,6 +2578,8 @@ function resetWizard() {
   newModule.fileType = 'PDF';
   newModule.fileSize = '';
   submitError.value = '';
+  step3FileError.value = '';
+  processingStatusText.value = '';
   currentStepIndex.value = 0;
   clearAllStepErrors();
 }
@@ -2529,11 +2614,16 @@ async function publishCompleteModule() {
 
   submitError.value = '';
   isSubmitting.value = true;
+  processingStatusText.value =
+    newModule.fileType === 'DOCX' ? 'Processing learning module...' : 'Uploading learning module...';
   try {
     let uploadedFileUrl = newModule.uploadedFileUrl || null;
 
     // 1. Upload file if selected and not already uploaded in a previous attempt
     if (!uploadedFileUrl && newModule.uploadedFile instanceof File) {
+      if (newModule.fileType === 'DOCX') {
+        processingStatusText.value = 'Preparing document for reading...';
+      }
       const formData = new FormData();
       formData.append('file', newModule.uploadedFile);
       const uploadRes = await uploadModuleFile(formData);
@@ -2542,6 +2632,7 @@ async function publishCompleteModule() {
         newModule.uploadedFileUrl = uploadedFileUrl;
       }
     }
+    processingStatusText.value = 'Publishing learning module...';
 
     const sanitizedInstructions = sanitizeRichText(newModule.instructions);
     const sanitizedDescription = sanitizeRichText(newModule.description);
@@ -2620,6 +2711,7 @@ async function publishCompleteModule() {
     showToast(friendlyMessage, 'error');
   } finally {
     isSubmitting.value = false;
+    processingStatusText.value = '';
   }
 }
 
@@ -2674,6 +2766,7 @@ watch(
 onMounted(async () => {
   setActiveModuleLevel(activeTargetLevel.value);
   newModule.level = activeLevel.value;
+  await loadCurrentTeacherCenters();
   await Promise.all([loadModules(), loadTeacherLearners(), loadLearningAreas()]);
   if (route.query.action === 'create') {
     startModuleCreation();

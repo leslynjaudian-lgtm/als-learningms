@@ -266,6 +266,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
           id: true,
           code: true,
           title: true,
+          status: true,
           learningAreaId: true,
           learningArea: { select: { id: true, code: true, name: true } },
         },
@@ -324,6 +325,9 @@ router.get('/', optionalAuth, async (req, res, next) => {
       const matchedMod =
         (af.moduleId ? loadedModulesMap.get(Number(af.moduleId)) : null) ||
         (af.moduleTitle ? loadedModulesByTitle.get(String(af.moduleTitle).trim().toLowerCase()) : null);
+      if (matchedMod && String(matchedMod.status || '').toUpperCase() === 'ARCHIVED') {
+        continue;
+      }
       const finalTitle = af.moduleTitle || matchedMod?.title || 'Learning Module';
       const resolvedArea = matchLearningAreaFromLookup(learningAreasLookup, {
         learningAreaId: af.learningAreaId,

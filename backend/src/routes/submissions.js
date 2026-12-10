@@ -775,24 +775,37 @@ router.get('/', optionalAuth, async (req, res, next) => {
     if (req.user && req.user.role === 'LEARNER') {
       if (!req.user.profileId) return res.json([]);
       where.learnerId = req.user.profileId;
+      where.module = { status: 'PUBLISHED' };
     } else if (req.user && req.user.role === 'TEACHER') {
       where.learner = { assignedTeacherId: req.user.profileId };
       if (learnerId) {
-        // When inspecting a specific assigned learner, allow viewing their previous submissions & attachments
+        // When inspecting a specific assigned learner, allow viewing their active modules' submissions
         const lid = parseInt(learnerId, 10);
         if (!isNaN(lid)) where.learnerId = lid;
+        if (!where.moduleId) {
+          where.module = { status: { not: 'ARCHIVED' } };
+        }
       } else {
-        where.module = { teacherId: req.user.profileId };
+        where.module = where.moduleId
+          ? { teacherId: req.user.profileId }
+          : { teacherId: req.user.profileId, status: { not: 'ARCHIVED' } };
       }
     } else if (teacherId) {
       const tid = parseInt(teacherId, 10);
       if (!isNaN(tid)) {
-        where.module = { teacherId: tid };
+        where.module = where.moduleId
+          ? { teacherId: tid }
+          : { teacherId: tid, status: { not: 'ARCHIVED' } };
         where.learner = { assignedTeacherId: tid };
       }
     } else if (learnerId) {
       const lid = parseInt(learnerId, 10);
       if (!isNaN(lid)) where.learnerId = lid;
+      if (!where.moduleId) {
+        where.module = { status: { not: 'ARCHIVED' } };
+      }
+    } else if (!where.moduleId) {
+      where.module = { status: { not: 'ARCHIVED' } };
     }
 
     const submissions = await prisma.submission.findMany({

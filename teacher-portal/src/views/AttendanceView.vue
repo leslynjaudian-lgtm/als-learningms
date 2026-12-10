@@ -53,6 +53,22 @@
       </div>
 
       <div class="session-form-grid">
+        <!-- Attendance Type * -->
+        <div class="form-group">
+          <label class="form-label" for="session-attendance-type">
+            Attendance Type <span class="required-star">*</span>
+          </label>
+          <select
+            id="session-attendance-type"
+            v-model="attendanceType"
+            class="form-select-control"
+            @change="onAttendanceTypeChange"
+          >
+            <option value="MANUAL">Manual Attendance</option>
+            <option value="SCHEDULED">Scheduled Learning Session</option>
+          </select>
+        </div>
+
         <!-- School Year (Read-Only Active SY) -->
         <div class="form-group">
           <label class="form-label" for="session-school-year">School Year</label>
@@ -115,12 +131,44 @@
           </LockedFieldTooltip>
         </div>
 
+        <!-- Learning Session Dropdown (Scheduled Mode Only) -->
+        <div v-if="attendanceType === 'SCHEDULED'" class="form-group session-select-span">
+          <label class="form-label" for="session-learning-select">
+            Learning Session <span class="required-star">*</span>
+          </label>
+          <select
+            v-if="eligibleSessions.length > 0"
+            id="session-learning-select"
+            v-model="selectedSessionId"
+            class="form-select-control"
+            :disabled="loadingSessions"
+            @change="onLearningSessionSelected"
+          >
+            <option value="" disabled>Select a Learning Session...</option>
+            <option v-for="s in eligibleSessions" :key="s.id" :value="String(s.id)">
+              {{ s.title }} — {{ formatSessionDateLabel(s.startDate || s.date) }} ({{ formatSessionTimeSpan(s.startTime, s.endTime) }})
+            </option>
+          </select>
+          <div v-else class="session-empty-notice" role="status">
+            {{ loadingSessions ? 'Loading eligible Learning Sessions...' : 'No eligible Learning Sessions available yet. Sessions must have started and not be cancelled.' }}
+          </div>
+        </div>
+
         <!-- Date * -->
         <div class="form-group">
           <label class="form-label" for="session-date">
             Attendance Date <span class="required-star">*</span>
           </label>
+          <input
+            v-if="attendanceType === 'SCHEDULED'"
+            id="session-date"
+            type="text"
+            class="form-control-readonly"
+            :value="attendanceDate ? formatSessionDateLabel(attendanceDate) : 'Select a Learning Session'"
+            readonly
+          />
           <CustomDatePicker
+            v-else
             id="session-date"
             v-model="attendanceDate"
             aria-label="Attendance Date"
@@ -130,17 +178,39 @@
             @change="onSessionFieldChange"
           />
         </div>
+
+        <!-- Session Time (Scheduled Mode Only, Read-Only) -->
+        <div v-if="attendanceType === 'SCHEDULED'" class="form-group">
+          <label class="form-label" for="session-time-display">Session Time</label>
+          <input
+            id="session-time-display"
+            type="text"
+            class="form-control-readonly"
+            :value="selectedSessionTimeDisplay || 'Select a Learning Session'"
+            readonly
+          />
+        </div>
       </div>
 
-      <!-- Existing Attendance Notice for Selected Date -->
-      <div v-if="existingDateRecordsCount > 0" class="existing-date-warning" role="status">
+      <!-- Existing Attendance Notice -->
+      <div v-if="attendanceType === 'SCHEDULED' && existingDateRecordsCount > 0" class="existing-date-warning" role="status">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"/>
           <line x1="12" y1="8" x2="12" y2="12"/>
           <line x1="12" y1="16" x2="12.01" y2="16"/>
         </svg>
         <span>
-          Attendance has already been recorded for <strong>{{ existingDateRecordsCount }}</strong> learner{{ existingDateRecordsCount === 1 ? '' : 's' }} on <strong>{{ attendanceDate }}</strong>. Previously saved records will be preserved and not duplicated.
+          Existing attendance loaded for <strong>{{ existingDateRecordsCount }}</strong> learner{{ existingDateRecordsCount === 1 ? '' : 's' }} in this Learning Session. Saving will update existing statuses without creating duplicates.
+        </span>
+      </div>
+      <div v-else-if="attendanceType === 'MANUAL' && existingDateRecordsCount > 0" class="existing-date-warning" role="status">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <span>
+          Manual attendance has already been recorded for <strong>{{ existingDateRecordsCount }}</strong> learner{{ existingDateRecordsCount === 1 ? '' : 's' }} on <strong>{{ attendanceDate }}</strong>. Previously saved records will be preserved and not duplicated.
         </span>
       </div>
     </div>
@@ -421,6 +491,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../components/PageHeader.vue';
 import CustomDatePicker from '../components/CustomDatePicker.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
@@ -428,8 +499,12 @@ import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { useToast } from '../composables/useToast.js';
 import { getAssignedLearners } from '../api/learners.js';
 import { getAttendanceRecords, recordAttendanceBatch } from '../api/attendance.js';
+import { getEligibleLearningSessions } from '../api/schedules.js';
 import { getTeacherLearningCentersBySchoolYear } from '../api/schoolYears.js';
+import { formatDisplayDate, formatTime12h, toDateKey } from '../utils/manilaTime.js';
 
+const route = useRoute();
+const router = useRouter();
 const { currentTeacher, teacherId, assignedCenters, assignedLevelOptions } = useTeacherSession();
 
 function formatAlsLevel(val) {
@@ -444,12 +519,37 @@ function formatAlsLevel(val) {
 const activeSchoolYear = ref(null);
 const activeCenterOptions = ref([]);
 const selectedCenterId = ref('');
+const attendanceType = ref('MANUAL'); // 'MANUAL' or 'SCHEDULED'
+const eligibleSessions = ref([]);
+const loadingSessions = ref(false);
+const selectedSessionId = ref('');
 const attendanceDate = ref('');
 const existingRecordsLearnerIds = ref(new Set());
 const existingDateRecordsCount = computed(() => existingRecordsLearnerIds.value.size);
 const checkingExistingDate = ref(false);
 const savingAttendance = ref(false);
 const showUnmarkedConfirmModal = ref(false);
+
+const selectedSession = computed(() => {
+  if (attendanceType.value !== 'SCHEDULED' || !selectedSessionId.value) return null;
+  return eligibleSessions.value.find((s) => String(s.id) === String(selectedSessionId.value)) || null;
+});
+
+const selectedSessionTimeDisplay = computed(() => {
+  if (!selectedSession.value) return '';
+  return formatSessionTimeSpan(selectedSession.value.startTime, selectedSession.value.endTime);
+});
+
+function formatSessionDateLabel(dateStr) {
+  return formatDisplayDate(dateStr);
+}
+
+function formatSessionTimeSpan(startTime, endTime) {
+  const s = formatTime12h(startTime);
+  const e = formatTime12h(endTime);
+  if (s && e) return `${s} – ${e}`;
+  return s || e || '';
+}
 
 // UI state
 const sortOrder = ref('asc');
@@ -502,8 +602,11 @@ const isDateInActiveSchoolYear = computed(() => {
 });
 
 const canSaveAttendance = computed(() => {
+  const hasSessionIfRequired =
+    attendanceType.value !== 'SCHEDULED' || Boolean(selectedSession.value);
   return (
     Boolean(activeSchoolYear.value) &&
+    hasSessionIfRequired &&
     isValidDate.value &&
     isDateInActiveSchoolYear.value &&
     markedLearners.value.length > 0 &&
@@ -581,7 +684,114 @@ async function loadLearners() {
   }
 }
 
+async function loadEligibleSessions() {
+  loadingSessions.value = true;
+  try {
+    const { data } = await getEligibleLearningSessions();
+    eligibleSessions.value = Array.isArray(data) ? data : [];
+  } catch (err) {
+    console.warn('Could not load eligible Learning Sessions:', err);
+    eligibleSessions.value = [];
+  } finally {
+    loadingSessions.value = false;
+  }
+}
+
+function resetLearnerStatuses() {
+  learners.value.forEach((l) => {
+    l.status = '';
+  });
+}
+
+async function onAttendanceTypeChange() {
+  errorMessage.value = '';
+  saveSuccessMessage.value = '';
+  existingRecordsLearnerIds.value = new Set();
+  resetLearnerStatuses();
+
+  if (attendanceType.value === 'SCHEDULED') {
+    selectedSessionId.value = '';
+    attendanceDate.value = '';
+    if (eligibleSessions.value.length === 0) {
+      await loadEligibleSessions();
+    }
+  } else {
+    selectedSessionId.value = '';
+    attendanceDate.value = '';
+  }
+}
+
+async function onLearningSessionSelected() {
+  errorMessage.value = '';
+  saveSuccessMessage.value = '';
+  resetLearnerStatuses();
+  existingRecordsLearnerIds.value = new Set();
+
+  const sess = selectedSession.value;
+  if (!sess) {
+    attendanceDate.value = '';
+    return;
+  }
+
+  attendanceDate.value = toDateKey(sess.startDate || sess.date);
+  if (sess.learningCenterId && activeCenterOptions.value.some((c) => Number(c.learningCenterId) === Number(sess.learningCenterId))) {
+    selectedCenterId.value = String(sess.learningCenterId);
+  }
+  await loadExistingAttendanceForSession(sess.id);
+}
+
+async function loadExistingAttendanceForSession(scheduleId) {
+  if (!scheduleId) {
+    existingRecordsLearnerIds.value = new Set();
+    return;
+  }
+  checkingExistingDate.value = true;
+  try {
+    const tid = teacherId.value || currentTeacher.value?.id;
+    const { data } = await getAttendanceRecords({
+      teacherId: tid || undefined,
+      scheduleId: Number(scheduleId),
+      portal: 'teacher',
+    });
+
+    const matched = Array.isArray(data)
+      ? data.filter((r) => Number(r.scheduleId) === Number(scheduleId))
+      : [];
+
+    const existingStatusMap = new Map();
+    const idSet = new Set();
+    for (const r of matched) {
+      const lid = Number(r.learnerId);
+      if (!lid) continue;
+      idSet.add(lid);
+      const st = String(r.status || '').trim().toUpperCase();
+      if (st === 'PRESENT' || st === 'LATE') {
+        existingStatusMap.set(lid, 'Present');
+      } else if (st === 'ABSENT' || st === 'EXCUSED') {
+        existingStatusMap.set(lid, 'Absent');
+      }
+    }
+
+    existingRecordsLearnerIds.value = idSet;
+    learners.value.forEach((l) => {
+      if (existingStatusMap.has(Number(l.id))) {
+        l.status = existingStatusMap.get(Number(l.id));
+      } else {
+        l.status = '';
+      }
+    });
+  } catch (err) {
+    console.warn('Could not load existing attendance for session:', err);
+    existingRecordsLearnerIds.value = new Set();
+  } finally {
+    checkingExistingDate.value = false;
+  }
+}
+
 async function checkExistingAttendanceForDate(dateStr) {
+  if (attendanceType.value === 'SCHEDULED') {
+    return;
+  }
   const cleanDate = String(dateStr || '').trim();
   if (!cleanDate || !/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
     existingRecordsLearnerIds.value = new Set();
@@ -595,11 +805,12 @@ async function checkExistingAttendanceForDate(dateStr) {
       teacherId: tid || undefined,
       fromDate: cleanDate,
       toDate: cleanDate,
+      attendanceType: 'MANUAL',
       portal: 'teacher',
     });
 
     const matched = Array.isArray(data)
-      ? data.filter((r) => (r.sessionDate || r.date) === cleanDate)
+      ? data.filter((r) => (r.sessionDate || r.date) === cleanDate && !r.scheduleId)
       : [];
     existingRecordsLearnerIds.value = new Set(
       matched.map((r) => Number(r.learnerId)).filter(Boolean)
@@ -620,7 +831,9 @@ function onSessionFieldChange() {
 
 watch(attendanceDate, (newDate) => {
   errorMessage.value = '';
-  checkExistingAttendanceForDate(newDate);
+  if (attendanceType.value === 'MANUAL') {
+    checkExistingAttendanceForDate(newDate);
+  }
 });
 
 watch(teacherId, (newTid, oldTid) => {
@@ -642,7 +855,22 @@ onMounted(async () => {
   } catch (err) {
     console.error('Failed to load active school year for Take Attendance:', err);
   }
-  await loadLearners();
+
+  const querySessionId = route.query.sessionId ? String(route.query.sessionId) : '';
+  if (querySessionId) {
+    attendanceType.value = 'SCHEDULED';
+    await Promise.all([loadLearners(), loadEligibleSessions()]);
+    const match = eligibleSessions.value.find((s) => String(s.id) === querySessionId);
+    if (match) {
+      selectedSessionId.value = querySessionId;
+      await onLearningSessionSelected();
+    } else {
+      errorMessage.value = 'The selected Learning Session is not eligible for attendance recording (it may not have started yet or was cancelled).';
+    }
+    router.replace({ path: route.path, query: {} }).catch(() => {});
+  } else {
+    await Promise.all([loadLearners(), loadEligibleSessions()]);
+  }
 });
 
 function clearSearch() {
@@ -764,6 +992,11 @@ function markAll(status) {
 }
 
 function handleSaveClick() {
+  if (attendanceType.value === 'SCHEDULED' && !selectedSession.value) {
+    errorMessage.value = 'Please select an eligible Learning Session before saving attendance.';
+    return;
+  }
+
   if (!isValidDate.value) {
     errorMessage.value = 'Please select a date before saving attendance.';
     return;
@@ -788,6 +1021,11 @@ function confirmSavePartialAttendance() {
 }
 
 async function executeSaveAttendance() {
+  if (attendanceType.value === 'SCHEDULED' && !selectedSession.value) {
+    errorMessage.value = 'Please select an eligible Learning Session before saving attendance.';
+    return;
+  }
+
   if (!isValidDate.value) {
     errorMessage.value = 'Please select a date before saving attendance.';
     return;
@@ -799,9 +1037,12 @@ async function executeSaveAttendance() {
     return;
   }
 
-  const recordsToSave = eligibleMarked.filter(
-    (l) => !existingRecordsLearnerIds.value.has(Number(l.id))
-  );
+  const isScheduled = attendanceType.value === 'SCHEDULED';
+  // In Scheduled mode, allow saving/updating all marked learners for this Learning Session;
+  // in Manual mode, only save learners not already recorded on this date.
+  const recordsToSave = isScheduled
+    ? eligibleMarked
+    : eligibleMarked.filter((l) => !existingRecordsLearnerIds.value.has(Number(l.id)));
 
   if (recordsToSave.length === 0) {
     errorMessage.value = `Attendance has already been recorded for the marked learner(s) on ${attendanceDate.value}. Duplicate records were prevented.`;
@@ -828,7 +1069,7 @@ async function executeSaveAttendance() {
   }));
 
   try {
-    // 1. Sync ONLY newly marked learners to backend API (/api/attendance/batch)
+    // 1. Sync to backend API (/api/attendance/batch)
     const groupedByCenter = new Map();
     for (const l of recordsToSave) {
       const cKey = l.learningCenterId || primaryCenterId || 'default';
@@ -850,6 +1091,8 @@ async function executeSaveAttendance() {
         learningCenterId: group.learningCenterId,
         teacherId: tid,
         schoolYearId: activeSchoolYear.value?.id,
+        attendanceType: isScheduled ? 'SCHEDULED' : 'MANUAL',
+        scheduleId: isScheduled ? Number(selectedSession.value.id) : undefined,
         sessionDate: attendanceDate.value,
         records: group.records,
       });
@@ -873,28 +1116,35 @@ async function executeSaveAttendance() {
     const rawHistory = localStorage.getItem(historyKey);
     const historySessions = rawHistory ? JSON.parse(rawHistory) : [];
 
-    const existingIdx = historySessions.findIndex(
-      (s) =>
-        s.date === attendanceDate.value &&
-        s.learningCenter === primaryCenterName &&
-        s.programLevel === levelLabel
+    const sessionKeyId = isScheduled ? `sched_${selectedSession.value.id}` : null;
+    const existingIdx = historySessions.findIndex((s) =>
+      isScheduled
+        ? s.scheduleId === Number(selectedSession.value.id)
+        : !s.scheduleId &&
+          s.date === attendanceDate.value &&
+          s.learningCenter === primaryCenterName &&
+          s.programLevel === levelLabel
     );
 
     if (existingIdx !== -1) {
       historySessions[existingIdx] = {
         ...historySessions[existingIdx],
-        learners: mergeSessionLearners(historySessions[existingIdx].learners, newlySavedLearnersPayload),
+        learners: isScheduled
+          ? newlySavedLearnersPayload
+          : mergeSessionLearners(historySessions[existingIdx].learners, newlySavedLearnersPayload),
       };
     } else {
       historySessions.unshift({
-        id: `sess_${Date.now()}`,
-        sessionTitle: `${levelLabel} Attendance Session`,
+        id: sessionKeyId || `sess_${Date.now()}`,
+        scheduleId: isScheduled ? Number(selectedSession.value.id) : null,
+        attendanceType: isScheduled ? 'SCHEDULED' : 'MANUAL',
+        sessionTitle: isScheduled ? selectedSession.value.title : `${levelLabel} Attendance Session`,
         teacherId: tid,
         learningCenter: primaryCenterName,
         learningCenterId: primaryCenterId,
         programLevel: levelLabel,
         date: attendanceDate.value,
-        time: '—',
+        time: isScheduled ? selectedSessionTimeDisplay.value : '—',
         timestamp: Date.now(),
         learners: newlySavedLearnersPayload,
       });
@@ -1169,6 +1419,60 @@ async function executeSaveAttendance() {
   grid-template-columns: repeat(4, minmax(170px, 1fr));
   gap: 1.15rem;
   align-items: end;
+}
+
+.session-select-span {
+  grid-column: span 2;
+}
+
+.form-select-control {
+  width: 100%;
+  height: 40px;
+  padding: 0 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #092440;
+  background: #ffffff;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.form-select-control:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.session-empty-notice {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+@media (max-width: 900px) {
+  .session-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .session-select-span {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 560px) {
+  .session-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .session-select-span {
+    grid-column: span 1;
+  }
 }
 
 .form-control-readonly {

@@ -345,11 +345,11 @@
             </div>
           </div>
 
-          <!-- STEP 3: LEARNING MODULE (PDF / DOCX / Image Upload) -->
+          <!-- STEP 3: LEARNING MODULE (PDF / DOCX Upload) -->
           <div v-else-if="currentStepIndex === 2" class="step-form-pane">
             <div class="pane-header-info">
               <h3>Step 3: Learning Module Files</h3>
-              <p>Upload your instructional material file (PDF, DOCX, or high-resolution Image package).</p>
+              <p>Upload your instructional material file (PDF or DOCX). This will be linked to the module record.</p>
             </div>
 
             <div
@@ -361,7 +361,7 @@
               <input
                 ref="fileInputRef"
                 type="file"
-                accept=".pdf,.docx,.doc,.png,.jpg,.jpeg"
+                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 style="display: none;"
                 @change="handleFileInputChange"
               />
@@ -374,8 +374,8 @@
                     <line x1="12" y1="3" x2="12" y2="15"/>
                   </svg>
                 </div>
-                <p class="dropzone-title">Click to upload or drag &amp; drop file here</p>
-                <p class="dropzone-types">Supported Formats: PDF, DOCX, or Image (PNG, JPG) up to 25MB</p>
+                <p class="dropzone-title">Click to select or drag &amp; drop file here</p>
+                <p class="dropzone-types">Supported Formats: PDF, DOCX (up to 50MB)</p>
               </div>
 
               <div v-else class="file-attached-preview">
@@ -758,19 +758,19 @@ function handleFileDrop(e) {
   }
 }
 
-function processSelectedFile(file) {
+async function processSelectedFile(file) {
+  const { validateSelectedModuleFile } = await import('../utils/moduleFileValidation.js');
+  const check = await validateSelectedModuleFile(file);
+  if (!check.valid) {
+    alert(check.error);
+    if (fileInputRef.value) fileInputRef.value.value = '';
+    return;
+  }
+
   newModule.uploadedFile = file;
   newModule.fileName = file.name;
   newModule.fileSize = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
-
-  const ext = file.name.split('.').pop()?.toUpperCase() || 'FILE';
-  if (['PNG', 'JPG', 'JPEG'].includes(ext)) {
-    newModule.fileType = 'IMAGE';
-  } else if (['DOC', 'DOCX'].includes(ext)) {
-    newModule.fileType = 'DOCX';
-  } else {
-    newModule.fileType = 'PDF';
-  }
+  newModule.fileType = check.fileType;
 }
 
 function publishCompleteModule() {

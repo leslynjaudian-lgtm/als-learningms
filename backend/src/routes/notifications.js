@@ -354,11 +354,17 @@ export async function buildUserNotifications(user) {
     let scheduleTime = null;
     let ann = null;
 
+    // A0. CANCELLED / DELETED LEARNING SESSION NOTIFICATIONS (keep understandable without redirecting)
+    if (n.sourceType === 'schedule_cancelled' || n.sourceType === 'schedule_deleted') {
+      type = 'SCHEDULE';
+      actionUrl = role === 'LEARNER' ? '/notifications' : n.linkUrl;
+    }
+
     // A. SCHEDULE VALIDATION & SYNC
-    if (n.sourceType === 'schedule' || n.type === 'SCHEDULE' || (n.notificationKey && n.notificationKey.includes('schedule_'))) {
+    else if (n.sourceType === 'schedule' || n.type === 'SCHEDULE' || (n.notificationKey && n.notificationKey.includes('schedule_'))) {
       let sId = n.sourceId ? Number(n.sourceId) : null;
       if (!sId && n.notificationKey) {
-        const m = n.notificationKey.match(/schedule_[^:]+:(\d+):/);
+        const m = n.notificationKey.match(/(?:schedule_[^:]+|learning_session[^:]*):(\d+):/);
         if (m) sId = Number(m[1]);
       }
 
@@ -390,14 +396,27 @@ export async function buildUserNotifications(user) {
           staleNotificationIds.push(n.id);
           continue;
         }
+      } else if (role === 'LEARNER') {
+        if (sched.activityType !== 'Learning Session') {
+          staleNotificationIds.push(n.id);
+          continue;
+        }
       }
 
       type = 'SCHEDULE';
-      title = (sched.title || 'Schedule').trim();
-      message = sched.description ? sched.description.trim() : '';
-      scheduleTime = formatScheduleDateTimeSpan(sched.date, sched.startTime, sched.endTime);
-      actionUrl = `/dashboard/schedule?id=${sched.id}`;
-      sender = sched.teacher?.fullName || (sched.createdByRole === 'ADMIN' ? 'District Coordinator' : 'System');
+      if (role === 'LEARNER') {
+        title = n.title || (sched.title || 'Learning Session').trim();
+        message = n.message || (sched.description ? sched.description.trim() : '');
+        scheduleTime = formatScheduleDateTimeSpan(sched.date, sched.startTime, sched.endTime);
+        actionUrl = `/schedule?id=${sched.id}`;
+        sender = sched.teacher?.fullName || 'ALS Teacher';
+      } else {
+        title = (sched.title || 'Schedule').trim();
+        message = sched.description ? sched.description.trim() : '';
+        scheduleTime = formatScheduleDateTimeSpan(sched.date, sched.startTime, sched.endTime);
+        actionUrl = `/dashboard/schedule?id=${sched.id}`;
+        sender = sched.teacher?.fullName || (sched.createdByRole === 'ADMIN' ? 'District Coordinator' : 'System');
+      }
     }
 
     // B. ANNOUNCEMENT VALIDATION & SYNC

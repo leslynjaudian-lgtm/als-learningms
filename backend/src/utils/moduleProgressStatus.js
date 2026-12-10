@@ -536,7 +536,10 @@ export function buildLearnerModuleProgressSummary({
       if (mod.code === 'LS2-MOCK-001') continue;
       if (Number(mod.learningCenterId) !== Number(learner.learningCenterId)) continue;
       if (mod.targetLevel && learner.level && mod.targetLevel !== learner.level) continue;
-      const isAllLearners = !Array.isArray(mod.assignments) || mod.assignments.length === 0;
+      const explicitAssignedToAll = mod.assignedToAll !== undefined
+        ? Boolean(mod.assignedToAll)
+        : (mod.assigned_to_all !== undefined ? Boolean(mod.assigned_to_all) : true);
+      const isAllLearners = explicitAssignedToAll && (!Array.isArray(mod.assignments) || mod.assignments.length === 0);
       if (isAllLearners && !candidateDbModules.has(Number(mod.id))) {
         candidateDbModules.set(Number(mod.id), { mod, assign: null });
       }

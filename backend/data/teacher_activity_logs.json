@@ -1,5 +1,44 @@
 [
   {
+    "id": "tlog-1796888441031-nzlydb",
+    "teacherId": "18",
+    "type": "MODULE_ARCHIVED",
+    "activityTypeLabel": "Archived a Module",
+    "relatedEntity": "dnzxvncn",
+    "description": "Archived learning module \"dnzxvncn\".",
+    "moduleId": "75",
+    "learnerId": null,
+    "submissionId": null,
+    "linkUrl": "/dashboard/modules/75",
+    "timestamp": "2026-12-10T07:40:41.021Z"
+  },
+  {
+    "id": "tlog-1796888364339-2wxl2r",
+    "teacherId": "18",
+    "type": "MODULE_UPLOADED",
+    "activityTypeLabel": "Uploaded a Module",
+    "relatedEntity": "dnzxvncn",
+    "description": "Uploaded learning module \"dnzxvncn\" (LS1) for A&E Elementary.",
+    "moduleId": "75",
+    "learnerId": null,
+    "submissionId": null,
+    "linkUrl": "/dashboard/modules/75",
+    "timestamp": "2026-12-10T07:39:24.337Z"
+  },
+  {
+    "id": "tlog-1796884528409-3b7g3m",
+    "teacherId": "18",
+    "type": "SCHEDULE_CREATED",
+    "activityTypeLabel": "Created a Schedule",
+    "relatedEntity": "Session",
+    "description": "Scheduled \"Session\" on 2026-12-11 (08:30 – 10:30).",
+    "moduleId": null,
+    "learnerId": null,
+    "submissionId": null,
+    "linkUrl": "/dashboard/schedule",
+    "timestamp": "2026-12-10T06:35:28.399Z"
+  },
+  {
     "id": "tlog-1796797046117-73kzm9",
     "teacherId": "18",
     "type": "MODULE_UPDATED",

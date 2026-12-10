@@ -2054,7 +2054,7 @@ function getMonthDateRange(monthName, schoolYear) {
   if (mIdx === -1) return null;
 
   let yr = new Date().getFullYear();
-  const sy = String(schoolYear || '').trim();
+  const sy = String(schoolYear || '').replace(/[–—]/g, '-').trim();
   if (sy && sy.includes('-')) {
     const [syStart, syEnd] = sy.split('-').map(Number);
     if (!isNaN(syStart) && !isNaN(syEnd)) {
@@ -2122,8 +2122,13 @@ async function fetchModuleProgressPreview() {
         ? moduleReportData.all
         : [...(moduleReportData.male || []), ...(moduleReportData.female || [])];
 
-      // Consistent alphabetical ordering by learner full name
-      const sortedLearners = [...rawLearners].sort((a, b) => {
+      // Deduplicate by learner ID and sort alphabetically by learner full name
+      const uniqueMap = new Map();
+      for (const l of rawLearners) {
+        if (!l || l.id == null || uniqueMap.has(l.id)) continue;
+        uniqueMap.set(l.id, l);
+      }
+      const sortedLearners = Array.from(uniqueMap.values()).sort((a, b) => {
         const nameA = (a.fullName || a.name || '').trim().toLowerCase();
         const nameB = (b.fullName || b.name || '').trim().toLowerCase();
         return nameA.localeCompare(nameB);
