@@ -459,6 +459,11 @@ import {
   buildModuleScheduleInfo,
 } from '../utils/scheduleHelpers.js';
 
+const props = defineProps({
+  demoMode: { type: Boolean, default: false },
+  demoState: { type: Object, default: null },
+});
+
 const route = useRoute();
 const router = useRouter();
 
@@ -705,6 +710,15 @@ function checkQuerySession() {
 }
 
 async function loadAllScheduleData() {
+  if (props.demoMode) {
+    sessions.value = Array.isArray(props.demoState?.sessions) ? props.demoState.sessions : [];
+    rawModules.value = Array.isArray(props.demoState?.modules) ? props.demoState.modules : [];
+    viewMode.value = props.demoState?.viewMode || 'list';
+    activeFilter.value = props.demoState?.activeFilter || 'all';
+    errorMessage.value = '';
+    loading.value = false;
+    return;
+  }
   loading.value = true;
   errorMessage.value = '';
   try {
@@ -738,9 +752,19 @@ async function loadAllScheduleData() {
 
 watch(() => route.query.id, checkQuerySession);
 
+watch(
+  () => props.demoState,
+  () => {
+    if (props.demoMode) loadAllScheduleData();
+  },
+  { deep: true }
+);
+
 onMounted(() => {
   loadAllScheduleData();
-  window.addEventListener('als-progress-updated', loadAllScheduleData);
+  if (!props.demoMode) {
+    window.addEventListener('als-progress-updated', loadAllScheduleData);
+  }
 });
 
 onUnmounted(() => {

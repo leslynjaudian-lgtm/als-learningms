@@ -286,7 +286,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import api from '../api/axios';
 import ModuleThumbnail from '../components/ModuleThumbnail.vue';
 import { useNotifications } from '../composables/useNotifications.js';
@@ -294,7 +294,15 @@ import { formatStrandName } from '../utils/formatStrand.js';
 import { stripRichTextToPlain } from '../utils/sanitizeRichText.js';
 import { getUpcomingScheduleItems } from '../utils/scheduleHelpers.js';
 
-const { unreadCount, fetchNotifications } = useNotifications();
+const props = defineProps({
+  demoMode: { type: Boolean, default: false },
+  demoState: { type: Object, default: null },
+});
+
+const { unreadCount: liveUnreadCount, fetchNotifications } = useNotifications();
+const unreadCount = computed(() =>
+  props.demoMode ? Number(props.demoState?.unreadCount ?? 2) : liveUnreadCount.value
+);
 
 const GREETING_SUBTITLES = [
   "Ready na mag-study? Let's go!",
@@ -490,6 +498,15 @@ const upcomingSchedulePreview = computed(() => {
 });
 
 async function loadLearnerData() {
+  if (props.demoMode) {
+    userStored.value = props.demoState?.user || { firstName: 'Juan', fullName: 'Juan Dela Cruz' };
+    modules.value = Array.isArray(props.demoState?.modules) ? props.demoState.modules : [];
+    learningSessions.value = Array.isArray(props.demoState?.sessions) ? props.demoState.sessions : [];
+    activeSchoolYearName.value = props.demoState?.schoolYearName || '2025–2026';
+    loadingModules.value = false;
+    loadingSessions.value = false;
+    return;
+  }
   loadingModules.value = modules.value.length === 0;
   try {
     const meRes = await api.get('/learners/me');
@@ -542,11 +559,21 @@ function resetDashboardState() {
   userStored.value = loadStoredUser();
 }
 
+watch(
+  () => props.demoState,
+  () => {
+    if (props.demoMode) loadLearnerData();
+  },
+  { deep: true }
+);
+
 onMounted(() => {
   loadLearnerData();
-  window.addEventListener('als-progress-updated', loadLearnerData);
-  window.addEventListener('als-learner-session-changed', resetDashboardState);
-  window.addEventListener('focus', loadLearnerData);
+  if (!props.demoMode) {
+    window.addEventListener('als-progress-updated', loadLearnerData);
+    window.addEventListener('als-learner-session-changed', resetDashboardState);
+    window.addEventListener('focus', loadLearnerData);
+  }
 });
 
 onUnmounted(() => {

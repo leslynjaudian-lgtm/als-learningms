@@ -1,5 +1,24 @@
 [
   {
+    "id": "reassign_1797164242874_53yaye",
+    "learnerId": 72,
+    "learnerName": "Joson, Mark Hambre",
+    "lrn": "10299172777",
+    "previousTeacherId": 18,
+    "previousTeacherName": "Abella Titaluth",
+    "previousTeacherUsername": "als-t1001",
+    "newTeacherId": 23,
+    "newTeacherName": "Josephine Amarga",
+    "newTeacherUsername": "als-t1002",
+    "schoolYearId": 1,
+    "schoolYearName": "2026–2027",
+    "learningCenterId": 2,
+    "learningCenterName": "Poblacion CLC",
+    "reassignedByAdminId": 12,
+    "reassignedByName": "Randy Santino",
+    "reassignedAt": "2026-12-13T12:17:22.871Z"
+  },
+  {
     "id": "reassign_1796303157613_vz0m62",
     "learnerId": 18,
     "learnerName": "Catian, Kingking Hambre",

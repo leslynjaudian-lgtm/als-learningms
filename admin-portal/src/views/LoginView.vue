@@ -236,9 +236,21 @@ async function handleLogin() {
       router.push({ name: 'Dashboard' });
     }
   } catch (err) {
-    loginError.value =
-      err.response?.data?.error ||
-      'Invalid admin username or password. Please verify your credentials.';
+    if (err.code === 'ECONNABORTED' || /timeout/i.test(err.message || '')) {
+      loginError.value =
+        'The login request timed out. Please verify the backend server is responsive and try again.';
+    } else if (!err.response || err.code === 'ERR_NETWORK' || err.message === 'Network Error') {
+      loginError.value =
+        'Unable to connect to the backend server. Please make sure the server is running and try again.';
+    } else if (err.response.status >= 500) {
+      loginError.value =
+        err.response?.data?.error ||
+        'A server error occurred while signing in. Please try again in a moment.';
+    } else {
+      loginError.value =
+        err.response?.data?.error ||
+        'Invalid admin username or password. Please verify your credentials.';
+    }
   } finally {
     submitting.value = false;
   }

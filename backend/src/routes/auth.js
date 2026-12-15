@@ -489,7 +489,10 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
           include: {
             learningCenter: true,
             assignedLearners: {
-              include: {
+              select: {
+                id: true,
+                fullName: true,
+                learningCenterId: true,
                 learningCenter: true,
               },
             },

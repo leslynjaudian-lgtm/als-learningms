@@ -1,5 +1,31 @@
 [
   {
+    "id": "tlog-1797166501699-fnikhn",
+    "teacherId": "18",
+    "type": "MODULE_UPDATED",
+    "activityTypeLabel": "Updated a Module",
+    "relatedEntity": "Measuring Volume",
+    "description": "Updated learning module \"Measuring Volume\".",
+    "moduleId": "69",
+    "learnerId": null,
+    "submissionId": null,
+    "linkUrl": "/dashboard/modules/69",
+    "timestamp": "2026-12-13T12:55:01.696Z"
+  },
+  {
+    "id": "tlog-1796911943926-qt5oro",
+    "teacherId": "18",
+    "type": "MODULE_UPLOADED",
+    "activityTypeLabel": "Uploaded a Module",
+    "relatedEntity": "djsd",
+    "description": "Uploaded learning module \"djsd\" (LS1) for A&E Elementary.",
+    "moduleId": "80",
+    "learnerId": null,
+    "submissionId": null,
+    "linkUrl": "/dashboard/modules/80",
+    "timestamp": "2026-12-10T14:12:23.917Z"
+  },
+  {
     "id": "tlog-1796888441031-nzlydb",
     "teacherId": "18",
     "type": "MODULE_ARCHIVED",

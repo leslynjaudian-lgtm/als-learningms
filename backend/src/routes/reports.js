@@ -232,9 +232,14 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
         });
       }
 
-      // For ACTIVE school year, also include directly assigned active learners who do not yet have a SY assignment row
+      // For ACTIVE school year, also include directly assigned active learners who do not yet have any SY assignment row
       if (resolvedSy.status === 'ACTIVE') {
-        const directWhere = { ...learnerWhere, isArchived: false, status: 'Active' };
+        const directWhere = {
+          ...learnerWhere,
+          isArchived: false,
+          status: 'Active',
+          yearAssignments: { none: {} },
+        };
         if (syAssignWhere.learningCenterId) {
           directWhere.learningCenterId = syAssignWhere.learningCenterId;
         } else if (syAssignWhere.learningCenter?.name) {
@@ -270,6 +275,66 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
           { firstName: 'asc' },
           { fullName: 'asc' },
         ],
+      });
+    }
+
+    // Fast-path preview mode: return only authorized eligible learners grouped by Male/Female
+    // with null report-specific metrics before the user clicks Generate Report.
+    if (String(req.query.preview || '') === '1' || String(req.query.previewOnly || '') === '1') {
+      const previewItems = learners.map((learner) => {
+        const rawGender = (learner.gender || '').trim().toUpperCase();
+        const isFemale = rawGender === 'FEMALE' || rawGender === 'F';
+        const genderGroup = isFemale ? 'Female' : 'Male';
+        return {
+          id: learner.id,
+          lrn: learner.lrn || '',
+          name: formatLearnerName(learner),
+          fullName: formatLearnerName(learner),
+          firstName: learner.firstName || '',
+          middleName: learner.middleName || '',
+          lastName: learner.lastName || '',
+          gender: genderGroup,
+          sex: learner.gender || genderGroup,
+          learningCenterId: learner.learningCenterId,
+          learningCenter: learner.learningCenter?.name || '—',
+          level: formatProgramLevel(learner.level),
+          programLevel: formatProgramLevel(learner.level),
+          rawLevel: learner.level,
+          assignedTeacherId: learner.assignedTeacherId,
+          assignedTeacher: learner.assignedTeacher?.fullName || '—',
+          teacher: learner.assignedTeacher?.fullName || '—',
+          teacherName: learner.assignedTeacher?.fullName || 'ALS Teacher',
+          status: learner.status || 'Active',
+          dob: learner.birthDate ? learner.birthDate.toISOString().split('T')[0] : '—',
+          contactNumber: learner.contactNo || '—',
+          address: learner.address || '—',
+          dateRegistered: learner.createdAt ? learner.createdAt.toISOString().split('T')[0] : '—',
+          mastered: null,
+          notMastered: null,
+          pending: null,
+          progress: null,
+        };
+      });
+
+      const previewMale = previewItems
+        .filter((l) => l.gender === 'Male')
+        .sort((a, b) => a.fullName.localeCompare(b.fullName));
+      const previewFemale = previewItems
+        .filter((l) => l.gender === 'Female')
+        .sort((a, b) => a.fullName.localeCompare(b.fullName));
+
+      return res.json({
+        success: true,
+        preview: true,
+        meta: {
+          userRole,
+          totalLearners: previewItems.length,
+          totalMale: previewMale.length,
+          totalFemale: previewFemale.length,
+        },
+        male: previewMale,
+        female: previewFemale,
+        all: previewItems,
       });
     }
 
@@ -550,26 +615,38 @@ router.get('/module-progress/learner/:id', authenticate, requireRole(['ADMIN', '
       return res.status(404).json({ error: 'Learner not found' });
     }
 
-    // Role check: Teacher can ONLY view assigned learners matching their authorization
-    const resolvedSy = req.query.schoolYearId ? await resolveSchoolYear(req.query.schoolYearId) : null;
+    // Role check: Teacher can ONLY view assigned learners matching their authorization for the selected school year
+    const resolvedSy = await resolveSchoolYear(req.query.schoolYearId);
     if (req.user.role === 'TEACHER') {
       const currentTeacherId = req.user.profileId;
       const currentUserId = req.user.userId || req.user.id;
-      const teacherCenterId = req.user.teacherProfile?.learningCenterId;
 
-      let isAssigned =
-        learner.assignedTeacherId === currentTeacherId ||
-        learner.assignedTeacherId === currentUserId ||
-        (teacherCenterId && learner.learningCenterId === teacherCenterId && !learner.assignedTeacherId);
-
-      if (!isAssigned) {
-        const histWhere = { learnerId: learner.id, teacherId: currentTeacherId };
-        if (resolvedSy) histWhere.schoolYearId = resolvedSy.id;
-        const histAssign = await prisma.learnerSchoolYearAssignment.findFirst({
-          where: histWhere,
+      let isAssigned = false;
+      if (resolvedSy) {
+        const syAssign = await prisma.learnerSchoolYearAssignment.findFirst({
+          where: {
+            learnerId: learner.id,
+            schoolYearId: resolvedSy.id,
+            teacherId: currentTeacherId,
+          },
           select: { id: true },
         });
-        isAssigned = Boolean(histAssign);
+        isAssigned = Boolean(syAssign);
+
+        if (!isAssigned && resolvedSy.status === 'ACTIVE') {
+          const anyAssignCount = await prisma.learnerSchoolYearAssignment.count({
+            where: { learnerId: learner.id },
+          });
+          if (anyAssignCount === 0) {
+            isAssigned =
+              learner.assignedTeacherId === currentTeacherId ||
+              learner.assignedTeacherId === currentUserId;
+          }
+        }
+      } else {
+        isAssigned =
+          learner.assignedTeacherId === currentTeacherId ||
+          learner.assignedTeacherId === currentUserId;
       }
 
       if (!isAssigned) {

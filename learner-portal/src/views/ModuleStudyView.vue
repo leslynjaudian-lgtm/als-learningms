@@ -1430,6 +1430,14 @@ const props = defineProps({
   moduleId: {
     type: [String, Number],
     default: null
+  },
+  demoMode: {
+    type: Boolean,
+    default: false
+  },
+  demoState: {
+    type: Object,
+    default: null
   }
 });
 
@@ -2124,15 +2132,23 @@ function handleBeforeUnload(e) {
 }
 
 onMounted(() => {
-  window.addEventListener('beforeunload', handleBeforeUnload);
+  if (!props.demoMode) {
+    window.addEventListener('beforeunload', handleBeforeUnload);
+  }
 });
 
 onUnmounted(() => {
-  window.removeEventListener('beforeunload', handleBeforeUnload);
+  if (!props.demoMode) {
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+  }
   revokeLocalPreviewUrls(selectedFiles.value);
 });
 
 onBeforeRouteLeave((to, from, next) => {
+  if (props.demoMode) {
+    next();
+    return;
+  }
   if (allowConfirmedLeave) {
     allowConfirmedLeave = false;
     next();
@@ -3403,7 +3419,39 @@ function resetStudyState() {
   deadlinePassedOverride.value = false;
 }
 
+function applyDemoStudyState() {
+  if (!props.demoMode || !props.demoState) return;
+  const ds = props.demoState;
+  moduleData.value = ds.moduleData || null;
+  rawPreQuestions.value = Array.isArray(ds.preQuestions) ? ds.preQuestions : [];
+  rawPostQuestions.value = Array.isArray(ds.postQuestions) ? ds.postQuestions : [];
+  realPreTest.value = ds.realPreTest || null;
+  realPostTest.value = ds.realPostTest || null;
+  if (ds.progress) {
+    progress.value = { ...progress.value, ...ds.progress };
+  }
+  currentStep.value = ds.currentStep !== undefined ? ds.currentStep : 0;
+  selectedFiles.value = Array.isArray(ds.selectedFiles) ? ds.selectedFiles : [];
+  submissionRecord.value = ds.submissionRecord || null;
+  draftSaved.value = Boolean(ds.draftSaved);
+  showSubmitConfirmModal.value = Boolean(ds.showSubmitConfirmModal);
+  isLoading.value = false;
+  loadError.value = '';
+}
+
+watch(
+  () => props.demoState,
+  () => {
+    if (props.demoMode) applyDemoStudyState();
+  },
+  { deep: true }
+);
+
 async function fetchModuleData() {
+  if (props.demoMode) {
+    applyDemoStudyState();
+    return;
+  }
   if (!effectiveModuleId.value || effectiveModuleId.value === 'ls2-mock-001') {
     router.replace('/modules');
     return;
@@ -3717,7 +3765,9 @@ watch(
 );
 
 onMounted(() => {
-  window.addEventListener('als-learner-session-changed', handleSessionChanged);
+  if (!props.demoMode) {
+    window.addEventListener('als-learner-session-changed', handleSessionChanged);
+  }
   fetchModuleData();
 });
 

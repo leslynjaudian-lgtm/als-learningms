@@ -127,10 +127,14 @@ export async function getTeacherLearnerIdsForSchoolYear(teacherId, schoolYear) {
   });
   const ids = new Set(rows.map((r) => r.learnerId));
 
-  // For ACTIVE school year, also include learners directly assigned on Learner table who may not yet have an assignment row
+  // For ACTIVE school year, also include learners directly assigned on Learner table who do not yet have any SY assignment row
   if (schoolYear.status === 'ACTIVE') {
     const direct = await prisma.learner.findMany({
-      where: { assignedTeacherId: Number(teacherId) },
+      where: {
+        assignedTeacherId: Number(teacherId),
+        isArchived: false,
+        yearAssignments: { none: {} },
+      },
       select: { id: true, status: true },
     });
     for (const l of direct) {

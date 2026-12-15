@@ -267,12 +267,17 @@ import {
   formatNotificationFullDate as formatFullDate,
 } from '../utils/notificationFormat.js';
 
+const props = defineProps({
+  demoMode: { type: Boolean, default: false },
+  demoState: { type: Object, default: null },
+});
+
 const route = useRoute();
 const router = useRouter();
 
 const {
-  notifications,
-  unreadCount,
+  notifications: liveNotifications,
+  unreadCount: liveUnreadCount,
   clearingAll,
   fetchNotifications,
   markAsRead,
@@ -280,6 +285,12 @@ const {
   deleteNotification,
   clearAllNotifications,
 } = useNotifications();
+const notifications = computed(() =>
+  props.demoMode ? (Array.isArray(props.demoState?.notifications) ? props.demoState.notifications : []) : liveNotifications.value
+);
+const unreadCount = computed(() =>
+  props.demoMode ? Number(props.demoState?.unreadCount ?? 1) : liveUnreadCount.value
+);
 const { showToast } = useToast();
 
 const loading = ref(false);
@@ -372,6 +383,10 @@ watch(
 );
 
 async function loadData() {
+  if (props.demoMode) {
+    loading.value = false;
+    return;
+  }
   loading.value = true;
   try {
     await fetchNotifications();

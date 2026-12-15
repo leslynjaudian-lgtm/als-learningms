@@ -206,14 +206,19 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import api from '../api/axios';
 import { formatStrandName } from '../utils/formatStrand.js';
 import { formatLearnerDisplayName } from '../utils/formatLearnerName.js';
 import { useToast } from '../composables/useToast.js';
 
-const stored = localStorage.getItem('als_learner_user');
-const user = ref(stored ? JSON.parse(stored) : {});
+const props = defineProps({
+  demoMode: { type: Boolean, default: false },
+  demoState: { type: Object, default: null },
+});
+
+const stored = props.demoMode ? null : localStorage.getItem('als_learner_user');
+const user = ref(props.demoMode ? (props.demoState?.user || {}) : (stored ? JSON.parse(stored) : {}));
 
 const displayFullName = computed(() => {
   return formatLearnerDisplayName(user.value);
@@ -350,7 +355,19 @@ async function confirmPhotoUpload() {
   }
 }
 
+watch(
+  () => props.demoState,
+  (val) => {
+    if (props.demoMode && val?.user) {
+      user.value = val.user;
+      savedPhoto.value = val.user.profilePhoto || '';
+    }
+  },
+  { deep: true }
+);
+
 onMounted(async () => {
+  if (props.demoMode) return;
   try {
     const res = await api.get('/learners/me');
     if (res.data) {

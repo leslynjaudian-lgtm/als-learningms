@@ -106,6 +106,9 @@ function startBackgroundServices() {
 function startServer(port, retriesLeft = 5) {
   const srv = app.listen(port, '0.0.0.0', () => {
     activeServer = srv;
+    srv.keepAliveTimeout = 5000;
+    srv.headersTimeout = 10000;
+    srv.requestTimeout = 30000;
     console.log(`[ALS Backend] Server running on port ${port}`);
     startBackgroundServices();
   });
@@ -146,7 +149,11 @@ async function gracefulShutdown(signal) {
       stopLocalTranslationService();
     }
     if (activeServer) {
-      await new Promise((resolve) => activeServer.close(() => resolve()));
+      activeServer.closeAllConnections?.();
+      await Promise.race([
+        new Promise((resolve) => activeServer.close(() => resolve())),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
     }
     await prisma.$disconnect();
   } catch (_err) {

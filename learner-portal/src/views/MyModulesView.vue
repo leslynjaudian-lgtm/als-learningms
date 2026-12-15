@@ -141,11 +141,16 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import api from '../api/axios';
 import ModuleThumbnail from '../components/ModuleThumbnail.vue';
 import { formatStrandCode, formatStrandName } from '../utils/formatStrand.js';
 import { stripRichTextToPlain } from '../utils/sanitizeRichText.js';
+
+const props = defineProps({
+  demoMode: { type: Boolean, default: false },
+  demoState: { type: Object, default: null },
+});
 
 const currentFilter = ref('all');
 const rawModules = ref([]);
@@ -250,6 +255,12 @@ function getStatusClass(mod) {
 }
 
 async function loadModules() {
+  if (props.demoMode) {
+    rawModules.value = Array.isArray(props.demoState?.modules) ? props.demoState.modules : [];
+    currentFilter.value = props.demoState?.filter || 'all';
+    loading.value = false;
+    return;
+  }
   loading.value = rawModules.value.length === 0;
   try {
     const modRes = await api.get('/modules');
@@ -267,11 +278,21 @@ function resetModulesState() {
   rawModules.value = [];
 }
 
+watch(
+  () => props.demoState,
+  () => {
+    if (props.demoMode) loadModules();
+  },
+  { deep: true }
+);
+
 onMounted(() => {
   loadModules();
-  window.addEventListener('als-progress-updated', loadModules);
-  window.addEventListener('als-learner-session-changed', resetModulesState);
-  window.addEventListener('focus', loadModules);
+  if (!props.demoMode) {
+    window.addEventListener('als-progress-updated', loadModules);
+    window.addEventListener('als-learner-session-changed', resetModulesState);
+    window.addEventListener('focus', loadModules);
+  }
 });
 
 onUnmounted(() => {

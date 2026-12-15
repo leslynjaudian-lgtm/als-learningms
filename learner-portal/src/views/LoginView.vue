@@ -298,6 +298,8 @@ async function handleLogin() {
       step.value = 'lrn';
       lrn.value = '';
       loginError.value = '';
+    } else if (err.code === 'ECONNABORTED' || /timeout/i.test(err.message || '')) {
+      loginError.value = 'The login request timed out. Please verify the backend server is responsive and try again.';
     } else if (err.message === 'Network Error' || !err.response) {
       loginError.value = 'Cannot connect to the backend server. Please check your internet connection or verify the server is running.';
     } else if (err.response.status >= 500) {

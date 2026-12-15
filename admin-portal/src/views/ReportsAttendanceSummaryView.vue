@@ -174,7 +174,7 @@
         <div class="report-status-banner print-hidden">
           <div v-if="!reportGenerated" class="status-pill status-blank">
             <span class="status-badge-dot"></span>
-            <span class="status-badge-text">Blank Template Preview</span>
+            <span class="status-badge-text">Learner List Preview</span>
             <span class="status-badge-hint">— Select filters above and click Generate Report</span>
           </div>
           <div v-else-if="learnerAggregates.length === 0" class="status-pill status-empty">
@@ -185,7 +185,7 @@
           <div v-else class="status-pill status-ready">
             <span class="status-badge-dot success"></span>
             <span class="status-badge-text">Report Generated</span>
-            <span class="status-badge-hint">— {{ learnerAggregates.length }} learner(s) loaded</span>
+            <span class="status-badge-hint">— {{ learnerAggregates.length }} record(s) loaded</span>
           </div>
         </div>
 
@@ -226,39 +226,93 @@
               </tr>
             </thead>
 
-            <!-- BLANK TEMPLATE PREVIEW BODY (Before Generate Report) -->
+            <!-- LEARNER LIST PREVIEW BODY (Before Generate Report) -->
             <tbody v-if="!reportGenerated">
-              <!-- Male Section Header -->
-              <tr class="gender-section-header section-divider-row">
-                <td colspan="8" class="section-divider-cell print-visible-span">Male</td>
+              <tr v-if="loadingLearners" class="empty-notice-row print-hidden">
+                <td colspan="8" class="cell-center empty-notice-cell">
+                  <div class="empty-notice-content">
+                    <span>Loading eligible learners...</span>
+                  </div>
+                </td>
               </tr>
-              <!-- Blank rows for Male -->
-              <tr v-for="n in 5" :key="'blank-male-' + n" class="blank-row empty-line-row">
-                <td class="cell-center cell-no">&nbsp;</td>
-                <td class="cell-name">&nbsp;</td>
-                <td class="cell-center">&nbsp;</td>
-                <td class="cell-center">&nbsp;</td>
-                <td class="cell-center">&nbsp;</td>
-                <td class="cell-center">&nbsp;</td>
-                <td class="cell-center">&nbsp;</td>
-                <td class="cell-center print-hidden">&nbsp;</td>
+              <tr v-else-if="previewMaleLearners.length === 0 && previewFemaleLearners.length === 0" class="empty-notice-row print-hidden">
+                <td colspan="8" class="cell-center empty-notice-cell">
+                  <div class="empty-notice-content">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                    </svg>
+                    <span>No eligible learners found for the selected filters.</span>
+                  </div>
+                </td>
               </tr>
 
-              <!-- Female Section Header -->
-              <tr class="gender-section-header section-divider-row">
-                <td colspan="8" class="section-divider-cell print-visible-span">Female</td>
-              </tr>
-              <!-- Blank rows for Female -->
-              <tr v-for="n in 5" :key="'blank-female-' + n" class="blank-row empty-line-row">
-                <td class="cell-center cell-no">&nbsp;</td>
-                <td class="cell-name">&nbsp;</td>
-                <td class="cell-center">&nbsp;</td>
-                <td class="cell-center">&nbsp;</td>
-                <td class="cell-center">&nbsp;</td>
-                <td class="cell-center">&nbsp;</td>
-                <td class="cell-center">&nbsp;</td>
-                <td class="cell-center print-hidden">&nbsp;</td>
-              </tr>
+              <template v-else>
+                <tr class="gender-section-header section-divider-row">
+                  <td colspan="8" class="section-divider-cell print-visible-span">Male</td>
+                </tr>
+                <tr v-for="(item, idx) in previewMaleLearners" :key="'preview-male-' + (item.id || idx)" class="data-row">
+                  <td class="cell-center cell-no">{{ idx + 1 }}.</td>
+                  <td class="cell-name">
+                    <div class="learner-name-cell">
+                      <button
+                        type="button"
+                        class="person-icon-btn btn-learner-person-icon no-print"
+                        title="View"
+                        aria-label="View Learner Information"
+                        @click="openLearnerInfoModal(item)"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                          <circle cx="12" cy="7" r="4"/>
+                        </svg>
+                      </button>
+                      <span class="learner-name-text">{{ formatLearnerFullName(item) }}</span>
+                    </div>
+                  </td>
+                  <td class="cell-center">{{ item.learningCenter || '—' }}</td>
+                  <td class="cell-center cell-level">{{ formatLearnerLevel(item.level || item.programLevel) }}</td>
+                  <td class="cell-center cell-stat">—</td>
+                  <td class="cell-center cell-stat">—</td>
+                  <td class="cell-center cell-rate">—</td>
+                  <td class="cell-center cell-actions print-hidden">—</td>
+                </tr>
+                <tr v-if="previewMaleLearners.length === 0 && previewFemaleLearners.length > 0" class="empty-group-row">
+                  <td colspan="8" class="text-muted-center print-visible-span">No male learners found for the selected criteria.</td>
+                </tr>
+
+                <tr class="gender-section-header section-divider-row">
+                  <td colspan="8" class="section-divider-cell print-visible-span">Female</td>
+                </tr>
+                <tr v-for="(item, idx) in previewFemaleLearners" :key="'preview-female-' + (item.id || idx)" class="data-row">
+                  <td class="cell-center cell-no">{{ idx + 1 }}.</td>
+                  <td class="cell-name">
+                    <div class="learner-name-cell">
+                      <button
+                        type="button"
+                        class="person-icon-btn btn-learner-person-icon no-print"
+                        title="View"
+                        aria-label="View Learner Information"
+                        @click="openLearnerInfoModal(item)"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                          <circle cx="12" cy="7" r="4"/>
+                        </svg>
+                      </button>
+                      <span class="learner-name-text">{{ formatLearnerFullName(item) }}</span>
+                    </div>
+                  </td>
+                  <td class="cell-center">{{ item.learningCenter || '—' }}</td>
+                  <td class="cell-center cell-level">{{ formatLearnerLevel(item.level || item.programLevel) }}</td>
+                  <td class="cell-center cell-stat">—</td>
+                  <td class="cell-center cell-stat">—</td>
+                  <td class="cell-center cell-rate">—</td>
+                  <td class="cell-center cell-actions print-hidden">—</td>
+                </tr>
+                <tr v-if="previewFemaleLearners.length === 0 && previewMaleLearners.length > 0" class="empty-group-row">
+                  <td colspan="8" class="text-muted-center print-visible-span">No female learners found for the selected criteria.</td>
+                </tr>
+              </template>
             </tbody>
 
             <!-- GENERATED REPORT BODY (After Generate Report) -->
@@ -588,6 +642,7 @@ const reportContentRef = ref(null);
 
 const reportGenerated = ref(false);
 const loadingReport = ref(false);
+const loadingLearners = ref(false);
 
 const pdfFilename = computed(() => {
   const dateStr = new Date().toISOString().split('T')[0];
@@ -625,10 +680,13 @@ function onSchoolYearChange() {
   selectedLevel.value = '';
   selectedTeacher.value = '';
   selectedLearnerName.value = '';
+  reportGenerated.value = false;
+  rawAttendanceLogs.value = [];
   loadData();
 }
 
 async function loadData() {
+  loadingLearners.value = true;
   try {
     const syParams = selectedSchoolYearId.value ? { schoolYearId: selectedSchoolYearId.value } : {};
     const [centersRes, teachersRes, learnersRes, attData] = await Promise.all([
@@ -644,6 +702,8 @@ async function loadData() {
     dashboardAttendanceLogs.value = Array.isArray(attData) ? attData : [];
   } catch (err) {
     console.error('Error loading attendance summary dashboard data:', err);
+  } finally {
+    loadingLearners.value = false;
   }
 }
 
@@ -969,6 +1029,28 @@ const learnerAggregates = computed(() => {
   });
 
   return rows;
+});
+
+// Preview learners (sorted by Last Name, First Name, Middle Name, respecting filters)
+const previewFilteredLearners = computed(() => {
+  return filteredLearnersList.value.filter((l) => {
+    if (selectedLearnerName.value && formatLearnerFullName(l) !== selectedLearnerName.value) {
+      return false;
+    }
+    return true;
+  });
+});
+
+const previewMaleLearners = computed(() => {
+  return previewFilteredLearners.value
+    .filter((l) => getLearnerGender(l) === 'Male')
+    .sort((a, b) => formatLearnerFullName(a).localeCompare(formatLearnerFullName(b)));
+});
+
+const previewFemaleLearners = computed(() => {
+  return previewFilteredLearners.value
+    .filter((l) => getLearnerGender(l) === 'Female')
+    .sort((a, b) => formatLearnerFullName(a).localeCompare(formatLearnerFullName(b)));
 });
 
 // Group by Male and Female

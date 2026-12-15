@@ -1,334 +1,801 @@
 <template>
   <div class="help-page">
-    <div class="help-header">
-      <button type="button" class="help-back-btn" @click="$router.back()" aria-label="Balik">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="19" y1="12" x2="5" y2="12"/>
-          <polyline points="12 19 5 12 12 5"/>
-        </svg>
-      </button>
-      <div>
-        <h1 class="help-title">Help / Guide</h1>
-        <p class="help-subtitle">Unsaon paggamit sa ALS LMS Learner Portal</p>
-      </div>
-    </div>
-
-    <div class="help-steps-list">
-      <div class="help-card">
-        <div class="help-step-num">1</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Pilia ang Module</h2>
-          <p class="help-step-desc">
-            Adto sa <strong>New Learning Modules</strong> sa <strong>Home</strong>. Pindota ang <strong>Start</strong> o <strong>Continue</strong> kung gusto nimo sugdan o ipadayon ang module, o pindota ang <strong>View All</strong>. Pwede pud ka moadto sa <strong>Modules</strong> sa ubos sa screen o sa <strong>My Learning Modules</strong> sa <strong>Home</strong> para makita ang imong mga module.
-          </p>
+    <!-- LANDING PAGE -->
+    <template v-if="mode === 'landing'">
+      <div class="help-header">
+        <button type="button" class="help-back-btn" @click="$router.back()" aria-label="Back">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="19" y1="12" x2="5" y2="12"/>
+            <polyline points="12 19 5 12 12 5"/>
+          </svg>
+        </button>
+        <div>
+          <h1 class="help-title">Help / Guide</h1>
+          <p class="help-subtitle">Step-by-step visual guide sa ALS LMS</p>
         </div>
       </div>
 
-      <div class="help-card">
-        <div class="help-step-num">2</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Gamita ang Module Filters</h2>
-          <p class="help-step-desc">
-            Sa <strong>My Learning Modules</strong>, pwede nimo gamiton ang mga filters:<br />
-            &bull; <strong>All</strong> – Tanan nimong modules.<br />
-            &bull; <strong>Not Started</strong> – Wala pa nimo nasugdan.<br />
-            &bull; <strong>In Progress</strong> – Wala pa nimo nahuman.<br />
-            &bull; <strong>Completed</strong> – Nahuman na nimo.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">3</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Basaha ang Instructions</h2>
-          <p class="help-step-desc">
-            Pindota ang module nga gusto nimong tun-an. Basaha ang instructions ug tan-awa ang <strong>Start Date</strong> ug <strong>Deadline</strong>. Kung gusto nimo nga Bisaya ang instructions, pindota ang <strong>Translate to Bisaya</strong>. Makita pud nimo sa <strong>Your Progress</strong> kung pila na ka percent ang imong nahuman.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">4</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Answer ang Pre-Test</h2>
-          <p class="help-step-desc">
-            Sa <strong>Your Learning Activities</strong>, adto sa <strong>Step 1: Pre-Test (Let's See What You Already Know)</strong> ug pindota ang <strong>Start Pre-Test</strong>. Pilia ang imong tubag ug pindota ang <strong>Ipasa ang Tubag</strong>, dayon pindota ang <strong>Sunod nga Pangutana</strong> o <strong>Tan-awa ang Resulta</strong>.
-          </p>
-          <p class="help-step-desc" style="margin-top: 0.4rem;">
-            Kinahanglan nimo mahuman ang Pre-Test bago ma-open ang module. Kung <strong>Completed</strong> na kini, pindota ang <strong>View Results</strong> para makita ang imong score ug answers (pwede pud nimo pindoton ang <strong>View Answers</strong> ug <strong>Translate to Bisaya</strong>).
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">5</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Basaha ang Module</h2>
-          <p class="help-step-desc">
-            Adto sa <strong>Step 2: Read the Module</strong> ug pindota ang <strong>Read Module</strong> (o <strong>Continue Reading</strong>). Basaha ug sabta ang lesson gamit ang <strong>I-scroll Pababa</strong> o <strong>I-swipe Pakilid</strong>. Pwede pud nimo gamiton ang zoom controls (sa mobile naa sa <strong>Dugang nga Opsyon</strong>) ug ang <strong>Full Screen</strong> button, o i-tap ang screen aron matago o makita ang mga controls.
-          </p>
-          <p class="help-step-desc" style="margin-top: 0.4rem;">
-            Kung gusto nimo basahon pag-usab ang module nga <strong>Completed</strong> na nimo, pindota ang <strong>Read Again</strong>.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">6</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">I-download ang Module</h2>
-          <p class="help-step-desc">
-            Kung gusto nimo basahon ang module bisan walay internet, pindota ang download icon nga naay <strong>I-download ang Module</strong> sa taas nga tuo sa PDF viewer. Kinahanglan og internet sa pag-download. Human ma-download, pwede na nimo basahon ang PDF sa imong cellphone bisan walay data.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">7</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Answer ang Post-Test</h2>
-          <p class="help-step-desc">
-            Human nimo mabasa ang module, pindota ang <strong>Padayon sa Post-Test</strong> sa ubos sa PDF viewer o adto sa <strong>Step 3: Post-Test (What Have You Learned?)</strong> ug pindota ang <strong>Start Post-Test</strong>. Basaha ang mga questions, pilia ang imong tubag, ug pindota ang <strong>Ipasa ang Tubag</strong> hangtod mahuman.
-          </p>
-          <p class="help-step-desc" style="margin-top: 0.4rem;">
-            Kung <strong>Completed</strong> na ang Post-Test, pindota ang <strong>View Results</strong> para makita ang imong score ug answers.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">8</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Submit ang Activity</h2>
-          <p class="help-step-desc">
-            Adto sa <strong>Step 4: Submit Your Activity</strong> ug pindota ang <strong>Submit Activity</strong>. Pindota ang <strong>Upload File</strong> nga kahon aron mopili og klaro nga picture sa imong answers (JPG, JPEG, o PNG, hangtod 15MB matag file).
-          </p>
-          <p class="help-step-desc" style="margin-top: 0.4rem;">
-            Siguroha nga klaro ug sakto ang file nga imong i-submit, dayon pindota ang <strong>I-submit</strong> ug kumpirmaha pinaagi sa pagpindot og balik sa <strong>I-submit</strong>.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">9</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Tan-awa o Ilisi ang Submitted File</h2>
-          <p class="help-step-desc">
-            Pwede nimo tan-awon ang imong submitted activity pinaagi sa pagpindot sa <strong>View Submission</strong> ug pag-tap sa file ubos sa <strong>Submitted Files</strong>.
-          </p>
-          <p class="help-step-desc" style="margin-top: 0.4rem;">
-            Kung sayop o kulang ang file (ug wala pa ma-check sa teacher o wala pa molapas ang deadline), pindota ang <strong>I-Unsubmit</strong> ug kumpirmaha. Human niini, pwede nimo tangtangon ang file pinaagi sa pula nga <strong>X</strong> ug <strong>Delete</strong>, magdugang og bag-ong file sa <strong>Upload File</strong>, dayon pindota og balik ang <strong>I-submit</strong>.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">10</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title help-step-title-with-icon">
-            <span>Bantayi ang Deadline</span>
-            <svg class="help-deadline-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="8" x2="12" y2="12"/>
-              <line x1="12" y1="16" x2="12.01" y2="16"/>
-            </svg>
-          </h2>
-          <p class="help-step-desc">
-            Tan-awa kanunay ang <strong>Deadline</strong> sa imong module ug sa <strong>Step 4: Submit Your Activity</strong>. Siguroha nga ma-submit nimo ang imong activity sa dili pa matapos ang deadline.
-          </p>
-          <p class="help-step-desc" style="margin-top: 0.4rem;">
-            Kung <strong>Submission Closed</strong> na (lapas sa deadline) o <strong>Reviewed by Teacher</strong> na, dili na ka maka-upload, maka-<strong>I-Unsubmit</strong>, o maka-<strong>Delete</strong> og file, gawas na lang kung gihatagan ka og extension sa imong teacher. Ang mga file nga napasa na pwede gihapon nimo tan-awon.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">11</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Tan-awa ang Notifications</h2>
-          <p class="help-step-desc">
-            Pindota ang bell icon sa taas sa screen o ang <strong>Notifications</strong> sa <strong>Home</strong> (under sa <strong>Options</strong>) para makita ang mga bag-ong updates ug announcements gikan sa imong teacher o admin. I-tap ang notification para mabasa ang detalye.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">12</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Tan-awa ang My Profile</h2>
-          <p class="help-step-desc">
-            Pindota ang imong profile picture sa taas sa screen, dayon pilia ang <strong>My Profile</strong>. Pwede pud nimo kini makita pinaagi sa <strong>More</strong> sa ubos sa screen. Dinhi nimo makita ang imong Full Name, LRN, Learning Center, Teacher, ALS Level, ug Learning Strand, ug pwede ka mag-<strong>Add Photo</strong> o <strong>Change Photo</strong> dayon <strong>Save Photo</strong>.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">13</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Gamita ang More</h2>
-          <p class="help-step-desc">
-            Pindota ang <strong>More</strong> sa ubos sa screen para makita ang ubang options:<br />
-            &bull; <strong>Home</strong><br />
-            &bull; <strong>My Learning Modules</strong><br />
-            &bull; <strong>My Schedule</strong> – Makita dinhi ang imong mga learning session ug schedule sa imong learning modules.<br />
-            &bull; <strong>Notifications</strong><br />
-            &bull; <strong>My Profile</strong><br />
-            &bull; <strong>Help / Guide</strong><br />
-            &bull; <strong>Logout</strong>
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card">
-        <div class="help-step-num">14</div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Pag-logout</h2>
-          <p class="help-step-desc">
-            Kung human na ka sa paggamit sa ALS LMS, pindota ang imong profile picture sa taas o ang <strong>More</strong> sa ubos. Dayon, pindota ang <strong>Logout</strong> ug pindota ang <strong>Oo, mag-logout ko</strong> aron makagawas sa imong account.
-          </p>
-        </div>
-      </div>
-
-      <div class="help-card help-card-teacher">
-        <div class="help-teacher-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/>
-            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-            <line x1="12" y1="17" x2="12.01" y2="17"/>
+      <section class="guide-hero-card">
+        <div class="guide-hero-illustration" aria-hidden="true">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#165dfc" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z" />
+            <path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z" />
+            <circle cx="18" cy="18" r="3" fill="#eff6ff" />
           </svg>
         </div>
-        <div class="help-step-body">
-          <h2 class="help-step-title">Need Help?</h2>
-          <p class="help-step-desc">
-            Kung naa kay questions o naglisod ka sa paggamit sa ALS LMS, pwede ka mangayo og tabang sa imong <strong>ALS Teacher</strong>.
-          </p>
+
+        <h2 class="guide-hero-heading">Learn How to Use ALS LMS</h2>
+        <p class="guide-hero-desc">
+          Sunda lang ang step-by-step guide para mas sayon nimo magamit ang ALS LMS.
+        </p>
+
+        <button type="button" class="btn-start-guide" @click="startGuide">
+          <span>Start Guide</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="5" y1="12" x2="19" y2="12"/>
+            <polyline points="12 5 19 12 12 19"/>
+          </svg>
+        </button>
+      </section>
+    </template>
+
+    <!-- INTERACTIVE VISUAL WALKTHROUGH -->
+    <template v-else-if="mode === 'tutorial'">
+      <div class="tutorial-shell">
+        <div class="tutorial-top-bar">
+          <div class="tutorial-step-meta">
+            <span class="tutorial-step-counter">Step {{ currentStepIndex + 1 }} of {{ tutorialSteps.length }}</span>
+          </div>
+          <div class="tutorial-top-actions">
+            <button type="button" class="btn-skip-guide" @click="exitToLanding">
+              Skip Guide
+            </button>
+            <button type="button" class="btn-close-guide" aria-label="Close Guide" @click="exitToLanding">
+              &times;
+            </button>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="tutorial-progress-track" role="progressbar" :aria-valuenow="progressPercent" aria-valuemin="0" aria-valuemax="100">
+          <div class="tutorial-progress-fill" :style="{ width: `${progressPercent}%` }"></div>
+        </div>
+
+        <!-- Instruction Card (Consistent Height) -->
+        <Transition name="step-fade" mode="out-in">
+          <div :key="currentStep.key" class="tutorial-instruction-card">
+            <h2 class="tutorial-step-title">{{ currentStep.title }}</h2>
+            <p class="tutorial-step-desc">{{ currentStep.description }}</p>
+          </div>
+        </Transition>
+
+        <!-- Uniform Visual Preview Container (No Internal Scrollbars) -->
+        <HelpTutorialPreview
+          :active-view="currentStep.activeView"
+          :demo-state="currentStep.demoState"
+          :target-selector="currentStep.targetSelector"
+          :pointer-label="currentStep.pointerLabel"
+        />
+
+        <!-- Bottom Tutorial Navigation -->
+        <div class="tutorial-nav-footer">
+          <button
+            type="button"
+            class="btn-tutorial-back"
+            :disabled="currentStepIndex === 0"
+            @click="prevStep"
+          >
+            Back
+          </button>
+          <button
+            type="button"
+            class="btn-tutorial-next"
+            @click="nextStep"
+          >
+            {{ isLastStep ? 'Finish' : 'Next' }}
+          </button>
         </div>
       </div>
-    </div>
+    </template>
+
+    <!-- COMPLETION SCREEN -->
+    <template v-else>
+      <section class="guide-complete-card">
+        <div class="complete-icon-circle" aria-hidden="true">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+            <polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+        </div>
+        <h2 class="guide-hero-heading">Guide Completed!</h2>
+        <p class="guide-hero-desc">
+          Nahuman na nimo ang guide! Pwede ra nimo balikon ang guide anytime kung naa kay nakalimtan.
+        </p>
+        <div class="complete-actions">
+          <button type="button" class="btn-restart-guide" @click="startGuide">
+            Restart Guide
+          </button>
+          <button type="button" class="btn-back-home" @click="$router.push('/home')">
+            Back to Home
+          </button>
+        </div>
+      </section>
+    </template>
   </div>
 </template>
 
+<script setup>
+import { ref, computed } from 'vue';
+import HelpTutorialPreview from '../components/HelpTutorialPreview.vue';
+
+const mode = ref('landing'); // 'landing' | 'tutorial' | 'completed'
+const currentStepIndex = ref(0);
+
+function addDaysIso(days) {
+  const d = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  return d.toISOString().split('T')[0];
+}
+
+const activeStartDate = addDaysIso(-5);
+const activeFutureDeadline = addDaysIso(14);
+const upcomingSessionDate = addDaysIso(3);
+
+const sampleUser = {
+  id: 999,
+  firstName: 'Juan',
+  lastName: 'Dela Cruz',
+  fullName: 'Juan Dela Cruz',
+  name: 'Juan Dela Cruz',
+  role: 'LEARNER',
+  lrn: '123456789012',
+  learningCenter: 'Poblacion CLC',
+  teacher: 'Ms. Maria Santos',
+  program: 'A&E Elementary',
+  strand: 'LS2 — Scientific Literacy and Critical Thinking Skills',
+  status: 'Active',
+};
+
+const samplePreQuestions = [
+  {
+    id: 9001,
+    questionText: 'Unsa ang pinaka-importanteng buhaton sa dili pa mokaon?',
+    options: [
+      { id: 1, optionText: 'Manghugas og kamot gamit ang sabon ug tubig', isCorrect: true },
+      { id: 2, optionText: 'Matulog dayon', isCorrect: false },
+      { id: 3, optionText: 'Magdula sa gawas', isCorrect: false },
+    ],
+  },
+];
+
+const samplePostQuestions = [
+  {
+    id: 9002,
+    questionText: 'Pila ka segundo ang rekomendado nga paghugas sa kamot?',
+    options: [
+      { id: 4, optionText: 'Labing menos 20 ka segundo', isCorrect: true },
+      { id: 5, optionText: '2 ka segundo', isCorrect: false },
+      { id: 6, optionText: '1 ka minuto nga walay sabon', isCorrect: false },
+    ],
+  },
+];
+
+const sampleModule = {
+  id: 999,
+  code: 'LS2',
+  title: 'Healthy Habits & Hygiene',
+  strand: 'LS2 — Scientific Literacy and Critical Thinking Skills',
+  learningArea: { code: 'LS2', name: 'Scientific Literacy and Critical Thinking Skills' },
+  instructions: 'Basaha ang learning module ug tubaga ang Pre-Test, Post-Test, ug Activity.',
+  dateStarted: activeStartDate,
+  dateEnded: activeFutureDeadline,
+  dueDate: activeFutureDeadline,
+  fileUrl: '/modules/animals-love-them-and-care-for-them.pdf',
+  status: 'PUBLISHED',
+  progress: 25,
+  assessments: [
+    { id: 8001, type: 'PRE_TEST', questions: samplePreQuestions, attempts: [] },
+    { id: 8002, type: 'POST_TEST', questions: samplePostQuestions, attempts: [] },
+  ],
+};
+
+const expiredModule = {
+  ...sampleModule,
+  dateStarted: '2026-01-01',
+  dateEnded: '2026-01-15',
+  dueDate: '2026-01-15',
+  isSubmissionClosed: true,
+};
+
+const sampleSession = {
+  id: 501,
+  title: 'Face-to-Face Coaching: LS2 Hygiene',
+  activityType: 'Learning Session',
+  description: 'Paghisgot sa Healthy Habits & Hygiene ug checking sa outputs.',
+  venue: 'Poblacion CLC',
+  date: upcomingSessionDate,
+  startDate: upcomingSessionDate,
+  endDate: upcomingSessionDate,
+  startTime: '09:00',
+  endTime: '11:00',
+  status: 'UPCOMING',
+};
+
+const sampleAttachedFile = {
+  id: 'demo-file-1',
+  name: 'Activity_01.jpg',
+  fileName: 'Activity_01.jpg',
+  size: 1258291,
+  isUploaded: false,
+  isImage: false,
+};
+
+function makeStudyState(overrides = {}) {
+  return {
+    moduleData: sampleModule,
+    preQuestions: samplePreQuestions,
+    postQuestions: samplePostQuestions,
+    realPreTest: sampleModule.assessments[0],
+    realPostTest: sampleModule.assessments[1],
+    currentStep: 0,
+    progress: {
+      currentStep: 0,
+      preTestCompleted: false,
+      readingCompleted: false,
+      postTestCompleted: false,
+      activitySubmitted: false,
+      pdfCurrentPage: 1,
+      pdfViewMode: 'long',
+      pagesRead: [],
+    },
+    selectedFiles: [],
+    submissionRecord: null,
+    draftSaved: false,
+    showSubmitConfirmModal: false,
+    ...overrides,
+  };
+}
+
+const tutorialSteps = [
+  {
+    key: 'home-options',
+    activeView: 'dashboard',
+    targetSelector: '.quick-access-grid .quick-access-card:first-child',
+    pointerLabel: 'Click My Learning Modules',
+    title: 'Home Page ug Options',
+    description:
+      'Diri sa Home makita nimo ang imong mga options. I-click ang My Learning Modules para makita imong mga modules.',
+    demoState: { user: sampleUser, modules: [sampleModule], sessions: [sampleSession], schoolYearName: '2025–2026', unreadCount: 2 },
+  },
+  {
+    key: 'home-modules',
+    activeView: 'dashboard',
+    targetSelector: '.new-modules-section .module-action-btn, .new-modules-section .learner-card',
+    pointerLabel: 'Click Start o Continue',
+    title: 'New Learning Modules',
+    description:
+      'Sa Home, makita pud nimo ang Upcoming Schedule ug New Learning Modules. I-click ang Start para sugdan dayon ang module.',
+    demoState: { user: sampleUser, modules: [sampleModule], sessions: [sampleSession], schoolYearName: '2025–2026', unreadCount: 2 },
+  },
+  {
+    key: 'my-modules',
+    activeView: 'modules',
+    targetSelector: '.filter-row',
+    pointerLabel: 'Gamita ang filters',
+    title: 'My Learning Modules',
+    description:
+      'Gamita ang All, Not Started, In Progress, o Completed para dali nimo makita imong mga modules.',
+    demoState: { modules: [sampleModule], filter: 'all' },
+  },
+  {
+    key: 'module-instructions',
+    activeView: 'study',
+    targetSelector: '.translate-action-row',
+    pointerLabel: 'Click Translate to Bisaya',
+    title: 'Instructions ug Dates',
+    description:
+      'Basaha ang instructions ug bantayi ang Start Date ug Deadline. I-click ang Translate to Bisaya kung gusto nimo nga Bisaya ang instructions.',
+    demoState: makeStudyState({ currentStep: 0 }),
+  },
+  {
+    key: 'step1-pretest',
+    activeView: 'study',
+    targetSelector: '.activity-card:nth-of-type(1) button',
+    pointerLabel: 'Click Start Pre-Test',
+    title: 'Step 1: Pre-Test',
+    description:
+      'Answer first ang Pre-Test para ma-open ang learning module. I-click ang Start Pre-Test para makasugod.',
+    demoState: makeStudyState({ currentStep: 0 }),
+  },
+  {
+    key: 'answer-pretest',
+    activeView: 'study',
+    targetSelector: '.question-card, .step-content-card',
+    pointerLabel: 'Click Ipasa ang Tubag',
+    title: 'Pag-answer sa Pre-Test',
+    description:
+      'Pilia ang imong tubag ug i-click ang Ipasa ang Tubag. I-click ang Sunod nga Pangutana hangtod mahuman.',
+    demoState: makeStudyState({ currentStep: 1 }),
+  },
+  {
+    key: 'step2-read',
+    activeView: 'study',
+    targetSelector: '.activity-card:nth-of-type(2) button',
+    pointerLabel: 'Click Read the Module',
+    title: 'Step 2: Read the Learning Module',
+    description:
+      'Human sa Pre-Test, ma-open na ang Step 2. I-click ang Read the Module para mabasa ang lesson.',
+    demoState: makeStudyState({
+      currentStep: 0,
+      progress: { currentStep: 0, preTestCompleted: true, preTestScore: 1, preTestTotal: 1, readingCompleted: false, postTestCompleted: false, activitySubmitted: false, pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [] },
+    }),
+  },
+  {
+    key: 'pdf-reader',
+    activeView: 'study',
+    targetSelector: '.viewer-top-bar, .step-reader-wrapper',
+    pointerLabel: 'Basaha o I-download',
+    title: 'Learning Module Reader',
+    description:
+      'Gamita ang I-scroll Pababa o I-swipe Pakilid. I-tap ang word para sa Bisaya meaning ug audio, o i-click ang I-download ang Module.',
+    demoState: makeStudyState({
+      currentStep: 2,
+      progress: { currentStep: 2, preTestCompleted: true, readingCompleted: false, postTestCompleted: false, activitySubmitted: false, pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [1] },
+    }),
+  },
+  {
+    key: 'step3-posttest',
+    activeView: 'study',
+    targetSelector: '.activity-card:nth-of-type(3) button',
+    pointerLabel: 'Click Start Post-Test',
+    title: 'Step 3: Post-Test',
+    description:
+      'Pagkahuman og basa sa module, adto sa Step 3 ug i-click ang Start Post-Test para masulayan imong nakat-unan.',
+    demoState: makeStudyState({
+      currentStep: 0,
+      progress: { currentStep: 0, preTestCompleted: true, readingCompleted: true, postTestCompleted: false, activitySubmitted: false, pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [1] },
+    }),
+  },
+  {
+    key: 'step4-submit-btn',
+    activeView: 'study',
+    targetSelector: '.activity-card:nth-of-type(4) button',
+    pointerLabel: 'Click Submit Activity',
+    title: 'Step 4: Submit Your Activity',
+    description:
+      'Pagkahuman sa Post-Test, i-click ang Submit Activity sa Step 4 para ma-upload ug ma-submit imong output.',
+    demoState: makeStudyState({
+      currentStep: 0,
+      progress: { currentStep: 0, preTestCompleted: true, readingCompleted: true, postTestCompleted: true, postTestScore: 1, postTestTotal: 1, activitySubmitted: false, pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [1] },
+    }),
+  },
+  {
+    key: 'attach-file',
+    activeView: 'study',
+    targetSelector: '.dropzone-box',
+    pointerLabel: 'Click Upload File',
+    title: 'Attach File',
+    description:
+      'I-click ang Upload File para maka-attach ka sa klaro nga picture sa imong output.',
+    demoState: makeStudyState({
+      currentStep: 4,
+      progress: { currentStep: 4, preTestCompleted: true, readingCompleted: true, postTestCompleted: true, activitySubmitted: false, pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [1] },
+      selectedFiles: [],
+    }),
+  },
+  {
+    key: 'remove-file',
+    activeView: 'study',
+    targetSelector: '.file-delete-x-btn',
+    pointerLabel: 'Click X para tangtangon',
+    title: 'Remove File',
+    description:
+      'I-click ang X kung gusto nimo tangtangon ang attached file.',
+    demoState: makeStudyState({
+      currentStep: 4,
+      progress: { currentStep: 4, preTestCompleted: true, readingCompleted: true, postTestCompleted: true, activitySubmitted: false, pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [1] },
+      selectedFiles: [sampleAttachedFile],
+      draftSaved: true,
+    }),
+  },
+  {
+    key: 'save-draft',
+    activeView: 'study',
+    targetSelector: '.draft-saved-badge, .file-item-card',
+    pointerLabel: 'Draft saved',
+    title: 'Save Draft',
+    description:
+      'Kung mugawas ka nga wala pa na-submit imong activity, ma-save ra gihapon imong attached file.',
+    demoState: makeStudyState({
+      currentStep: 4,
+      progress: { currentStep: 4, preTestCompleted: true, readingCompleted: true, postTestCompleted: true, activitySubmitted: false, pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [1] },
+      selectedFiles: [sampleAttachedFile],
+      draftSaved: true,
+    }),
+  },
+  {
+    key: 'submit-confirm',
+    activeView: 'study',
+    targetSelector: '.submit-activities-btn',
+    pointerLabel: 'Click I-submit',
+    title: 'Submit Activity',
+    description:
+      'I-click ang I-submit kung ready na imong output, dayon kumpirmaha para ma-send sa imong teacher.',
+    demoState: makeStudyState({
+      currentStep: 4,
+      progress: { currentStep: 4, preTestCompleted: true, readingCompleted: true, postTestCompleted: true, activitySubmitted: false, pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [1] },
+      selectedFiles: [sampleAttachedFile],
+      draftSaved: true,
+    }),
+  },
+  {
+    key: 'submission-status',
+    activeView: 'study',
+    targetSelector: '.sent-success-banner, .btn-unsubmit-outline',
+    pointerLabel: 'Submitted / I-Unsubmit',
+    title: 'Submission Status ug I-Unsubmit',
+    description:
+      'Diri nimo makita kung na-submit na imong activity. Kung gusto nimo ilisan ang file ug wala pa ma-check sa teacher, i-click ang I-Unsubmit.',
+    demoState: makeStudyState({
+      currentStep: 4,
+      progress: { currentStep: 4, preTestCompleted: true, readingCompleted: true, postTestCompleted: true, activitySubmitted: true, pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [1] },
+      selectedFiles: [{ ...sampleAttachedFile, isUploaded: true, status: 'SUBMITTED' }],
+      submissionRecord: { id: 7001, status: 'SUBMITTED', submittedAt: new Date().toISOString(), fileName: 'Activity_01.jpg' },
+    }),
+  },
+  {
+    key: 'teacher-reviewed',
+    activeView: 'study',
+    targetSelector: '.review-finalized-banner',
+    pointerLabel: 'Nahuman na ang Pag-check',
+    title: 'Teacher Review',
+    description:
+      'Kung na-check na sa teacher imong output, makita nimo kini dinhi ug dili na mailisan ang file.',
+    demoState: makeStudyState({
+      currentStep: 4,
+      progress: { currentStep: 4, preTestCompleted: true, readingCompleted: true, postTestCompleted: true, activitySubmitted: true, masteryStatus: 'MASTERED', pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [1] },
+      selectedFiles: [{ ...sampleAttachedFile, isUploaded: true, status: 'APPROVED' }],
+      submissionRecord: { id: 7001, status: 'APPROVED', masteryStatus: 'MASTERED', submittedAt: new Date().toISOString(), fileName: 'Activity_01.jpg' },
+    }),
+  },
+  {
+    key: 'submission-closed',
+    activeView: 'study',
+    targetSelector: '.submission-closed-banner',
+    pointerLabel: 'Submission Closed',
+    title: 'Deadline ug Submission Closed',
+    description:
+      'Kung lapas na sa deadline, makita nimo ang Submission Closed ug dili na ka maka-upload o maka-delete og file.',
+    demoState: makeStudyState({
+      moduleData: expiredModule,
+      currentStep: 4,
+      progress: { currentStep: 4, preTestCompleted: true, readingCompleted: true, postTestCompleted: true, activitySubmitted: false, pdfCurrentPage: 1, pdfViewMode: 'long', pagesRead: [1] },
+      selectedFiles: [],
+    }),
+  },
+  {
+    key: 'my-schedule',
+    activeView: 'schedule',
+    targetSelector: '.view-switcher',
+    pointerLabel: 'List View o Calendar View',
+    title: 'My Schedule',
+    description:
+      'Sa My Schedule, makita nimo imong schedule sa klase ug learning modules. Pwede ka mag-switch sa List View o Calendar View.',
+    demoState: { sessions: [sampleSession], modules: [sampleModule], viewMode: 'list', activeFilter: 'all' },
+  },
+  {
+    key: 'notifications',
+    activeView: 'notifications',
+    targetSelector: '.notif-card-item',
+    pointerLabel: 'Click notification',
+    title: 'Notifications',
+    description:
+      'Diri nimo makita ang mga bag-ong updates ug announcements gikan sa imong teacher.',
+    demoState: {
+      unreadCount: 1,
+      notifications: [
+        {
+          id: 901,
+          notificationKey: 'demo-mod-999',
+          title: 'New Learning Module: Healthy Habits & Hygiene',
+          message: 'Gi-assign ni Ms. Maria Santos ang bag-ong module.',
+          type: 'MODULE',
+          isRead: false,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    },
+  },
+  {
+    key: 'more-profile',
+    activeView: 'profile',
+    targetSelector: '.learner-card button',
+    pointerLabel: 'Add Photo / Change Photo',
+    title: 'My Profile',
+    description:
+      'Sa More menu, pilia ang My Profile para makita imong detalye ug mag-Add Photo o Change Photo.',
+    demoState: { user: sampleUser },
+  },
+];
+
+const currentStep = computed(() => tutorialSteps[currentStepIndex.value]);
+const isLastStep = computed(() => currentStepIndex.value === tutorialSteps.length - 1);
+const progressPercent = computed(() =>
+  Math.round(((currentStepIndex.value + 1) / tutorialSteps.length) * 100)
+);
+
+function startGuide() {
+  currentStepIndex.value = 0;
+  mode.value = 'tutorial';
+}
+
+function nextStep() {
+  if (isLastStep.value) {
+    mode.value = 'completed';
+  } else {
+    currentStepIndex.value += 1;
+  }
+}
+
+function prevStep() {
+  if (currentStepIndex.value > 0) {
+    currentStepIndex.value -= 1;
+  }
+}
+
+function exitToLanding() {
+  mode.value = 'landing';
+}
+</script>
+
 <style scoped>
 .help-page {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding-bottom: 2.5rem;
+  padding-bottom: 1.5rem;
 }
 
 .help-header {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  margin-bottom: 1.25rem;
 }
 
 .help-back-btn {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  color: #0b1e36;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  color: #0f172a;
+  cursor: pointer;
   flex-shrink: 0;
 }
 
-.help-back-btn:hover {
-  background: #f8fafc;
-}
-
 .help-title {
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 800;
-  color: #0b1e36;
-  line-height: 1.2;
+  color: #0f172a;
   margin: 0;
 }
 
 .help-subtitle {
-  font-size: 0.9rem;
-  color: #475569;
-  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: #64748b;
+  margin: 0.15rem 0 0;
 }
 
-.help-steps-list {
+.guide-hero-card,
+.guide-complete-card {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 1.75rem 1.25rem;
+  text-align: center;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.guide-hero-illustration,
+.complete-icon-circle {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: #eff6ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 0.9rem;
+}
+
+.complete-icon-circle {
+  background: #dcfce7;
+}
+
+.guide-hero-heading {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0 0 0.45rem;
+}
+
+.guide-hero-desc {
+  font-size: 0.92rem;
+  color: #475569;
+  line-height: 1.5;
+  max-width: 420px;
+  margin: 0 auto 1.25rem;
+}
+
+.btn-start-guide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 280px;
+  padding: 0.8rem 1.25rem;
+  border-radius: 12px;
+  border: none;
+  background: #165dfc;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Tutorial Shell */
+.tutorial-shell {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  padding: 0.9rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
 
-.help-card {
+.tutorial-top-bar {
   display: flex;
-  align-items: flex-start;
-  gap: 0.85rem;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
-.help-card-teacher {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-}
-
-.help-step-num {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #165dfc;
-  color: #ffffff;
-  font-size: 1rem;
+.tutorial-step-counter {
+  font-size: 0.85rem;
   font-weight: 800;
+  color: #0f172a;
+}
+
+.tutorial-top-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  gap: 0.45rem;
 }
 
-.help-teacher-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #dbeafe;
-  color: #165dfc;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.help-step-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.help-step-title {
-  font-size: 1rem;
+.btn-skip-guide {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 0.76rem;
   font-weight: 700;
-  color: #0b1e36;
-  margin: 0 0 0.25rem;
-  line-height: 1.3;
+  padding: 0.3rem 0.6rem;
+  border-radius: 8px;
+  cursor: pointer;
 }
 
-.help-step-title-with-icon {
-  display: inline-flex;
+.btn-close-guide {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
   align-items: center;
-  gap: 0.4rem;
+  justify-content: center;
 }
 
-.help-deadline-icon {
-  color: #d97706;
-  flex-shrink: 0;
+.tutorial-progress-track {
+  height: 7px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
 }
 
-.help-step-desc {
-  font-size: 0.9rem;
-  color: #334155;
+.tutorial-progress-fill {
+  height: 100%;
+  background: #165dfc;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.tutorial-instruction-card {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  padding: 0.8rem 0.95rem;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.tutorial-step-title {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0 0 0.2rem;
+}
+
+.tutorial-step-desc {
+  font-size: 0.86rem;
+  color: #1e293b;
   line-height: 1.45;
   margin: 0;
+}
+
+.tutorial-nav-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.15rem;
+}
+
+.btn-tutorial-back,
+.btn-tutorial-next,
+.btn-restart-guide,
+.btn-back-home {
+  flex: 1;
+  padding: 0.72rem 1rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-tutorial-back,
+.btn-restart-guide {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.btn-tutorial-back:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-tutorial-next,
+.btn-back-home {
+  border: none;
+  background: #165dfc;
+  color: #ffffff;
+}
+
+.complete-actions {
+  display: flex;
+  gap: 0.75rem;
+  max-width: 380px;
+  margin: 0 auto;
+}
+
+.step-fade-enter-active,
+.step-fade-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.step-fade-enter-from {
+  opacity: 0;
+  transform: translateX(6px);
+}
+
+.step-fade-leave-to {
+  opacity: 0;
+  transform: translateX(-6px);
 }
 </style>
