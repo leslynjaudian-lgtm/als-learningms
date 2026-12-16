@@ -18,7 +18,7 @@ import {
 import { formatLearnerName } from './learners.js';
 import { notifyLearnerRecordCreated } from '../services/notificationService.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
-import { validateLearningRecordDates } from '../utils/dateUtils.js';
+import { parseManilaDeadline, toManilaDateKey, validateLearningRecordDates } from '../utils/dateUtils.js';
 import { readAf2Records, writeAf2Records } from '../utils/af2RecordStore.js';
 import { deriveModuleCodeFromStrand, validateScorePair as validateScorePairServer } from '../utils/alsFormatters.js';
 
@@ -326,9 +326,6 @@ router.get('/', optionalAuth, async (req, res, next) => {
       const matchedMod =
         (af.moduleId ? loadedModulesMap.get(Number(af.moduleId)) : null) ||
         (af.moduleTitle ? loadedModulesByTitle.get(String(af.moduleTitle).trim().toLowerCase()) : null);
-      if (matchedMod && String(matchedMod.status || '').toUpperCase() === 'ARCHIVED') {
-        continue;
-      }
       const finalTitle = af.moduleTitle || matchedMod?.title || 'Learning Module';
       const resolvedArea = matchLearningAreaFromLookup(learningAreasLookup, {
         learningAreaId: af.learningAreaId,
@@ -472,14 +469,14 @@ router.get('/', optionalAuth, async (req, res, next) => {
       );
     }
 
-    // Filter 5: Date Range (Inclusive reporting period)
-    const startRange = (fromDate || dateStarted || '').trim().split('T')[0];
-    const endRange = (toDate || dateFinished || '').trim().split('T')[0];
+    // Filter 5: Date Range (Inclusive reporting period in Asia/Manila)
+    const startRange = toManilaDateKey(fromDate || dateStarted || '');
+    const endRange = toManilaDateKey(toDate || dateFinished || '');
 
     if (startRange || endRange) {
       filtered = filtered.filter((r) => {
-        const finishDate = (r.dateFinished || r.dateCompleted || '').trim().split('T')[0];
-        const startDate = (r.dateStarted || '').trim().split('T')[0];
+        const finishDate = toManilaDateKey(r.dateFinished || r.dateCompleted || '');
+        const startDate = toManilaDateKey(r.dateStarted || '');
 
         // If neither date is present, do not silently exclude manually saved records
         if (!finishDate && !startDate) return true;
@@ -788,6 +785,7 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
       postTestScore,
       postTestTotal,
       otherActivities,
+      selfAssessment,
       assessment,
       moduleStatus,
       remarks,
@@ -1056,6 +1054,7 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
     const finalAssessment = rawAssessment;
     const trimmedRemarks = remarks ? String(remarks).trim() : '';
     const trimmedActivities = otherActivities ? String(otherActivities).trim() : '';
+    const trimmedSelfAssessment = selfAssessment != null ? String(selfAssessment).trim() : '';
 
     // Resolve verified school year for this write:
     // - For submission mode: inherit from the verified submission or learner's module assignment (supports carried-forward modules).
@@ -1235,7 +1234,7 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
         postTestScore: finalPostScore !== null ? finalPostScore : existing.postTestScore ?? null,
         postTestTotal: finalPostTotal !== null ? finalPostTotal : existing.postTestTotal ?? null,
         otherActivities: trimmedActivities,
-        selfAssessment: '',
+        selfAssessment: selfAssessment !== undefined ? trimmedSelfAssessment : existing.selfAssessment || '',
         assessment: finalAssessment,
         moduleStatus: finalAssessment,
         remarks: trimmedRemarks,
@@ -1275,7 +1274,7 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
         postTestScore: finalPostScore,
         postTestTotal: finalPostTotal,
         otherActivities: trimmedActivities,
-        selfAssessment: '',
+        selfAssessment: trimmedSelfAssessment,
         assessment: finalAssessment,
         moduleStatus: finalAssessment,
         remarks: trimmedRemarks,
@@ -1518,7 +1517,10 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
         updatedByName: editorName,
         assessment: finalAssessment,
         moduleStatus: finalAssessment,
-        selfAssessment: '',
+        selfAssessment:
+          updates.selfAssessment !== undefined
+            ? String(updates.selfAssessment || '').trim()
+            : records[idx].selfAssessment || '',
         updatedAt: new Date().toISOString(),
       };
       writeAf2Records(records);
@@ -1691,7 +1693,10 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
             moduleId: existingProgress.moduleId,
             assessment: finalAssessment,
             moduleStatus: finalAssessment,
-            selfAssessment: '',
+            selfAssessment:
+              updates.selfAssessment !== undefined
+                ? String(updates.selfAssessment || '').trim()
+                : records[afIdx].selfAssessment || '',
             updatedAt: new Date().toISOString(),
           };
         } else {
@@ -1721,7 +1726,7 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
             postTestScore: updatedProgress.postTestScore,
             postTestTotal: updates.postTestTotal != null && updates.postTestTotal !== '' ? Number(updates.postTestTotal) : null,
             otherActivities: updates.otherActivities || '',
-            selfAssessment: '',
+            selfAssessment: updates.selfAssessment !== undefined ? String(updates.selfAssessment || '').trim() : '',
             assessment: finalAssessment,
             moduleStatus: finalAssessment,
             remarks: updates.remarks || '',

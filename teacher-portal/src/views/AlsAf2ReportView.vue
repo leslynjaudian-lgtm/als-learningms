@@ -633,7 +633,7 @@ import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import CustomDatePicker from '../components/CustomDatePicker.vue';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { exportReportToPdf } from '../utils/pdfExport.js';
-import { getManilaTodayKey } from '../utils/manilaTime.js';
+import { getManilaTodayKey, toDateKey } from '../utils/manilaTime.js';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { useAf2Records } from '../composables/useAf2Records.js';
 import { getAssignedLearners } from '../api/learners.js';
@@ -849,7 +849,11 @@ async function generateReport() {
     } catch (apiErr) {
       console.warn('Could not fetch records from /api/records, trying direct lookup:', apiErr);
       try {
-        const fallbackRes = await getRecords({ learnerId: found.id, teacherId: tid || undefined });
+        const fallbackRes = await getRecords({
+          learnerId: found.id,
+          teacherId: tid || undefined,
+          schoolYearId: selectedSchoolYearId.value || undefined,
+        });
         if (Array.isArray(fallbackRes.data)) {
           serverRecords = fallbackRes.data;
           fetchSuccessful = true;
@@ -871,13 +875,13 @@ async function generateReport() {
       });
     }
 
-    // If date filters were applied, filter serverRecords inclusively
+    // If date filters were applied, filter serverRecords inclusively (Asia/Manila)
     if (filterDateStarted.value || filterDateFinished.value) {
-      const startRange = (filterDateStarted.value || '').trim();
-      const endRange = (filterDateFinished.value || '').trim();
+      const startRange = toDateKey(filterDateStarted.value || '');
+      const endRange = toDateKey(filterDateFinished.value || '');
       serverRecords = serverRecords.filter((r) => {
-        const finishDate = (r.dateFinished || r.dateCompleted || '').trim().split('T')[0];
-        const startDate = (r.dateStarted || '').trim().split('T')[0];
+        const finishDate = toDateKey(r.dateFinished || r.dateCompleted || '');
+        const startDate = toDateKey(r.dateStarted || '');
         if (!finishDate && !startDate) return true;
         const matchesFinish = finishDate && (!startRange || finishDate >= startRange) && (!endRange || finishDate <= endRange);
         const matchesStart = startDate && (!startRange || startDate >= startRange) && (!endRange || startDate <= endRange);
@@ -1135,25 +1139,14 @@ function expandRecordToRows(rec, recIdx) {
  */
 function extractRecordMonthInfo(rec) {
   const rawDate = (rec.dateFinished || rec.dateCompleted || rec.dateStarted || '').toString().trim();
-  if (rawDate) {
-    const isoMatch = rawDate.match(/^(\d{4})-(\d{2})/);
-    if (isoMatch) {
-      const year = Number(isoMatch[1]);
-      const monthIdx = Number(isoMatch[2]) - 1;
-      if (monthIdx >= 0 && monthIdx < 12) {
-        return {
-          monthKey: `${isoMatch[1]}-${isoMatch[2]}`,
-          monthLabel: `${MONTH_NAMES[monthIdx]} ${year}`,
-        };
-      }
-    }
-    const parsed = new Date(rawDate);
-    if (!isNaN(parsed.getTime())) {
-      const year = parsed.getFullYear();
-      const monthIdx = parsed.getMonth();
-      const mm = String(monthIdx + 1).padStart(2, '0');
+  const key = toDateKey(rawDate);
+  if (key && /^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    const [yStr, mStr] = key.split('-');
+    const year = Number(yStr);
+    const monthIdx = Number(mStr) - 1;
+    if (monthIdx >= 0 && monthIdx < 12) {
       return {
-        monthKey: `${year}-${mm}`,
+        monthKey: `${yStr}-${mStr}`,
         monthLabel: `${MONTH_NAMES[monthIdx]} ${year}`,
       };
     }

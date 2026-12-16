@@ -1,4 +1,5 @@
 import prisma from '../config/prisma.js';
+import { toManilaDateKey } from './dateUtils.js';
 
 export async function getActiveSchoolYear() {
   return prisma.schoolYear.findFirst({
@@ -330,14 +331,14 @@ export function belongsToSchoolYear(record, schoolYear, dateValue = null, hasArc
   if (!dateValue) {
     return !hasArchivedSchoolYears;
   }
-  const ts = new Date(dateValue).getTime();
-  if (isNaN(ts)) return !hasArchivedSchoolYears;
+  const dateYmd = toManilaDateKey(dateValue);
+  if (!dateYmd) return !hasArchivedSchoolYears;
 
-  const startTs = schoolYear.startDate ? new Date(schoolYear.startDate).getTime() : null;
-  const endTs = schoolYear.endDate ? new Date(schoolYear.endDate).getTime() + 86400000 - 1 : null;
+  const startYmd = schoolYear.startDate ? toManilaDateKey(schoolYear.startDate) : null;
+  const endYmd = schoolYear.endDate ? toManilaDateKey(schoolYear.endDate) : null;
 
-  if (startTs != null && ts < startTs) return false;
-  if (endTs != null && ts > endTs) return false;
+  if (startYmd && dateYmd < startYmd) return false;
+  if (endYmd && dateYmd > endYmd) return false;
   return true;
 }
 

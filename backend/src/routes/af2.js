@@ -11,6 +11,7 @@ import {
   isTeacherAssignmentActive,
 } from '../utils/schoolYearHelper.js';
 import { readAf2Records, writeAf2Records } from '../utils/af2RecordStore.js';
+import { toManilaDateKey } from '../utils/dateUtils.js';
 
 const router = Router();
 
@@ -133,9 +134,6 @@ router.get('/', optionalAuth, async (req, res, next) => {
       const matchedMod =
         (rec.moduleId ? moduleMap.get(Number(rec.moduleId)) : null) ||
         (rec.moduleTitle ? moduleByTitle.get(String(rec.moduleTitle).trim().toLowerCase()) : null);
-      if (matchedMod && String(matchedMod.status || '').toUpperCase() === 'ARCHIVED') {
-        continue;
-      }
 
       combined.push({
         id: rec.id || `rec_${Date.now()}`,
@@ -234,16 +232,17 @@ router.get('/', optionalAuth, async (req, res, next) => {
       );
     }
 
-    const startRange = (fromDate || req.query.dateStarted || '').trim().split('T')[0];
-    const endRange = (toDate || req.query.dateFinished || '').trim().split('T')[0];
+    const startRange = toManilaDateKey(fromDate || req.query.dateStarted || '');
+    const endRange = toManilaDateKey(toDate || req.query.dateFinished || '');
 
     if (startRange || endRange) {
       records = records.filter((r) => {
-        const recordDate = (r.dateFinished || r.dateCompleted || r.dateStarted || '').trim().split('T')[0];
-        if (!recordDate) return true;
-        if (startRange && recordDate < startRange) return false;
-        if (endRange && recordDate > endRange) return false;
-        return true;
+        const finishDate = toManilaDateKey(r.dateFinished || r.dateCompleted || '');
+        const startDate = toManilaDateKey(r.dateStarted || '');
+        if (!finishDate && !startDate) return true;
+        const matchesFinish = finishDate && (!startRange || finishDate >= startRange) && (!endRange || finishDate <= endRange);
+        const matchesStart = startDate && (!startRange || startDate >= startRange) && (!endRange || startDate <= endRange);
+        return matchesFinish || matchesStart;
       });
     }
 
