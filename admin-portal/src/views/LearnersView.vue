@@ -719,11 +719,11 @@ const learnerForm = reactive({
 });
 
 const learnerFullNamePreview = computed(() => {
-  const last = (learnerForm.lastName || '').trim();
-  const first = (learnerForm.firstName || '').trim();
-  const middle = (learnerForm.middleName || '').trim();
-  if (last && first) {
-    return middle ? `${last}, ${first} ${middle}` : `${last}, ${first}`;
+  const normalizeNamePart = (val) => String(val || '').trim().replace(/\s+/g, ' ');
+  const first = normalizeNamePart(learnerForm.firstName);
+  const last = normalizeNamePart(learnerForm.lastName);
+  if (first && last) {
+    return `${first} ${last}`;
   }
   return '';
 });
