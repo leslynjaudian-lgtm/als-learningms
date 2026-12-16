@@ -66,10 +66,12 @@
       </div>
 
       <div class="filter-dropdown-group announcement-filter-group">
-        <!-- Audience Dropdown: All Learners + assigned learner names -->
+        <!-- Audience Dropdown: All Audiences, All Teachers, All Learners + assigned learner names -->
         <div class="filter-dropdown-item">
           <label class="filter-label">Audience</label>
           <select v-model="selectedAudienceFilter" class="filter-select select-audience">
+            <option value="All Audiences">All Audiences</option>
+            <option value="All Teachers">All Teachers</option>
             <option value="All Learners">All Learners</option>
             <option v-for="learner in audienceFilterLearners" :key="learner.id" :value="String(learner.id)">
               {{ learner.name }}
@@ -110,7 +112,7 @@
               <td class="col-num">{{ idx + 1 }}</td>
               <td class="col-title" style="font-weight: 600;">
                 <span class="title-text">{{ item.title }}</span>
-                <span v-if="item.isSystem" class="badge" style="background: #eef3fa; color: #103C78; border: 1px solid #bfd2ec; font-size: 0.7rem; font-weight: 700; margin-left: 0.5rem;">Admin</span>
+                <span v-if="isCoordinatorAnnouncement(item)" class="badge" style="background: #eef3fa; color: #103C78; border: 1px solid #bfd2ec; font-size: 0.7rem; font-weight: 700; margin-left: 0.5rem;">Coordinator</span>
               </td>
               <td class="col-message">
                 <span class="message-preview">{{ item.message || item.content }}</span>
@@ -166,7 +168,7 @@
                   </button>
 
                   <!-- Teacher's own announcement actions -->
-                  <template v-if="!item.isSystem">
+                  <template v-if="isOwnedByCurrentUser(item) && !isCoordinatorAnnouncement(item)">
                     <!-- If Draft: Quick Publish Button -->
                     <button
                       v-if="item.statusRaw === 'DRAFT' || item.status === 'Draft'"
@@ -800,8 +802,8 @@ const loading = ref(false);
 
 const selectedSourceFilter = ref('all');
 const searchQuery = ref('');
-// 'All Learners' or a learner id (string) chosen from the Audience filter
-const selectedAudienceFilter = ref('All Learners');
+// 'All Audiences', 'All Teachers', 'All Learners', or a learner id (string) chosen from the Audience filter
+const selectedAudienceFilter = ref('All Audiences');
 const selectedCenterFilter = ref('');
 const selectedStatusFilter = ref('');
 
@@ -986,8 +988,15 @@ async function loadAnnouncements() {
           date: d.datePosted || d.date || '',
           createdAt: d.createdAt,
           status: d.status || 'Published',
+          statusRaw: d.statusRaw || d.status || 'PUBLISHED',
+          scheduledAt: d.scheduledAt || null,
+          scheduledDate: d.scheduledDate || '',
+          scheduledTime: d.scheduledTime || '',
+          authorId: d.authorId ?? null,
+          creatorRole: d.creatorRole || (isAdminAnnouncement ? 'ADMIN' : 'TEACHER'),
+          teacherId: d.teacherId ?? null,
           isSystem: isAdminAnnouncement,
-          createdBy: d.createdBy || d.author || (isAdminAnnouncement ? 'Administrator' : teacherName.value),
+          createdBy: d.createdBy || d.author || (isAdminAnnouncement ? 'ALS District Coordinator' : teacherName.value),
         };
       });
     } else {
@@ -1010,11 +1019,18 @@ const audienceFilterLearners = computed(() => {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 });
 
-// Reset Audience to All Learners if the selected learner is no longer in the list
+// Reset Audience to All Audiences if the selected learner is no longer in the list
 watch(audienceFilterLearners, (list) => {
-  if (selectedAudienceFilter.value === 'All Learners') return;
+  if (
+    !selectedAudienceFilter.value ||
+    selectedAudienceFilter.value === 'All Audiences' ||
+    selectedAudienceFilter.value === 'All Teachers' ||
+    selectedAudienceFilter.value === 'All Learners'
+  ) {
+    return;
+  }
   if (!list.some((l) => String(l.id) === selectedAudienceFilter.value)) {
-    selectedAudienceFilter.value = 'All Learners';
+    selectedAudienceFilter.value = 'All Audiences';
   }
 });
 
@@ -1042,8 +1058,15 @@ function announcementReachesLearner(a, learner) {
 }
 
 function isOwnedByCurrentUser(a) {
-  if (currentUserId.value == null || a?.authorId == null) return false;
-  return Number(a.authorId) === Number(currentUserId.value);
+  const role = String(a?.creatorRole || '').toUpperCase();
+  if (role === 'ADMIN') return false;
+  if (currentUserId.value != null && a?.authorId != null && Number(a.authorId) === Number(currentUserId.value)) {
+    return true;
+  }
+  if (teacherId.value != null && a?.teacherId != null && Number(a.teacherId) === Number(teacherId.value)) {
+    return true;
+  }
+  return false;
 }
 
 function isCoordinatorAnnouncement(a) {
@@ -1051,7 +1074,9 @@ function isCoordinatorAnnouncement(a) {
   return String(a?.creatorRole || '').toUpperCase() === 'ADMIN';
 }
 
-const allCount = computed(() => announcements.value.length);
+const allCount = computed(() =>
+  announcements.value.filter((a) => isOwnedByCurrentUser(a) || isCoordinatorAnnouncement(a)).length
+);
 const youCount = computed(() => announcements.value.filter(isOwnedByCurrentUser).length);
 const coordinatorCount = computed(() => announcements.value.filter(isCoordinatorAnnouncement).length);
 
@@ -1064,7 +1089,7 @@ const emptyStateDescription = computed(() => {
   }
   if (
     searchQuery.value.trim() ||
-    (selectedAudienceFilter.value && selectedAudienceFilter.value !== 'All Learners') ||
+    (selectedAudienceFilter.value && selectedAudienceFilter.value !== 'All Audiences') ||
     selectedStatusFilter.value ||
     selectedSourceFilter.value !== 'all'
   ) {
@@ -1075,10 +1100,12 @@ const emptyStateDescription = computed(() => {
 
 // Filtered Announcements
 const filteredAnnouncements = computed(() => {
-  const selectedLearner =
-    selectedAudienceFilter.value && selectedAudienceFilter.value !== 'All Learners'
-      ? assignedLearnersList.value.find((l) => String(l.id) === selectedAudienceFilter.value) || null
-      : null;
+  const audVal = selectedAudienceFilter.value || 'All Audiences';
+  const isSpecialAudience =
+    audVal === 'All Audiences' || audVal === 'All Teachers' || audVal === 'All Learners';
+  const selectedLearner = !isSpecialAudience
+    ? assignedLearnersList.value.find((l) => String(l.id) === audVal) || null
+    : null;
 
   return announcements.value
     .filter((a) => {
@@ -1087,6 +1114,8 @@ const filteredAnnouncements = computed(() => {
         matchesSource = isOwnedByCurrentUser(a);
       } else if (selectedSourceFilter.value === 'coordinator') {
         matchesSource = isCoordinatorAnnouncement(a);
+      } else {
+        matchesSource = isOwnedByCurrentUser(a) || isCoordinatorAnnouncement(a);
       }
 
       const q = searchQuery.value.trim().toLowerCase();
@@ -1097,8 +1126,18 @@ const filteredAnnouncements = computed(() => {
         a.targetLearnerName?.toLowerCase().includes(q) ||
         a.audience?.toLowerCase().includes(q);
 
-      // All Learners = no learner-specific narrowing; a specific learner = announcements reaching them
-      const matchesAudience = selectedLearner ? announcementReachesLearner(a, selectedLearner) : true;
+      let matchesAudience = true;
+      if (audVal === 'All Teachers') {
+        const rawAud = String(a.audienceRaw || '').toUpperCase();
+        matchesAudience = a.audience === 'All Teachers' || rawAud === 'ALL_TEACHERS' || rawAud === 'TEACHERS' || rawAud === 'ALL';
+      } else if (audVal === 'All Learners') {
+        const rawAud = String(a.audienceRaw || '').toUpperCase();
+        matchesAudience =
+          !isCoordinatorAnnouncement(a) &&
+          (rawAud === 'ALL_LEARNERS' || rawAud === 'LEARNERS' || a.audience === 'All Learners');
+      } else if (selectedLearner) {
+        matchesAudience = announcementReachesLearner(a, selectedLearner);
+      }
 
       let matchesStatus = true;
       if (selectedStatusFilter.value) {
