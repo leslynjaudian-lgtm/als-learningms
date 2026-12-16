@@ -33,7 +33,7 @@ import {
   CONVERSION_FAILED_ERROR,
 } from '../utils/documentConverter.js';
 import { saveAttemptSnapshot } from '../utils/attemptSnapshotStore.js';
-import { readAf2Records, deleteAf2RecordsByModuleId } from '../utils/af2RecordStore.js';
+import { readAf2Records } from '../utils/af2RecordStore.js';
 import {
   resolveSchoolYear,
   getActiveSchoolYear,
@@ -1115,6 +1115,7 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
       affectedLearnersCount: moduleLifecycleMeta.affectedLearnersCount,
       affectedSubmissionsCount: moduleLifecycleMeta.affectedSubmissionsCount,
       affectedRecordsCount: moduleLifecycleMeta.affectedRecordsCount,
+      unrecordedCount: moduleLifecycleMeta.unrecordedCount,
     });
   } catch (err) {
     next(err);
@@ -1217,6 +1218,11 @@ async function getModuleLifecycleMetadata(mod) {
       prisma.submission.findMany({ where: { moduleId: mod.id }, select: { id: true, learnerId: true } }),
     ]);
     const af2Matches = (await readAf2Records()).filter((r) => Number(r?.moduleId) === Number(mod.id));
+    const recordedLearnerIds = new Set(af2Matches.map((r) => Number(r.learnerId)).filter((x) => !isNaN(x) && x > 0));
+    const unrecordedLearnerIds = new Set([
+      ...attemptRows.map((r) => Number(r.learnerId)),
+      ...submissionRows.map((r) => Number(r.learnerId)),
+    ].filter((x) => !isNaN(x) && x > 0 && !recordedLearnerIds.has(x)));
     const affectedLearnerIds = new Set([
       ...progressRows.map((r) => Number(r.learnerId)),
       ...attemptRows.map((r) => Number(r.learnerId)),
@@ -1230,6 +1236,7 @@ async function getModuleLifecycleMetadata(mod) {
       affectedLearnersCount: affectedLearnerIds.size,
       affectedSubmissionsCount: submissionRows.length,
       affectedRecordsCount: af2Matches.length,
+      unrecordedCount: unrecordedLearnerIds.size,
     };
   } catch {
     return {
@@ -2677,6 +2684,12 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
         await tx.assessment.deleteMany({ where: { id: { in: assessmentIds } } });
       }
 
+      // Preserve all saved AF2 records by unlinking deleted moduleId/submissionId references
+      await tx.af2Record.updateMany({
+        where: { moduleId: id },
+        data: { moduleId: null, submissionId: null },
+      });
+
       await tx.submission.deleteMany({ where: { moduleId: id } });
       await tx.learnerProgress.deleteMany({ where: { moduleId: id } });
       await tx.moduleAssignment.deleteMany({ where: { moduleId: id } });
@@ -2691,13 +2704,6 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
       });
       await tx.module.delete({ where: { id } });
     });
-
-    // Clean up AF2 records belonging exclusively to this module
-    try {
-      await deleteAf2RecordsByModuleId(id);
-    } catch (af2Err) {
-      console.warn('[Module Delete] Failed to clean AF2 records:', af2Err.message);
-    }
 
     // Invalidate translation cache
     invalidateModuleTranslationCache(id).catch(() => {});

@@ -2451,10 +2451,10 @@
     <!-- DELETE CONFIRMATION MODAL (Archived Modules Only) -->
     <DeleteConfirmModal
       :show="showDeleteModal"
-      title="Permanently Delete Learning Module?"
+      title="Delete Module Permanently?"
       :item-name="moduleData?.title || 'this learning module'"
-      message="Are you sure you want to permanently delete this learning module?"
-      warning="All associated learner progress, assessment results, submissions, and academic records will also be permanently deleted."
+      message="This action will permanently delete the module, learning materials, learner progress, assessment attempts, and activity submissions. Learning records already saved in Records will be retained."
+      :warning="unrecordedDeleteWarning"
       :impact-summary="permanentDeleteImpactSummary"
       additional-message="This action cannot be undone."
       :loading="isDeletingModule"
@@ -2831,12 +2831,22 @@ const hasProtectedLearnerRecords = computed(() => {
   return false;
 });
 
+const unrecordedDeleteWarning = computed(() => {
+  const unrecordedSubs = (learnerSubmissions.value || []).filter(
+    (s) => s.hasSubmitted && !s.isRecorded
+  ).length;
+  const metaUnrecorded = Number(moduleData.value?.unrecordedCount || 0);
+  const count = Math.max(unrecordedSubs, metaUnrecorded);
+  if (count <= 0) return '';
+  return `Warning: ${count} learner(s) have unrecorded submissions or assessment results in this module. Save them to Records before deleting if you want to keep them.`;
+});
+
 const permanentDeleteImpactSummary = computed(() => {
   const learners = Number(moduleData.value?.affectedLearnersCount || 0);
   const subs = Number(moduleData.value?.affectedSubmissionsCount || 0);
   const recs = Number(moduleData.value?.affectedRecordsCount || 0);
   if (learners === 0 && subs === 0 && recs === 0) return '';
-  return `Affected data: ${learners} learner(s), ${subs} submission(s), and ${recs} academic record(s).`;
+  return `Module data to delete: ${learners} learner assignment/progress entry(ies) and ${subs} submission(s). Retained in Records: ${recs} saved AF2 record(s).`;
 });
 
 let previousModuleLifecycleBodyOverflow = null;
@@ -2925,7 +2935,7 @@ async function confirmDeleteModule() {
   try {
     await deleteModule(moduleData.value.id);
     showDeleteModal.value = false;
-    showToast('Learning module and all associated records have been permanently deleted.', 'success');
+    showToast('Learning module deleted permanently. Saved learning records were retained.', 'success');
     router.push({ path: backToModulesRoute.value, query: { filter: 'archived' } });
   } catch (err) {
     console.error('Error deleting module:', err);
