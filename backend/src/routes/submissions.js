@@ -11,6 +11,8 @@ import { notifyActivitySubmitted } from '../services/notificationService.js';
 import { evaluateAndAwardAchievements } from '../services/achievementService.js';
 import {
   getActiveSchoolYear,
+  resolveSchoolYear,
+  isArchivedSchoolYear,
   getTeacherSchoolYearAssignment,
   isTeacherAssignmentActive,
   getLearnerSchoolYearAssignment,
@@ -18,7 +20,7 @@ import {
   findLearnerProgressForSchoolYear,
   upsertLearnerProgressForSchoolYear,
 } from '../utils/schoolYearHelper.js';
-import { parseManilaDeadline, isSubmissionDeadlinePassed } from '../utils/dateUtils.js';
+import { parseManilaDeadline, isSubmissionDeadlinePassed, toManilaDateKey } from '../utils/dateUtils.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import {
   evaluateLearnerModuleStatus,
@@ -783,7 +785,9 @@ router.get('/', optionalAuth, async (req, res, next) => {
     const { moduleId, learnerId, teacherId, schoolYearId } = req.query;
     const where = {};
     const activeSy = await getActiveSchoolYear();
-    const targetSyId = schoolYearId ? parseInt(String(schoolYearId), 10) : (activeSy?.id || null);
+    const resolvedSy = schoolYearId ? await resolveSchoolYear(schoolYearId) : activeSy;
+    const isArchivedSy = Boolean(resolvedSy && isArchivedSchoolYear(resolvedSy));
+    const targetSyId = resolvedSy?.id || activeSy?.id || null;
     if (targetSyId && !isNaN(targetSyId)) {
       where.schoolYearId = targetSyId;
     }
@@ -807,7 +811,10 @@ router.get('/', optionalAuth, async (req, res, next) => {
         const tAssign = await getTeacherSchoolYearAssignment(req.user.profileId, activeSy);
         if (!isTeacherAssignmentActive(tAssign)) return res.json([]);
       }
-      where.learner = { assignedTeacherId: req.user.profileId };
+      where.learner = {
+        assignedTeacherId: req.user.profileId,
+        ...(!isArchivedSy && !learnerId ? { isArchived: false } : {}),
+      };
       if (learnerId) {
         // When inspecting a specific assigned learner, allow viewing their active modules' submissions
         const lid = parseInt(learnerId, 10);
@@ -857,15 +864,17 @@ router.get('/', optionalAuth, async (req, res, next) => {
       (req.user && (req.user.role === 'TEACHER' || req.user.role === 'ADMIN')) ||
       req.query.includeEligible === '1';
 
-    const combinedRows = [...grouped];
+    let combinedRows = [...grouped];
 
     if (moduleId && isTeacherOrAdminRequest && !(req.user && req.user.role === 'LEARNER')) {
       const mid = parseInt(moduleId, 10);
       if (!isNaN(mid)) {
+        const effectiveSyId = targetSyId;
         const moduleObj = await prisma.module.findUnique({
           where: { id: mid },
           include: {
             learningArea: true,
+            schoolYear: { select: { id: true, status: true } },
             assessments: {
               select: {
                 id: true,
@@ -883,8 +892,11 @@ router.get('/', optionalAuth, async (req, res, next) => {
                     lrn: true,
                     level: true,
                     status: true,
+                    isArchived: true,
                     assignedTeacherId: true,
                     learningCenterId: true,
+                    user: { select: { status: true } },
+                    yearAssignments: true,
                   },
                 },
               },
@@ -902,57 +914,73 @@ router.get('/', optionalAuth, async (req, res, next) => {
             }
           }
 
+          const moduleSyId = moduleObj.schoolYearId || effectiveSyId;
+          const moduleIsArchivedSy =
+            isArchivedSy || moduleObj.schoolYear?.status === 'ARCHIVED';
           const submittedLearnerIds = new Set(grouped.map((g) => Number(g.learnerId)));
           const requestedLearnerId = learnerId ? parseInt(learnerId, 10) : null;
           const eligibleCandidates = [];
+          const eligibleLearnerIds = new Set();
 
+          // Use actual ModuleAssignment records as the source of truth
           if (Array.isArray(moduleObj.assignments) && moduleObj.assignments.length > 0) {
             for (const assign of moduleObj.assignments) {
-              if (!assign.learner) continue;
-              if (req.user && req.user.role === 'TEACHER') {
-                const tCenterId = req.user.teacherProfile?.learningCenterId;
-                const isOwnLearner =
-                  Number(assign.learner.assignedTeacherId) === Number(req.user.profileId) ||
-                  (tCenterId && assign.learner.learningCenterId === tCenterId && !assign.learner.assignedTeacherId);
-                if (!isOwnLearner) continue;
-              }
-              if (requestedLearnerId && !isNaN(requestedLearnerId) && assign.learner.id !== requestedLearnerId) {
+              const lrn = assign.learner;
+              if (!lrn) continue;
+              if (requestedLearnerId && !isNaN(requestedLearnerId) && lrn.id !== requestedLearnerId) {
                 continue;
               }
+
+              if (!moduleIsArchivedSy) {
+                // Exclude archived, inactive, and non-continuing learners for active/current modules
+                if (lrn.isArchived) continue;
+                const lrnStatusNorm = String(lrn.status || 'Active').trim().toLowerCase();
+                if (lrnStatusNorm !== 'active') continue;
+                if (lrn.user && lrn.user.status !== 'ACTIVE') continue;
+
+                const syAssign = Array.isArray(lrn.yearAssignments)
+                  ? (moduleSyId
+                      ? lrn.yearAssignments.find((sa) => Number(sa.schoolYearId) === Number(moduleSyId))
+                      : lrn.yearAssignments[0])
+                  : null;
+                if (moduleSyId) {
+                  if (!syAssign || !isLearnerAssignmentActive(syAssign)) continue;
+                  const contNorm = String(syAssign.continuationStatus || '').trim().toUpperCase();
+                  if (contNorm === 'PROGRAM_COMPLETER' || contNorm === 'INACTIVE_DROPPED') continue;
+                }
+
+                const effCenterId = syAssign?.learningCenterId ?? lrn.learningCenterId;
+                const effLevel = syAssign?.level ?? lrn.level;
+                const effTeacherId = syAssign?.teacherId ?? lrn.assignedTeacherId;
+
+                if (moduleObj.learningCenterId && Number(effCenterId) !== Number(moduleObj.learningCenterId)) {
+                  continue;
+                }
+                if (moduleObj.targetLevel && String(effLevel || '').toUpperCase() !== String(moduleObj.targetLevel).toUpperCase()) {
+                  continue;
+                }
+                if (req.user && req.user.role === 'TEACHER') {
+                  if (Number(effTeacherId) !== Number(req.user.profileId)) continue;
+                }
+              } else if (req.user && req.user.role === 'TEACHER') {
+                const syAssign = Array.isArray(lrn.yearAssignments) ? lrn.yearAssignments[0] : null;
+                const effTeacherId = syAssign?.teacherId ?? lrn.assignedTeacherId;
+                if (Number(effTeacherId) !== Number(req.user.profileId)) continue;
+              }
+
+              eligibleLearnerIds.add(Number(lrn.id));
               eligibleCandidates.push({
-                learner: assign.learner,
+                learner: lrn,
                 assignment: assign,
                 dueDate: assign.dueDate || moduleObj.dateEnded || null,
               });
             }
-          } else {
-            const eligibleLearners = await prisma.learner.findMany({
-              where: {
-                status: { notIn: ['Inactive', 'INACTIVE', 'Archived', 'ARCHIVED'] },
-                ...(moduleObj.teacherId ? { assignedTeacherId: moduleObj.teacherId } : {}),
-                ...(moduleObj.learningCenterId ? { learningCenterId: moduleObj.learningCenterId } : {}),
-                ...(moduleObj.targetLevel ? { level: moduleObj.targetLevel } : {}),
-                ...(requestedLearnerId && !isNaN(requestedLearnerId) ? { id: requestedLearnerId } : {}),
-              },
-              select: {
-                id: true,
-                fullName: true,
-                lrn: true,
-                level: true,
-                status: true,
-                assignedTeacherId: true,
-                learningCenterId: true,
-              },
-              orderBy: { fullName: 'asc' },
-            });
+          }
 
-            for (const lrnObj of eligibleLearners) {
-              eligibleCandidates.push({
-                learner: lrnObj,
-                assignment: null,
-                dueDate: moduleObj.dateEnded || null,
-              });
-            }
+          if (!moduleIsArchivedSy) {
+            combinedRows = combinedRows.filter((row) =>
+              eligibleLearnerIds.has(Number(row.learnerId))
+            );
           }
 
           const pendingCandidateIds = eligibleCandidates
@@ -1023,7 +1051,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
             const isOverdue = subStatusRes.isOverdue;
             const nonSubmittedStatus = subStatusRes.status;
             const deadlineYmd = effectiveDeadline
-              ? new Date(effectiveDeadline).toISOString().split('T')[0]
+              ? toManilaDateKey(effectiveDeadline)
               : null;
 
             combinedRows.push({

@@ -5211,7 +5211,11 @@ async function fetchModuleDetails() {
 // Fetch Submissions for this Module
 async function fetchSubmissions(moduleId) {
   try {
+    const syId = moduleData.value?.schoolYearId || activeSchoolYearId.value;
     const params = { moduleId, includeEligible: '1' };
+    if (syId) {
+      params.schoolYearId = syId;
+    }
     if (teacherId.value) {
       params.teacherId = teacherId.value;
     }
@@ -5230,7 +5234,11 @@ async function fetchSubmissions(moduleId) {
 async function fetchLatestLearnerSubmission(moduleId, learnerId, fallbackSubId = null) {
   if (!moduleId || !learnerId) return null;
   try {
+    const syId = moduleData.value?.schoolYearId || activeSchoolYearId.value;
     const params = { moduleId, learnerId, includeEligible: '1' };
+    if (syId) {
+      params.schoolYearId = syId;
+    }
     if (teacherId.value) {
       params.teacherId = teacherId.value;
     }

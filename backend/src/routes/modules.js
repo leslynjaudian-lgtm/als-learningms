@@ -2372,11 +2372,22 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
         } catch (e) {}
 
         const uniqueLIds = [...new Set(assignedLearnerIds.map((x) => parseInt(x, 10)).filter((x) => !isNaN(x)))];
+        const validLearners = await prisma.learner.findMany({
+          where: {
+            id: { in: uniqueLIds },
+            isArchived: false,
+            status: 'Active',
+          },
+          select: { id: true },
+        });
+        const validSet = new Set(validLearners.map((l) => l.id));
         for (const lId of uniqueLIds) {
+          if (!validSet.has(lId)) continue;
           await prisma.moduleAssignment.create({
             data: {
               moduleId: id,
               learnerId: lId,
+              schoolYearId: existingMod.schoolYearId || null,
             },
           });
         }
