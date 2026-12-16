@@ -342,6 +342,7 @@ export function evaluateLearnerModuleStatus({
     isMastered: status === 'Mastered',
     isNotMastered: status === 'Not Mastered',
     isRecorded: status === 'Mastered' || status === 'Not Mastered',
+    isWorkCompleted,
     isOverdue,
     deadlineYmd,
     progressPct,

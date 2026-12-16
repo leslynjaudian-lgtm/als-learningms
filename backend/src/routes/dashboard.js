@@ -220,13 +220,14 @@ router.get('/admin', async (req, res, next) => {
             learningCenter: { select: { id: true, name: true } },
             assignedTeacher: { select: { id: true, fullName: true } },
             assignedModules: {
-              select: { id: true, moduleId: true, assignedAt: true, dueDate: true },
+              select: { id: true, moduleId: true, schoolYearId: true, assignedAt: true, dueDate: true },
             },
             progressRecords: {
-              where: { module: { status: { not: 'ARCHIVED' } } },
               select: {
                 id: true,
                 moduleId: true,
+                schoolYearId: true,
+                completedSchoolYearId: true,
                 status: true,
                 completedPages: true,
                 totalPages: true,
@@ -239,10 +240,10 @@ router.get('/admin', async (req, res, next) => {
               },
             },
             attempts: {
-              where: { assessment: { module: { status: { not: 'ARCHIVED' } } } },
               select: {
                 id: true,
                 assessmentId: true,
+                schoolYearId: true,
                 score: true,
                 maxScore: true,
                 percentage: true,
@@ -261,12 +262,12 @@ router.get('/admin', async (req, res, next) => {
         }),
       prisma.module
         .findMany({
-          where: { status: 'PUBLISHED' },
+          where: { status: { not: 'DRAFT' } },
           include: {
             teacher: { select: { id: true, fullName: true } },
             learningCenter: { select: { id: true, name: true } },
             learningArea: { select: { id: true, code: true, name: true } },
-            assignments: { select: { learnerId: true, dueDate: true } },
+            assignments: { select: { learnerId: true, schoolYearId: true, dueDate: true } },
             assessments: {
               select: {
                 id: true,
@@ -274,6 +275,7 @@ router.get('/admin', async (req, res, next) => {
                 _count: { select: { questions: true } },
               },
             },
+            _count: { select: { pages: true } },
           },
         })
         .catch((err) => {
@@ -361,6 +363,13 @@ router.get('/admin', async (req, res, next) => {
         })
         .catch(() => []),
     ]);
+
+    const completionModuleById = new Map(
+      (Array.isArray(allModules) ? allModules : []).map((m) => [Number(m.id), m])
+    );
+    allModules = (Array.isArray(allModules) ? allModules : []).filter(
+      (m) => String(m.status || '').toUpperCase() === 'PUBLISHED'
+    );
 
     let hasArchivedSchoolYears = false;
     let syActivityBoundaryTs = 0;
@@ -1494,18 +1503,23 @@ router.get('/admin', async (req, res, next) => {
       });
 
     // ==========================================
-    // UPCOMING SCHEDULE (Next 3 upcoming across authorized CLCs)
+    // UPCOMING SCHEDULE (Next 3 upcoming Admin-created schedules)
     // ==========================================
     const todayStr = getTodayDateString();
     const upcomingSchedules = (Array.isArray(allSchedules) ? allSchedules : [])
       .filter((s) => {
+        const roleUpper = String(s.createdByRole || '').trim().toUpperCase();
+        if (roleUpper === 'TEACHER' || s.teacherId != null) return false;
+        const isAdminCreator =
+          roleUpper === 'ADMIN' ||
+          (s.createdByUserId != null && adminByUserId.has(Number(s.createdByUserId))) ||
+          (!s.createdByUserId && !s.teacherId);
+        if (!isAdminCreator) return false;
+
         const dateKey = toDateKey(s.date);
         if (!dateKey || dateKey < todayStr) return false;
         const st = String(s.status || 'Scheduled').toLowerCase();
         if (st === 'completed' || st === 'cancelled') return false;
-        if (parsedCenterId && s.learningCenterId && s.learningCenterId !== parsedCenterId) {
-          return false;
-        }
         return true;
       })
       .sort((a, b) => {
@@ -1517,16 +1531,15 @@ router.get('/admin', async (req, res, next) => {
       .map((s) => ({
         id: s.id,
         title: s.title,
-        activityType: s.activityType || 'Learning Session',
+        description: s.description || '',
+        activityType: s.activityType || 'General Schedule',
         date: toDateKey(s.date) || s.date,
         formattedDate: formatDateDisplay(s.date),
         startTime: s.startTime || '',
         endTime: s.endTime || '',
         formattedTime: formatTimeRange(s.startTime, s.endTime),
-        learningCenter: s.learningCenter?.name || 'District-Wide / All CLCs',
-        learningCenterId: s.learningCenterId || null,
-        alsLevel: resolveScheduleAlsLevel(s),
-        teacherName: s.teacher?.fullName || null,
+        createdByUserId: s.createdByUserId ?? null,
+        createdByRole: 'ADMIN',
         status: s.status || 'Scheduled',
       }));
 
@@ -2079,11 +2092,34 @@ router.get('/admin', async (req, res, next) => {
     // 7. Learner fully completed a module (one entry per learner per module assignment)
     const seenLearnerModuleCompletions = new Set();
     for (const l of learners) {
+      const syAssignedModules = (l.assignedModules || []).filter((assign) =>
+        !activeSy
+          ? true
+          : belongsToSchoolYear(assign, activeSy, assign.assignedAt, hasArchivedSchoolYears)
+      );
+      const syProgressRecords = (l.progressRecords || []).filter((prog) => {
+        if (!activeSy) return true;
+        if (prog.completedSchoolYearId != null) {
+          return Number(prog.completedSchoolYearId) === Number(activeSy.id);
+        }
+        return belongsToSchoolYear(
+          prog,
+          activeSy,
+          prog.completedAt || prog.updatedAt || prog.createdAt,
+          hasArchivedSchoolYears
+        );
+      });
+      const syAttempts = (l.attempts || []).filter((att) =>
+        !activeSy
+          ? true
+          : belongsToSchoolYear(att, activeSy, att.submittedAt || att.startedAt, hasArchivedSchoolYears)
+      );
+
       const candidateModIds = new Set();
-      for (const assign of l.assignedModules || []) {
+      for (const assign of syAssignedModules) {
         if (assign?.moduleId) candidateModIds.add(Number(assign.moduleId));
       }
-      for (const prog of l.progressRecords || []) {
+      for (const prog of syProgressRecords) {
         if (prog?.moduleId) candidateModIds.add(Number(prog.moduleId));
       }
       for (const [key] of submissionsByLearnerMod.entries()) {
@@ -2097,14 +2133,14 @@ router.get('/admin', async (req, res, next) => {
         const compKey = `${l.id}_${modId}`;
         if (seenLearnerModuleCompletions.has(compKey)) continue;
 
-        const mod = moduleById.get(modId);
+        const mod = completionModuleById.get(modId);
         if (!mod) continue;
 
-        const assign = (l.assignedModules || []).find((a) => Number(a.moduleId) === modId) || null;
-        const prog = (l.progressRecords || []).find((p) => Number(p.moduleId) === modId) || null;
+        const assign = syAssignedModules.find((a) => Number(a.moduleId) === modId) || null;
+        const prog = syProgressRecords.find((p) => Number(p.moduleId) === modId) || null;
         const modSubs = submissionsByLearnerMod.get(compKey) || [];
         const modAssessmentIds = new Set((mod.assessments || []).map((a) => a.id));
-        const modAttempts = (l.attempts || []).filter((att) => modAssessmentIds.has(att.assessmentId));
+        const modAttempts = syAttempts.filter((att) => modAssessmentIds.has(att.assessmentId));
 
         const evalRes = evaluateLearnerModuleStatus({
           module: mod,
@@ -2114,8 +2150,8 @@ router.get('/admin', async (req, res, next) => {
           attempts: modAttempts,
         });
 
-        // Must have completed all required module workflow steps (Pre-Test, activity submission, Post-Test)
-        if (!evalRes?.isWorkCompleted) continue;
+        // Must have completed all four required learning steps (Pre-Test, Read Module, Post-Test, Submit Activity)
+        if (!evalRes?.isWorkCompleted || !evalRes?.reading?.completed) continue;
 
         const candidateTimestamps = [];
         if (prog?.completedAt) candidateTimestamps.push(new Date(prog.completedAt).getTime());

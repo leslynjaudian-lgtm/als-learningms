@@ -906,7 +906,7 @@
             <div>
               <h2 class="chart-card-title">Upcoming Schedule</h2>
               <p class="chart-card-subtitle">
-                Next three upcoming learning sessions or activities across the district
+                Next three upcoming schedules created by the ALS District Coordinator.
               </p>
             </div>
             <div class="card-header-actions">
@@ -944,9 +944,6 @@
             >
               <div class="oli-top-row">
                 <h3 class="oli-title">{{ sched.title }}</h3>
-                <span v-if="sched.alsLevel" class="meta-pill pill-level">
-                  {{ sched.alsLevel }}
-                </span>
               </div>
               <div class="schedule-meta-grid">
                 <span class="oli-meta-item">
@@ -963,13 +960,6 @@
                     <polyline points="12 6 12 12 16 14" />
                   </svg>
                   {{ sched.formattedTime }}
-                </span>
-                <span class="oli-meta-item">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                    <circle cx="12" cy="10" r="3" />
-                  </svg>
-                  {{ sched.learningCenter }}
                 </span>
               </div>
             </article>
@@ -1548,7 +1538,12 @@ async function fetchDashboardData() {
         latestAnnouncements.value = data.announcements.slice(0, 3);
       }
       if (Array.isArray(data.upcomingSchedules)) {
-        upcomingSchedules.value = data.upcomingSchedules.slice(0, 3);
+        upcomingSchedules.value = data.upcomingSchedules
+          .filter((s) => {
+            const roleUpper = String(s.createdByRole || '').trim().toUpperCase();
+            return roleUpper === 'ADMIN' && !s.teacherId;
+          })
+          .slice(0, 3);
       }
       if (data.learnerDistribution) {
         learnerDistribution.value = {
