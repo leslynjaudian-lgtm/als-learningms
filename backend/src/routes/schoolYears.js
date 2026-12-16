@@ -15,13 +15,43 @@ const AF2_FILE = path.join(__dirname, '../../data/af2_records.json');
 
 const router = Router();
 
-function countAf2RecordsForSchoolYear(schoolYearId) {
+function normalizeSchoolYearLabel(name) {
+  return String(name || '').replace(/[–—]/g, '-').trim().toLowerCase();
+}
+
+function countAf2RecordsForSchoolYear(sy) {
+  if (!sy) return 0;
+  const targetId = Number(typeof sy === 'object' ? sy.id : sy);
+  const targetName = typeof sy === 'object' ? normalizeSchoolYearLabel(sy.name) : '';
+  const startTs = typeof sy === 'object' && sy.startDate ? new Date(sy.startDate).getTime() : null;
+  const endTs = typeof sy === 'object' && sy.endDate ? new Date(sy.endDate).getTime() + 86400000 - 1 : null;
+
   try {
     if (!fs.existsSync(AF2_FILE)) return 0;
     const raw = fs.readFileSync(AF2_FILE, 'utf-8');
     const parsed = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return 0;
-    return parsed.filter((rec) => rec && Number(rec.schoolYearId) === Number(schoolYearId)).length;
+    return parsed.filter((rec) => {
+      if (!rec) return false;
+      const recName = normalizeSchoolYearLabel(rec.schoolYearName);
+      if (recName && targetName && recName !== targetName) {
+        return false;
+      }
+      if (rec.schoolYearId != null && rec.schoolYearId !== '') {
+        if (Number(rec.schoolYearId) !== targetId) return false;
+      } else if (!recName || !targetName) {
+        return false;
+      }
+      // Guard against stale numeric schoolYearId collisions across environments by checking record dates
+      const recDate = rec.dateFinished || rec.dateCompleted || rec.dateStarted;
+      if (recDate && startTs != null && endTs != null) {
+        const ts = new Date(recDate).getTime();
+        if (!isNaN(ts) && (ts < startTs || ts > endTs)) {
+          return false;
+        }
+      }
+      return true;
+    }).length;
   } catch {
     return 0;
   }
@@ -77,7 +107,7 @@ async function evaluateSchoolYearDeletion(client, sy, activeSy = null) {
     client.systemSetting.findUnique({ where: { key: `school_year_transition_${id}` } }),
   ]);
 
-  const af2LearningRecords = countAf2RecordsForSchoolYear(id);
+  const af2LearningRecords = countAf2RecordsForSchoolYear(sy);
 
   const counts = {
     teacherAssignments,

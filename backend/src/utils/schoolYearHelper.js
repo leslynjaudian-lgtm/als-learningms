@@ -309,6 +309,13 @@ export async function canTeacherAccessLearnerInSchoolYear(teacherId, learnerId, 
  */
 export function belongsToSchoolYear(record, schoolYear, dateValue = null, hasArchivedSchoolYears = false) {
   if (!schoolYear) return true;
+  if (record && record.schoolYearName && schoolYear.name) {
+    const recName = String(record.schoolYearName).replace(/[–—]/g, '-').trim().toLowerCase();
+    const syName = String(schoolYear.name).replace(/[–—]/g, '-').trim().toLowerCase();
+    if (recName && syName && recName !== syName) {
+      return false;
+    }
+  }
   if (record && record.schoolYearId != null && record.schoolYearId !== '') {
     return Number(record.schoolYearId) === Number(schoolYear.id);
   }
