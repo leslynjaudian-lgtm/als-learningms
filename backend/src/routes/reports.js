@@ -340,7 +340,7 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
     }
 
     // 3. Load authoritative saved performance records and database module/progress records (strictly scoped to resolvedSy)
-    const rawSavedRecords = readAf2Records();
+    const rawSavedRecords = await readAf2Records();
     const allSavedRecords = resolvedSy
       ? rawSavedRecords.filter((r) =>
           belongsToSchoolYear(
@@ -656,7 +656,7 @@ router.get('/module-progress/learner/:id', authenticate, requireRole(['ADMIN', '
     }
 
     // Load saved records strictly for this learner and selected school year from authoritative saved AF2 records
-    const rawSavedRecords = readAf2Records();
+    const rawSavedRecords = await readAf2Records();
     const hasArchivedForDetail = (await prisma.schoolYear.count({ where: { status: 'ARCHIVED' } })) > 0;
     const allSavedRecords = resolvedSy
       ? rawSavedRecords.filter((r) =>

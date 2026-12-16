@@ -1201,7 +1201,7 @@ router.delete('/:id', authenticate, requireRole('ADMIN'), async (req, res, next)
       prisma.teacherSchoolYearAssignment.count({ where: { teacherId: id } }),
     ]);
 
-    const af2Records = readAf2Records();
+    const af2Records = await readAf2Records();
     const learningRecordsCount = af2Records.filter(
       (r) => Number(r?.teacherId) === id || Number(r?.recordedById) === id
     ).length;

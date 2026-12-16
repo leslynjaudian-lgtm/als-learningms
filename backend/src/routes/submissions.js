@@ -29,7 +29,7 @@ import {
 } from '../utils/moduleProgressStatus.js';
 import {
   readAf2Records,
-  writeAf2Records,
+  upsertAf2Record,
   findSavedRecordForSubmission,
 } from '../utils/af2RecordStore.js';
 import { getAttemptSnapshot } from '../utils/attemptSnapshotStore.js';
@@ -38,9 +38,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const BACKEND_ROOT = path.join(__dirname, '../..');
 
-function syncAf2Record(recordData) {
+async function syncAf2Record(recordData) {
   try {
-    let records = readAf2Records();
+    const records = await readAf2Records();
 
     const existingIdx = records.findIndex(
       (r) =>
@@ -50,24 +50,23 @@ function syncAf2Record(recordData) {
          (r.moduleTitle && r.moduleTitle.toLowerCase() === (recordData.moduleTitle || '').toLowerCase()))
     );
 
-    if (existingIdx !== -1) {
-      records[existingIdx] = {
-        ...records[existingIdx],
-        ...recordData,
-        updatedAt: new Date().toISOString(),
-      };
-    } else {
-      records.unshift({
-        id: `af2_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        ...recordData,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    }
+    const payload =
+      existingIdx !== -1
+        ? {
+            ...records[existingIdx],
+            ...recordData,
+            updatedAt: new Date().toISOString(),
+          }
+        : {
+            id: `af2_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+            ...recordData,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
 
-    writeAf2Records(records);
+    await upsertAf2Record(payload);
   } catch (err) {
-    console.warn('Could not sync AF2 record file:', err);
+    console.warn('Could not sync AF2 record to MySQL:', err);
   }
 }
 
@@ -234,7 +233,7 @@ function formatSubmission(s, groupedFiles = null, relatedIds = null, af2Records 
 
   const primaryFile = files[0] || null;
   const relIds = Array.isArray(relatedIds) && relatedIds.length > 0 ? relatedIds : [s.id];
-  const allAf2 = Array.isArray(af2Records) ? af2Records : readAf2Records();
+  const allAf2 = Array.isArray(af2Records) ? af2Records : [];
   const savedRecord = findSavedRecordForSubmission(allAf2, {
     learnerId: s.learnerId,
     moduleId: s.moduleId,
@@ -302,7 +301,7 @@ function formatSubmission(s, groupedFiles = null, relatedIds = null, af2Records 
 // while preserving all uploaded files in chronological upload order.
 function groupSubmissionsByLearnerAndModule(rows, af2Records = null) {
   const groups = new Map();
-  const resolvedAf2 = Array.isArray(af2Records) ? af2Records : readAf2Records();
+  const resolvedAf2 = Array.isArray(af2Records) ? af2Records : [];
 
   // Sort oldest-first when collecting files so Activity 1, Activity 2, Activity 3 stay in upload order
   const chronological = [...(rows || [])]
@@ -566,7 +565,7 @@ async function getLearnerAssessmentScores(learnerId, moduleId, { includeDetails 
 
   // 3. Fallback to AF2 records JSON if still missing
   try {
-    const af2Records = readAf2Records();
+    const af2Records = await readAf2Records();
     const af2 = af2Records.find(
       (r) => Number(r.learnerId) === parsedLearnerId && Number(r.moduleId) === parsedModuleId
     );
@@ -695,7 +694,7 @@ router.get('/learner-progress', authenticate, requireRole(['ADMIN', 'TEACHER']),
       }).catch(() => []),
     ]);
 
-    const af2Records = readAf2Records();
+    const af2Records = await readAf2Records();
     const af2Record = af2Records.find((r) => {
       const rLid = r.learnerId != null ? Number(r.learnerId) : null;
       const rMid = r.moduleId != null ? Number(r.moduleId) : null;
@@ -854,7 +853,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
       orderBy: { submittedAt: 'desc' },
     });
 
-    const af2Records = readAf2Records();
+    const af2Records = await readAf2Records();
     const grouped = groupSubmissionsByLearnerAndModule(submissions, af2Records);
 
     // If querying for a specific module in the Teacher/Admin Portal, also include eligible learners without submissions
@@ -1262,7 +1261,7 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
       orderBy: { submittedAt: 'asc' },
     });
 
-    const grouped = groupSubmissionsByLearnerAndModule(allRowsForLearnerModule);
+    const grouped = groupSubmissionsByLearnerAndModule(allRowsForLearnerModule, await readAf2Records());
     const unified = grouped[0] || formatSubmission(sub);
     const scores = await getLearnerAssessmentScores(sub.learnerId, sub.moduleId);
 
@@ -1529,7 +1528,7 @@ router.post('/', optionalAuth, async (req, res, next) => {
 
     // Protect already submitted & evaluated work in Records (only when an online submission already exists;
     // manual offline AF2 records without a linked submission must NOT block first-time online submission)
-    const af2Records = readAf2Records();
+    const af2Records = await readAf2Records();
     const savedRecord = findSavedRecordForSubmission(af2Records, {
       learnerId: targetLearnerId,
       moduleId: parsedModuleId,
@@ -1874,7 +1873,7 @@ router.post('/unsubmit', authenticate, async (req, res, next) => {
       return res.status(404).json({ error: 'Submission not found' });
     }
 
-    const af2Records = readAf2Records();
+    const af2Records = await readAf2Records();
     const savedRecord = findSavedRecordForSubmission(af2Records, {
       learnerId: targetLearnerId,
       moduleId: parsedModuleId,
@@ -2011,7 +2010,7 @@ router.delete('/:id', authenticate, async (req, res, next) => {
       where: { moduleId: sub.moduleId, learnerId: sub.learnerId },
     });
 
-    const af2Records = readAf2Records();
+    const af2Records = await readAf2Records();
     const savedRecord = findSavedRecordForSubmission(af2Records, {
       learnerId: sub.learnerId,
       moduleId: sub.moduleId,
@@ -2121,7 +2120,7 @@ async function handleSubmissionReview(req, res, next) {
       orderBy: { submittedAt: 'asc' },
     });
 
-    const groupedList = groupSubmissionsByLearnerAndModule(allRows.length > 0 ? allRows : [sub]);
+    const groupedList = groupSubmissionsByLearnerAndModule(allRows.length > 0 ? allRows : [sub], await readAf2Records());
     const allFiles = groupedList[0]?.files || extractFilesFromSubmissionRow(sub);
     const primaryFile = allFiles[0] || null;
     const plainText = extractPlainContent(sub.content);
@@ -2201,9 +2200,9 @@ async function handleSubmissionReview(req, res, next) {
 
     const scores = await getLearnerAssessmentScores(sub.learnerId, sub.moduleId);
 
-    // Sync to AF2 records JSON file
+    // Sync to persistent MySQL af2_records table
     if (normalizedStatus) {
-      syncAf2Record({
+      await syncAf2Record({
         learnerId: sub.learnerId,
         learnerName: sub.learner?.fullName || '',
         lrn: sub.learner?.lrn || '',

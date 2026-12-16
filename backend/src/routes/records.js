@@ -19,7 +19,7 @@ import { formatLearnerName } from './learners.js';
 import { notifyLearnerRecordCreated } from '../services/notificationService.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import { parseManilaDeadline, toManilaDateKey, validateLearningRecordDates } from '../utils/dateUtils.js';
-import { readAf2Records, writeAf2Records } from '../utils/af2RecordStore.js';
+import { readAf2Records, upsertAf2Record, deleteAf2RecordById } from '../utils/af2RecordStore.js';
 import { deriveModuleCodeFromStrand, validateScorePair as validateScorePairServer } from '../utils/alsFormatters.js';
 
 const router = Router();
@@ -250,7 +250,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
     const assignedMap = new Map(assignedLearners.map((l) => [l.id, l]));
 
     // 3. Fetch saved AF2 performance records strictly scoped to the assigned learners AND selected school year
-    const af2Stored = readAf2Records();
+    const af2Stored = await readAf2Records();
     const af2List = af2Stored.filter((r) => {
       const lid = Number(r.learnerId);
       if (!assignedLearnerIds.includes(lid)) return false;
@@ -633,7 +633,7 @@ router.get('/context', optionalAuth, async (req, res, next) => {
     const learnerSubs = mod.submissions || [];
     const latestSub = learnerSubs[0] || null;
 
-    const af2Records = readAf2Records();
+    const af2Records = await readAf2Records();
     const matchedAf = af2Records.find(
       (r) =>
         Number(r.learnerId) === learner.id &&
@@ -907,7 +907,7 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
     }
 
     const resolvedModuleId = matchedModule ? matchedModule.id : parsedModuleId;
-    const af2Records = readAf2Records();
+    const af2Records = await readAf2Records();
 
     let finalLearnerName =
       learnerName && String(learnerName).trim()
@@ -1284,7 +1284,7 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
       af2Records.unshift(savedAf2);
     }
 
-    writeAf2Records(af2Records);
+    savedAf2 = await upsertAf2Record(savedAf2);
 
     // 2. Sync to database LearnerProgress and Submission if matching module exists
     // In submission mode, preserve original LearnerProgress preTestScore/postTestScore
@@ -1436,8 +1436,8 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
       return res.status(400).json({ error: postErr });
     }
 
-    // Update in AF2 records JSON if matched directly by id
-    const records = readAf2Records();
+    // Update in AF2 records MySQL table if matched directly by id
+    const records = await readAf2Records();
     const idx = records.findIndex((r) => String(r.id) === String(recordId));
     if (idx !== -1) {
       // Server-side verification of the actual school year associated with this record
@@ -1523,7 +1523,7 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
             : records[idx].selfAssessment || '',
         updatedAt: new Date().toISOString(),
       };
-      writeAf2Records(records);
+      records[idx] = await upsertAf2Record(records[idx]);
 
       // Also sync to LearnerProgress and Submission if moduleId is present
       const rec = records[idx];
@@ -1676,7 +1676,7 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
           // Ignore submission update error
         }
 
-        // Also sync/upsert in af2_records.json so remarks, otherActivities, dateStarted, dateFinished, preTestTotal, postTestTotal persist
+        // Also sync/upsert in af2_records MySQL table so remarks, otherActivities, dateStarted, dateFinished, preTestTotal, postTestTotal persist
         const afIdx = records.findIndex(
           (r) =>
             Number(r.learnerId) === existingProgress.learnerId &&
@@ -1699,10 +1699,11 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
                 : records[afIdx].selfAssessment || '',
             updatedAt: new Date().toISOString(),
           };
+          await upsertAf2Record(records[afIdx]);
         } else {
           const lrnObj = existingProgress.learner;
           const modObj = existingProgress.module;
-          records.unshift({
+          await upsertAf2Record({
             id: `af2_prog_${pId}`,
             teacherId: teacherId || lrnObj?.assignedTeacherId || null,
             learnerId: existingProgress.learnerId,
@@ -1734,7 +1735,6 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
             updatedAt: new Date().toISOString(),
           });
         }
-        writeAf2Records(records);
 
         if (req.user?.role === 'TEACHER' || teacherId) {
           notifyLearnerRecordCreated({
@@ -1765,7 +1765,7 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
     const teacherId = req.user.role === 'TEACHER' ? req.user.profileId : null;
 
     // Check AF2 records
-    const records = readAf2Records();
+    const records = await readAf2Records();
     const targetAf = records.find((r) => String(r.id) === String(recordId));
     if (targetAf) {
       // Server-side verification of the actual school year associated with this record
@@ -1785,8 +1785,7 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
           return res.status(403).json({ error: 'Learner is not assigned to you' });
         }
       }
-      const filtered = records.filter((r) => String(r.id) !== String(recordId));
-      writeAf2Records(filtered);
+      await deleteAf2RecordById(recordId);
 
       if (targetAf.learnerId && targetAf.moduleId) {
         await prisma.submission
@@ -1840,18 +1839,16 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
 
         // Also remove any corresponding AF2 record so it does not reappear
         if (existingProgress) {
-          const cleaned = records.filter(
+          const toDelete = records.filter(
             (r) =>
-              !(
-                Number(r.learnerId) === existingProgress.learnerId &&
-                (Number(r.moduleId) === existingProgress.moduleId ||
-                  (r.moduleTitle &&
-                    existingProgress.module?.title &&
-                    r.moduleTitle.trim().toLowerCase() === existingProgress.module.title.trim().toLowerCase()))
-              )
+              Number(r.learnerId) === existingProgress.learnerId &&
+              (Number(r.moduleId) === existingProgress.moduleId ||
+                (r.moduleTitle &&
+                  existingProgress.module?.title &&
+                  r.moduleTitle.trim().toLowerCase() === existingProgress.module.title.trim().toLowerCase()))
           );
-          if (cleaned.length !== records.length) {
-            writeAf2Records(cleaned);
+          for (const recToDel of toDelete) {
+            await deleteAf2RecordById(recToDel.id);
           }
         }
         return res.status(204).send();

@@ -451,7 +451,7 @@ router.get('/admin', async (req, res, next) => {
       );
     }
 
-    const af2RecordsAll = readAf2RecordsSafe().filter((r) =>
+    const af2RecordsAll = (await readAf2RecordsSafe()).filter((r) =>
       belongsToSchoolYear(
         r,
         activeSy,
@@ -2774,7 +2774,7 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
         .map((m) => [m.id, m])
     );
 
-    const af2RecordsAll = readAf2RecordsSafe();
+    const af2RecordsAll = await readAf2RecordsSafe();
     const activeSubmissions = (Array.isArray(teacherSubmissionsRaw) ? teacherSubmissionsRaw : []).filter((sub) => {
       if (!sub.learnerId || !filteredLearnerIds.has(sub.learnerId)) return false;
       if (sub.module && String(sub.module.status || 'PUBLISHED').toUpperCase() === 'ARCHIVED') return false;

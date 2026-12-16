@@ -787,3 +787,54 @@ model LearnerAchievement {
   @@index([schoolYearId])
   @@map("learner_achievements")
 }
+
+// ==========================================
+// 19. AF2 LEARNER RECORDS (PERSISTENT STORAGE)
+// ==========================================
+
+model Af2Record {
+  id                  String    @id @db.VarChar(80)
+  mode                String    @default("manual") @db.VarChar(30)
+  submissionId        Int?      @map("submission_id")
+  schoolYearId        Int?      @map("school_year_id")
+  schoolYearName      String?   @map("school_year_name") @db.VarChar(50)
+  teacherId           Int?      @map("teacher_id")
+  recordedByTeacherId Int?      @map("recorded_by_teacher_id")
+  recordedByName      String?   @map("recorded_by_name") @db.VarChar(255)
+  recordedAt          DateTime? @map("recorded_at")
+  updatedByTeacherId  Int?      @map("updated_by_teacher_id")
+  updatedByName       String?   @map("updated_by_name") @db.VarChar(255)
+  learnerId           Int       @map("learner_id")
+  learnerName         String?   @map("learner_name") @db.VarChar(255)
+  lrn                 String?   @db.VarChar(50)
+  level               String?   @db.VarChar(50)
+  learningCenterId    Int?      @map("learning_center_id")
+  learningCenter      String?   @map("learning_center") @db.VarChar(255)
+  centerName          String?   @map("center_name") @db.VarChar(255)
+  moduleId            Int?      @map("module_id")
+  learningAreaId      Int?      @map("learning_area_id")
+  moduleCode          String?   @map("module_code") @db.VarChar(50)
+  moduleTitle         String    @map("module_title") @db.VarChar(255)
+  strandName          String?   @map("strand_name") @db.VarChar(255)
+  dateStarted         String?   @map("date_started") @db.VarChar(30)
+  dateFinished        String?   @map("date_finished") @db.VarChar(30)
+  dateCompleted       String?   @map("date_completed") @db.VarChar(30)
+  preTestScore        Int?      @map("pre_test_score")
+  preTestTotal        Int?      @map("pre_test_total")
+  postTestScore       Int?      @map("post_test_score")
+  postTestTotal       Int?      @map("post_test_total")
+  otherActivities     String?   @map("other_activities") @db.Text
+  selfAssessment      String?   @map("self_assessment") @db.Text
+  assessment          String    @db.VarChar(50)
+  moduleStatus        String?   @map("module_status") @db.VarChar(50)
+  remarks             String?   @db.Text
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  @@index([learnerId])
+  @@index([teacherId])
+  @@index([schoolYearId])
+  @@index([moduleId])
+  @@index([submissionId])
+  @@map("af2_records")
+}

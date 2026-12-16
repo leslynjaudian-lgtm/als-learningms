@@ -15,6 +15,7 @@ import {
   stopLocalTranslationService,
 } from './services/translationService.js';
 import { resolveOrRestoreUploadFile } from './utils/fileStore.js';
+import { ensureAf2RecordsReady } from './utils/af2RecordStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -97,6 +98,9 @@ const IS_NODEMON =
 function startBackgroundServices() {
   if (backgroundServicesStarted) return;
   backgroundServicesStarted = true;
+  ensureAf2RecordsReady().catch((err) => {
+    console.warn('[af2RecordStore] Startup initialization warning:', err.message);
+  });
   startNotificationScheduler();
   ensureLocalTranslationServiceStarted().catch((err) => {
     console.warn('[TranslationService] Background startup warning:', err.message);

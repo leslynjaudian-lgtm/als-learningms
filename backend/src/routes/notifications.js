@@ -481,7 +481,7 @@ export async function buildUserNotifications(user) {
       }
 
       if (cachedAf2Records === null) {
-        cachedAf2Records = readAf2Records();
+        cachedAf2Records = await readAf2Records();
       }
       const allAf2 = cachedAf2Records;
       let matchedRecord = null;

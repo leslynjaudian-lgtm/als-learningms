@@ -10,7 +10,7 @@ import {
   getTeacherSchoolYearAssignment,
   isTeacherAssignmentActive,
 } from '../utils/schoolYearHelper.js';
-import { readAf2Records, writeAf2Records } from '../utils/af2RecordStore.js';
+import { readAf2Records, upsertAf2Record } from '../utils/af2RecordStore.js';
 import { toManilaDateKey } from '../utils/dateUtils.js';
 
 const router = Router();
@@ -71,7 +71,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
     }
 
     // 1. Read manually and submission-recorded AF2 entries from JSON
-    const af2Records = readAf2Records();
+    const af2Records = await readAf2Records();
 
     // 2. Fetch live DB learner, teacher, center, and module info
     const [learners, teachers, centers, modules] = await Promise.all([
@@ -263,7 +263,6 @@ router.post('/', async (req, res, next) => {
       return res.status(400).json({ error: 'moduleTitle is required' });
     }
 
-    const records = readAf2Records();
     const id = payload.id || `af2_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
     const newRecord = {
@@ -292,15 +291,8 @@ router.post('/', async (req, res, next) => {
       updatedAt: new Date().toISOString(),
     };
 
-    const existingIdx = records.findIndex((r) => String(r.id) === String(id));
-    if (existingIdx !== -1) {
-      records[existingIdx] = { ...records[existingIdx], ...newRecord };
-    } else {
-      records.unshift(newRecord);
-    }
-
-    writeAf2Records(records);
-    res.status(201).json(newRecord);
+    const saved = await upsertAf2Record(newRecord);
+    res.status(201).json(saved);
   } catch (err) {
     next(err);
   }
@@ -312,7 +304,7 @@ router.post('/', async (req, res, next) => {
 // ---------------------
 router.get('/summary', async (req, res, next) => {
   try {
-    const records = readAf2Records();
+    const records = await readAf2Records();
 
     const distinctLearners = new Set(
       records.map((r) => r.learnerId || r.learnerName).filter(Boolean)

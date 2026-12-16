@@ -33,7 +33,7 @@ import {
   CONVERSION_FAILED_ERROR,
 } from '../utils/documentConverter.js';
 import { saveAttemptSnapshot } from '../utils/attemptSnapshotStore.js';
-import { readAf2Records, writeAf2Records } from '../utils/af2RecordStore.js';
+import { readAf2Records, deleteAf2RecordsByModuleId } from '../utils/af2RecordStore.js';
 import {
   resolveSchoolYear,
   getActiveSchoolYear,
@@ -1175,7 +1175,7 @@ async function getModuleProtectedRecordsCount(moduleId) {
     prisma.assessmentAttempt.count({ where: { assessment: { moduleId } } }),
     prisma.submission.count({ where: { moduleId } }),
   ]);
-  const af2Count = readAf2Records().filter((r) => Number(r?.moduleId) === Number(moduleId)).length;
+  const af2Count = (await readAf2Records()).filter((r) => Number(r?.moduleId) === Number(moduleId)).length;
   return progressCount + attemptCount + submissionCount + af2Count;
 }
 
@@ -1216,7 +1216,7 @@ async function getModuleLifecycleMetadata(mod) {
       prisma.assessmentAttempt.findMany({ where: { assessment: { moduleId: mod.id } }, select: { learnerId: true } }),
       prisma.submission.findMany({ where: { moduleId: mod.id }, select: { id: true, learnerId: true } }),
     ]);
-    const af2Matches = readAf2Records().filter((r) => Number(r?.moduleId) === Number(mod.id));
+    const af2Matches = (await readAf2Records()).filter((r) => Number(r?.moduleId) === Number(mod.id));
     const affectedLearnerIds = new Set([
       ...progressRows.map((r) => Number(r.learnerId)),
       ...attemptRows.map((r) => Number(r.learnerId)),
@@ -2694,11 +2694,7 @@ router.delete('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (re
 
     // Clean up AF2 records belonging exclusively to this module
     try {
-      const af2List = readAf2Records();
-      const filteredAf2 = af2List.filter((r) => Number(r?.moduleId) !== Number(id));
-      if (filteredAf2.length !== af2List.length) {
-        writeAf2Records(filteredAf2);
-      }
+      await deleteAf2RecordsByModuleId(id);
     } catch (af2Err) {
       console.warn('[Module Delete] Failed to clean AF2 records:', af2Err.message);
     }

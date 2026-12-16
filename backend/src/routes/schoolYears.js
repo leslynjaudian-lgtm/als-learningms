@@ -11,9 +11,10 @@ import {
   isTeacherAssignmentStatusActive,
 } from '../utils/schoolYearHelper.js';
 
+import { readAf2Records } from '../utils/af2RecordStore.js';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const AF2_FILE = path.join(__dirname, '../../data/af2_records.json');
 
 const router = Router();
 
@@ -21,7 +22,7 @@ function normalizeSchoolYearLabel(name) {
   return String(name || '').replace(/[–—]/g, '-').trim().toLowerCase();
 }
 
-function countAf2RecordsForSchoolYear(sy) {
+async function countAf2RecordsForSchoolYear(sy) {
   if (!sy) return 0;
   const targetId = Number(typeof sy === 'object' ? sy.id : sy);
   const targetName = typeof sy === 'object' ? normalizeSchoolYearLabel(sy.name) : '';
@@ -29,9 +30,7 @@ function countAf2RecordsForSchoolYear(sy) {
   const endTs = typeof sy === 'object' && sy.endDate ? new Date(sy.endDate).getTime() + 86400000 - 1 : null;
 
   try {
-    if (!fs.existsSync(AF2_FILE)) return 0;
-    const raw = fs.readFileSync(AF2_FILE, 'utf-8');
-    const parsed = raw ? JSON.parse(raw) : [];
+    const parsed = await readAf2Records();
     if (!Array.isArray(parsed)) return 0;
     return parsed.filter((rec) => {
       if (!rec) return false;
@@ -109,7 +108,7 @@ async function evaluateSchoolYearDeletion(client, sy, activeSy = null) {
     client.systemSetting.findUnique({ where: { key: `school_year_transition_${id}` } }),
   ]);
 
-  const af2LearningRecords = countAf2RecordsForSchoolYear(sy);
+  const af2LearningRecords = await countAf2RecordsForSchoolYear(sy);
 
   const counts = {
     teacherAssignments,
