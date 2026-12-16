@@ -1736,12 +1736,29 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
           });
           await tx.learner.update({
             where: { id: lid },
-            data: { status: 'Completed' },
+            data: {
+              status: 'Completed',
+              isArchived: true,
+              archivedAt: now,
+              archivedBy: req.user?.id || null,
+            },
           });
           if (lRow.userId) {
             await tx.user.update({
               where: { id: lRow.userId },
               data: { status: 'INACTIVE' },
+            });
+            await tx.systemSetting.upsert({
+              where: { key: `session_invalidated_at_${lRow.userId}` },
+              create: {
+                key: `session_invalidated_at_${lRow.userId}`,
+                value: String(Date.now()),
+                description: 'Session invalidated when learner completed program during school year transition',
+              },
+              update: {
+                value: String(Date.now()),
+                description: 'Session invalidated when learner completed program during school year transition',
+              },
             });
           }
         } else {
@@ -1749,11 +1766,36 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
           exitedLearnersSnapshot.push({
             learnerId: lid,
             userId: lRow.userId,
-            status: lRow.status || 'Active',
+            status: 'Inactive',
             continuationStatus: 'INACTIVE_DROPPED',
           });
-          // Do NOT delete or automatically deactivate the learner's account/profile when marked Not Continuing;
-          // they are excluded from the new active school year's LearnerSchoolYearAssignment records.
+          await tx.learner.update({
+            where: { id: lid },
+            data: {
+              status: 'Inactive',
+              isArchived: true,
+              archivedAt: now,
+              archivedBy: req.user?.id || null,
+            },
+          });
+          if (lRow.userId) {
+            await tx.user.update({
+              where: { id: lRow.userId },
+              data: { status: 'INACTIVE' },
+            });
+            await tx.systemSetting.upsert({
+              where: { key: `session_invalidated_at_${lRow.userId}` },
+              create: {
+                key: `session_invalidated_at_${lRow.userId}`,
+                value: String(Date.now()),
+                description: 'Session invalidated when learner was marked Not Continuing during school year transition',
+              },
+              update: {
+                value: String(Date.now()),
+                description: 'Session invalidated when learner was marked Not Continuing during school year transition',
+              },
+            });
+          }
         }
       }
 
@@ -1935,6 +1977,7 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
 
         // Preserve la.continuationStatus intact so historical archived continuation decisions are never corrupted
 
+        const isRestoredActive = restoredStatus.toLowerCase() === 'active';
         await tx.learner.update({
           where: { id: la.learnerId },
           data: {
@@ -1942,6 +1985,7 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
             assignedTeacherId: la.teacherId,
             level: la.level,
             status: restoredStatus,
+            ...(isRestoredActive ? { isArchived: false, archivedAt: null, archivedBy: null } : {}),
           },
         });
 
@@ -1949,9 +1993,14 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
           await tx.user.update({
             where: { id: la.learner.userId },
             data: {
-              status: restoredStatus.toLowerCase() === 'active' ? 'ACTIVE' : 'INACTIVE',
+              status: isRestoredActive ? 'ACTIVE' : 'INACTIVE',
             },
           });
+          if (isRestoredActive) {
+            await tx.systemSetting.deleteMany({
+              where: { key: `session_invalidated_at_${la.learner.userId}` },
+            });
+          }
         }
       }
 

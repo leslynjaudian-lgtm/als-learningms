@@ -638,21 +638,33 @@ router.get('/', optionalAuth, async (req, res, next) => {
         orderBy: { learner: { fullName: 'asc' } },
       });
 
+      const mapContinuationLabel = (contStatus) => {
+        const code = String(contStatus || '').trim().toUpperCase();
+        if (code === 'PROGRAM_COMPLETER') return 'Program Completed';
+        if (code === 'INACTIVE_DROPPED' || code === 'TRANSFERRED') return 'Not Continuing';
+        return 'Continuing';
+      };
+
       const formatted = syAssignments
         .filter((sa) => isArchivedSy || !sa.learner?.isArchived)
-        .map((sa) =>
-          formatLearner({
-            ...sa.learner,
-            status: sa.enrollmentStatus || sa.learner.status,
-            level: sa.level,
-            learningCenterId: sa.learningCenterId,
-            learningCenter: sa.learningCenter,
-            assignedTeacherId: sa.teacherId,
-            assignedTeacher: sa.teacher,
-            continuationStatus: sa.continuationStatus,
-            schoolYearId: sa.schoolYearId,
-          })
-        );
+        .map((sa) => {
+          const historicalStatusLabel = mapContinuationLabel(sa.continuationStatus);
+          return {
+            ...formatLearner({
+              ...sa.learner,
+              status: isArchivedSy ? historicalStatusLabel : (sa.enrollmentStatus || sa.learner.status),
+              level: sa.level,
+              learningCenterId: sa.learningCenterId,
+              learningCenter: sa.learningCenter,
+              assignedTeacherId: sa.teacherId,
+              assignedTeacher: sa.teacher,
+              continuationStatus: sa.continuationStatus,
+              schoolYearId: sa.schoolYearId,
+            }),
+            enrollmentStatus: sa.enrollmentStatus || sa.learner.status,
+            historicalStatus: historicalStatusLabel,
+          };
+        });
       return res.json(formatted);
     }
 
@@ -947,6 +959,7 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
       const restoredLearner = await tx.learner.update({
         where: { id },
         data: {
+          status: 'Active',
           isArchived: false,
           archivedAt: null,
           archivedBy: null,
@@ -960,6 +973,13 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
           assignedTeacher: { select: { id: true, fullName: true } },
         },
       });
+
+      if (learner.userId) {
+        await tx.user.update({
+          where: { id: learner.userId },
+          data: { status: 'ACTIVE' },
+        });
+      }
 
       // Upsert current active SY enrollment (preventing duplicate enrollment records, never altering past SYs)
       await tx.learnerSchoolYearAssignment.upsert({
@@ -975,13 +995,15 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
           learningCenterId: validCenter.id,
           teacherId: validTeacher.id,
           level: targetLevel,
-          enrollmentStatus: restoredLearner.status === 'Inactive' ? 'Inactive' : 'Active',
+          enrollmentStatus: 'Active',
+          continuationStatus: 'CONTINUING',
         },
         update: {
           learningCenterId: validCenter.id,
           teacherId: validTeacher.id,
           level: targetLevel,
-          enrollmentStatus: restoredLearner.status === 'Inactive' ? 'Inactive' : 'Active',
+          enrollmentStatus: 'Active',
+          continuationStatus: 'CONTINUING',
         },
       });
 
@@ -1593,6 +1615,24 @@ router.put('/:id', optionalAuth, async (req, res, next) => {
             where: { id: existing.userId },
             data: userUpdateData,
           });
+          if (userUpdateData.status === 'INACTIVE') {
+            await tx.systemSetting.upsert({
+              where: { key: `session_invalidated_at_${existing.userId}` },
+              create: {
+                key: `session_invalidated_at_${existing.userId}`,
+                value: String(Date.now()),
+                description: 'Session invalidated when learner account was deactivated',
+              },
+              update: {
+                value: String(Date.now()),
+                description: 'Session invalidated when learner account was deactivated',
+              },
+            });
+          } else if (userUpdateData.status === 'ACTIVE' && !existing.isArchived) {
+            await tx.systemSetting.deleteMany({
+              where: { key: `session_invalidated_at_${existing.userId}` },
+            });
+          }
         }
       }
 

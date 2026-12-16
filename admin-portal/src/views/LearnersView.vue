@@ -61,8 +61,15 @@
           <label class="std-filter-label">Status</label>
           <select v-model="selectedStatus" class="std-filter-select">
             <option value="">All</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <template v-if="isArchivedSchoolYear">
+              <option value="Continuing">Continuing</option>
+              <option value="Program Completed">Program Completed</option>
+              <option value="Not Continuing">Not Continuing</option>
+            </template>
+            <template v-else>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </template>
           </select>
         </div>
 
@@ -128,7 +135,7 @@
                 </span>
               </td>
               <td class="text-center">
-                <span class="badge" :class="learner.status === 'Active' ? 'badge-success' : 'badge-muted'">
+                <span class="badge" :class="getLearnerStatusBadgeClass(learner.status)">
                   {{ learner.status }}
                 </span>
               </td>
@@ -562,7 +569,7 @@
             <div class="detail-item">
               <span class="detail-label">Status</span>
               <span class="detail-value">
-                <span class="badge" :class="viewingLearner?.status === 'Active' ? 'badge-success' : 'badge-muted'">
+                <span class="badge" :class="getLearnerStatusBadgeClass(viewingLearner?.status)">
                   {{ viewingLearner?.status || 'Active' }}
                 </span>
               </span>
@@ -731,6 +738,12 @@ const learnerFullNamePreview = computed(() => {
 // Toast notification system (shared portal toast)
 const toasts = ref([]);
 const { showToast } = useToast();
+
+function getLearnerStatusBadgeClass(status) {
+  if (status === 'Active' || status === 'Continuing') return 'badge-success';
+  if (status === 'Program Completed') return 'badge-primary';
+  return 'badge-muted';
+}
 
 // Filtered learners
 const filteredLearners = computed(() => {

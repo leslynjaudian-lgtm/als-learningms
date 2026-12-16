@@ -155,12 +155,12 @@ router.post('/login', async (req, res, next) => {
       return res.status(401).json({ error: 'Invalid teacher ID/username or password' });
     }
 
-    if (user.teacherProfile?.isArchived) {
-      return res.status(403).json({ error: 'Your teacher account has been archived. Please contact the ALS administrator.' });
-    }
-
-    if (user.status !== 'ACTIVE') {
-      return res.status(403).json({ error: 'Your teacher account is inactive. Please contact the ALS administrator.' });
+    const isTeacherProfileActive =
+      !user.teacherProfile?.status || user.teacherProfile.status.toLowerCase() === 'active';
+    if (user.teacherProfile?.isArchived || user.status !== 'ACTIVE' || !isTeacherProfileActive) {
+      return res.status(403).json({
+        error: 'Your account is inactive. Please contact the ALS District Coordinator for assistance.',
+      });
     }
 
     let isMatch = await bcrypt.compare(rawPassword, user.passwordHash);
@@ -859,6 +859,24 @@ router.put('/:id', async (req, res, next) => {
           where: { id: existing.userId },
           data: userUpdate,
         });
+        if (userUpdate.status === 'INACTIVE') {
+          await tx.systemSetting.upsert({
+            where: { key: `session_invalidated_at_${existing.userId}` },
+            create: {
+              key: `session_invalidated_at_${existing.userId}`,
+              value: String(Date.now()),
+              description: 'Session invalidated when teacher account was deactivated',
+            },
+            update: {
+              value: String(Date.now()),
+              description: 'Session invalidated when teacher account was deactivated',
+            },
+          });
+        } else if (userUpdate.status === 'ACTIVE' && !existing.isArchived) {
+          await tx.systemSetting.deleteMany({
+            where: { key: `session_invalidated_at_${existing.userId}` },
+          });
+        }
       }
 
       const updatedTeacher = await tx.teacher.update({

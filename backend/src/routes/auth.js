@@ -33,15 +33,16 @@ async function evaluateLearnerLoginEligibility(selectedLearner, user) {
     return {
       eligible: false,
       statusCode: 403,
-      error: 'Your learner account has been archived. Please contact the ALS Administrator.',
+      error: 'Dili aktibo ang imong account. Palihog kontaka ang imong ALS Teacher para sa tabang.',
     };
   }
 
-  if (user.status === 'SUSPENDED') {
+  const learnerGlobalStatus = String(selectedLearner?.status || 'Active').trim().toLowerCase();
+  if (user.status !== 'ACTIVE' || learnerGlobalStatus !== 'active') {
     return {
       eligible: false,
       statusCode: 403,
-      error: 'Your account has been suspended. Please contact the ALS Administrator.',
+      error: 'Dili aktibo ang imong account. Palihog kontaka ang imong ALS Teacher para sa tabang.',
     };
   }
 
@@ -87,21 +88,12 @@ async function evaluateLearnerLoginEligibility(selectedLearner, user) {
       return {
         eligible: false,
         statusCode: 403,
-        error: `Your learner account is marked as Inactive for S.Y. ${activeSy.name}. Please contact your ALS teacher or Administrator.`,
+        error: 'Dili aktibo ang imong account. Palihog kontaka ang imong ALS Teacher para sa tabang.',
       };
     }
 
-    // No assignment for the active school year: allow restored/active learner accounts to sign in
+    // No assignment for the active school year: allow active learner accounts to sign in
     // without leaking previous school year assignment details.
-    const globalStatus = String(selectedLearner.status || 'Active').trim().toLowerCase();
-    if (user.status !== 'ACTIVE' || globalStatus === 'inactive') {
-      return {
-        eligible: false,
-        statusCode: 403,
-        error: 'Your account is inactive or suspended. Please contact the ALS Administrator.',
-      };
-    }
-
     return {
       eligible: true,
       hasActiveAssignment: false,
@@ -674,7 +666,10 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
       (user.role === 'LEARNER' && user.learnerProfile?.isArchived)
     ) {
       return res.status(403).json({
-        error: 'Your account has been archived. Please contact the ALS Administrator.',
+        error:
+          user.role === 'LEARNER'
+            ? 'Dili aktibo ang imong account. Palihog kontaka ang imong ALS Teacher para sa tabang.'
+            : 'Your account is inactive. Please contact the ALS District Coordinator for assistance.',
       });
     }
 
@@ -682,7 +677,10 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
       !user.teacherProfile?.status || user.teacherProfile.status.toLowerCase() === 'active';
     if (user.status !== 'ACTIVE' || (user.role === 'TEACHER' && !isTeacherActive)) {
       return res.status(403).json({
-        error: 'Your account is inactive or suspended. Please contact the ALS Administrator.',
+        error:
+          user.role === 'LEARNER'
+            ? 'Dili aktibo ang imong account. Palihog kontaka ang imong ALS Teacher para sa tabang.'
+            : 'Your account is inactive. Please contact the ALS District Coordinator for assistance.',
       });
     }
 

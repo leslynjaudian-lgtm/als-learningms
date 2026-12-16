@@ -43,27 +43,39 @@ export async function authenticate(req, res, next) {
     });
 
     if (!user || user.status !== 'ACTIVE') {
-      return res.status(401).json({ error: 'Account not found or inactive.' });
+      const msg =
+        user?.role === 'LEARNER'
+          ? 'Dili aktibo ang imong account. Palihog kontaka ang imong ALS Teacher para sa tabang.'
+          : 'Your account is inactive. Please contact the ALS District Coordinator for assistance.';
+      return res.status(401).json({ error: msg });
     }
 
     if (
-      (user.role === 'TEACHER' && user.teacherProfile?.isArchived) ||
-      (user.role === 'LEARNER' && user.learnerProfile?.isArchived)
+      (user.role === 'TEACHER' &&
+        (user.teacherProfile?.isArchived ||
+          String(user.teacherProfile?.status || 'Active').trim().toLowerCase() !== 'active')) ||
+      (user.role === 'LEARNER' &&
+        (user.learnerProfile?.isArchived ||
+          String(user.learnerProfile?.status || 'Active').trim().toLowerCase() !== 'active'))
     ) {
+      const msg =
+        user.role === 'LEARNER'
+          ? 'Dili aktibo ang imong account. Palihog kontaka ang imong ALS Teacher para sa tabang.'
+          : 'Your account is inactive. Please contact the ALS District Coordinator for assistance.';
       return res.status(401).json({
-        error: 'Your account has been archived. Please contact the ALS Administrator.',
-        code: 'ACCOUNT_ARCHIVED',
+        error: msg,
+        code: 'ACCOUNT_INACTIVE',
       });
     }
 
-    // Invalidate tokens issued prior to a password reset or password change
+    // Invalidate tokens issued prior to a password reset, deactivation, or archival
     if (decoded.iat) {
       const invalidatedSetting = await prisma.systemSetting.findUnique({
         where: { key: `session_invalidated_at_${user.id}` },
       });
-      if (invalidatedSetting && decoded.iat * 1000 < Number(invalidatedSetting.value)) {
+      if (invalidatedSetting && decoded.iat * 1000 <= Number(invalidatedSetting.value)) {
         return res.status(401).json({
-          error: 'Your session has been invalidated after a password reset. Please sign in again.',
+          error: 'Your session has been invalidated. Please sign in again.',
         });
       }
     }
@@ -140,11 +152,25 @@ export async function optionalAuth(req, res, next) {
         },
       },
     });
-    const isArchivedAccount =
-      (user?.role === 'TEACHER' && user.teacherProfile?.isArchived) ||
-      (user?.role === 'LEARNER' && user.learnerProfile?.isArchived);
+    const isInactiveOrArchivedProfile =
+      (user?.role === 'TEACHER' &&
+        (user.teacherProfile?.isArchived ||
+          String(user.teacherProfile?.status || 'Active').trim().toLowerCase() !== 'active')) ||
+      (user?.role === 'LEARNER' &&
+        (user.learnerProfile?.isArchived ||
+          String(user.learnerProfile?.status || 'Active').trim().toLowerCase() !== 'active'));
 
-    if (user && user.status === 'ACTIVE' && !isArchivedAccount) {
+    let isSessionInvalidated = false;
+    if (user && decoded.iat) {
+      const invalidatedSetting = await prisma.systemSetting.findUnique({
+        where: { key: `session_invalidated_at_${user.id}` },
+      });
+      if (invalidatedSetting && decoded.iat * 1000 <= Number(invalidatedSetting.value)) {
+        isSessionInvalidated = true;
+      }
+    }
+
+    if (user && user.status === 'ACTIVE' && !isInactiveOrArchivedProfile && !isSessionInvalidated) {
       req.user = {
         id: user.id,
         userId: user.id,
