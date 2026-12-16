@@ -788,6 +788,82 @@ router.get('/', optionalAuth, async (req, res, next) => {
 });
 
 // ---------------------
+// GET /api/learners/check-lrn
+// Check whether an LRN belongs to an existing learner eligible for ALS level progression
+// ---------------------
+router.get('/check-lrn', authenticate, async (req, res, next) => {
+  try {
+    const trimmedLrn = req.query.lrn ? String(req.query.lrn).trim() : '';
+    if (!trimmedLrn) {
+      return res.json({ found: false });
+    }
+
+    const existing = await prisma.learner.findUnique({
+      where: { lrn: trimmedLrn },
+      include: {
+        yearAssignments: {
+          orderBy: { createdAt: 'desc' },
+          include: {
+            schoolYear: { select: { id: true, name: true, status: true } },
+            learningCenter: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+
+    if (!existing) {
+      return res.json({ found: false });
+    }
+
+    const activeSy = await getActiveSchoolYear();
+    const alreadyActiveInCurrentSy = activeSy
+      ? existing.yearAssignments.some(
+          (sa) =>
+            sa.schoolYearId === activeSy.id &&
+            String(sa.enrollmentStatus || '').trim().toLowerCase() === 'active'
+        )
+      : false;
+
+    const hasCompletedElemAssignment = existing.yearAssignments.some(
+      (sa) =>
+        String(sa.level || '').toUpperCase() === 'ELEMENTARY' &&
+        (String(sa.continuationStatus || '').toUpperCase() === 'PROGRAM_COMPLETER' ||
+          String(sa.enrollmentStatus || '').trim().toLowerCase() === 'completed')
+    );
+    const isElemProfileCompleted =
+      String(existing.level || '').toUpperCase() === 'ELEMENTARY' &&
+      String(existing.status || '').trim().toLowerCase() === 'completed';
+
+    const eligibleForProgression =
+      (hasCompletedElemAssignment || isElemProfileCompleted) && !alreadyActiveInCurrentSy;
+
+    return res.json({
+      found: true,
+      eligibleForProgression,
+      recommendedLevel: 'JUNIOR',
+      alreadyActiveInCurrentSy,
+      learner: {
+        id: existing.id,
+        lrn: existing.lrn,
+        firstName: existing.firstName,
+        middleName: existing.middleName,
+        lastName: existing.lastName,
+        fullName: existing.fullName,
+        birthDate: existing.birthDate,
+        gender: existing.gender,
+        address: existing.address,
+        contactNo: existing.contactNo,
+        level: existing.level,
+        status: existing.status,
+        isArchived: existing.isArchived,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
 // GET /api/learners/archived
 // Retrieve all archived learners (Admin only)
 // ---------------------
@@ -1288,9 +1364,155 @@ router.post('/', optionalAuth, async (req, res, next) => {
     if (trimmedLrn) {
       const existingLrn = await prisma.learner.findUnique({
         where: { lrn: trimmedLrn },
+        include: {
+          user: true,
+          yearAssignments: {
+            orderBy: { createdAt: 'desc' },
+          },
+        },
       });
       if (existingLrn) {
-        return res.status(409).json({ error: `LRN "${trimmedLrn}" is already registered to another learner.` });
+        const activeSyForCheck = await getActiveSchoolYear();
+        const alreadyActiveInCurrentSy = activeSyForCheck
+          ? existingLrn.yearAssignments.some(
+              (sa) =>
+                sa.schoolYearId === activeSyForCheck.id &&
+                String(sa.enrollmentStatus || '').trim().toLowerCase() === 'active'
+            )
+          : false;
+        const hasCompletedElemAssignment = existingLrn.yearAssignments.some(
+          (sa) =>
+            String(sa.level || '').toUpperCase() === 'ELEMENTARY' &&
+            (String(sa.continuationStatus || '').toUpperCase() === 'PROGRAM_COMPLETER' ||
+              String(sa.enrollmentStatus || '').trim().toLowerCase() === 'completed')
+        );
+        const isElemProfileCompleted =
+          String(existingLrn.level || '').toUpperCase() === 'ELEMENTARY' &&
+          String(existingLrn.status || '').trim().toLowerCase() === 'completed';
+        const eligibleForProgression =
+          (hasCompletedElemAssignment || isElemProfileCompleted) && !alreadyActiveInCurrentSy;
+
+        if (!eligibleForProgression) {
+          return res.status(409).json({
+            error: `LRN "${trimmedLrn}" is already registered to another learner.`,
+          });
+        }
+
+        if (alsLevel !== 'JUNIOR') {
+          return res.status(409).json({
+            error:
+              'This learner has already completed A&E Elementary. Select A&E Junior High to re-enroll them using their existing account.',
+            eligibleForProgression: true,
+            recommendedLevel: 'JUNIOR',
+            learnerId: existingLrn.id,
+          });
+        }
+
+        // Re-enroll Elementary Program Completer into A&E Junior High on the existing account
+        // while preserving all historical Elementary records and school-year assignments.
+        const progressedLearner = await prisma.$transaction(async (tx) => {
+          const nextUserStatus = (learnerStatus || '').toLowerCase() === 'active' ? 'ACTIVE' : 'INACTIVE';
+          if (existingLrn.userId) {
+            await tx.user.update({
+              where: { id: existingLrn.userId },
+              data: { status: nextUserStatus },
+            });
+            if (nextUserStatus === 'ACTIVE') {
+              await tx.systemSetting.deleteMany({
+                where: { key: `session_invalidated_at_${existingLrn.userId}` },
+              });
+            }
+          }
+
+          const updatedLearner = await tx.learner.update({
+            where: { id: existingLrn.id },
+            data: {
+              isArchived: false,
+              archivedAt: null,
+              archivedBy: null,
+              status: learnerStatus,
+              level: 'JUNIOR',
+              learningCenterId: parsedCenterId,
+              assignedTeacherId: parsedTeacherId,
+              firstName: cleanFirst,
+              middleName: cleanMiddle,
+              lastName: cleanLast,
+              fullName,
+              birthDate: new Date(dob),
+              gender: sex,
+              address: address?.trim() || existingLrn.address || null,
+              contactNo: contactNumber?.trim() || existingLrn.contactNo || null,
+            },
+            include: {
+              user: { select: { username: true, status: true, profilePhoto: true } },
+              learningCenter: { select: { id: true, name: true, code: true } },
+              assignedTeacher: { select: { id: true, fullName: true } },
+            },
+          });
+
+          const activeSy = await tx.schoolYear.findFirst({
+            where: { status: 'ACTIVE' },
+            orderBy: { startDate: 'desc' },
+          });
+          if (activeSy) {
+            let tAssignId = null;
+            if (parsedTeacherId) {
+              const tAssign = await tx.teacherSchoolYearAssignment.findUnique({
+                where: {
+                  teacherId_schoolYearId: {
+                    teacherId: parsedTeacherId,
+                    schoolYearId: activeSy.id,
+                  },
+                },
+                select: { id: true },
+              });
+              tAssignId = tAssign?.id || null;
+            }
+            const initialEnrollStatus =
+              String(learnerStatus || 'Active').trim().toLowerCase() === 'inactive' ? 'Inactive' : 'Active';
+            await tx.learnerSchoolYearAssignment.upsert({
+              where: {
+                learnerId_schoolYearId: {
+                  learnerId: existingLrn.id,
+                  schoolYearId: activeSy.id,
+                },
+              },
+              update: {
+                learningCenterId: parsedCenterId,
+                teacherId: parsedTeacherId,
+                teacherAssignmentId: tAssignId,
+                level: 'JUNIOR',
+                enrollmentStatus: initialEnrollStatus,
+                continuationStatus: initialEnrollStatus === 'Inactive' ? 'INACTIVE_DROPPED' : 'CONTINUING',
+              },
+              create: {
+                learnerId: existingLrn.id,
+                schoolYearId: activeSy.id,
+                learningCenterId: parsedCenterId,
+                teacherId: parsedTeacherId,
+                teacherAssignmentId: tAssignId,
+                level: 'JUNIOR',
+                enrollmentStatus: initialEnrollStatus,
+                continuationStatus: initialEnrollStatus === 'Inactive' ? 'INACTIVE_DROPPED' : 'CONTINUING',
+              },
+            });
+          }
+
+          return updatedLearner;
+        });
+
+        if (parsedTeacherId) {
+          notifyLearnerAssigned({
+            learnerId: progressedLearner.id,
+            teacherId: parsedTeacherId,
+            assignedByName: req.user?.adminProfile?.fullName || 'District Coordinator',
+          }).catch((e) => console.error('[Learners] notifyLearnerAssigned error:', e));
+        }
+
+        return res.status(200).json({
+          ...formatLearner(progressedLearner),
+          reEnrolled: true,
+        });
       }
     }
 

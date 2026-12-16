@@ -22,6 +22,13 @@ export function registerLearner(data) {
 }
 
 /**
+ * Check if an LRN belongs to an existing Program Completed learner eligible for progression.
+ */
+export function checkLearnerLrn(lrn) {
+  return api.get('/learners/check-lrn', { params: { lrn } });
+}
+
+/**
  * Update an existing learner.
  */
 export function updateLearner(id, data) {

@@ -268,6 +268,7 @@
                   class="field-input"
                   placeholder="Enter LRN"
                   maxlength="20"
+                  @blur="handleLrnLookup"
                 />
               </div>
 
@@ -283,6 +284,23 @@
                   required
                 />
               </div>
+            </div>
+
+            <div v-if="!editingLearner && progressionCandidate" class="progression-banner" style="margin-bottom: 1rem; padding: 0.85rem 1rem; border-radius: 10px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-size: 0.875rem;">
+              <div style="font-weight: 600; margin-bottom: 0.35rem;">
+                Existing A&amp;E Elementary Program Completer Found
+              </div>
+              <div style="margin-bottom: 0.6rem;">
+                <strong>{{ progressionCandidate.fullName }}</strong> (LRN: {{ progressionCandidate.lrn }}) completed A&amp;E Elementary. Re-enroll using their existing account instead of creating a duplicate.
+              </div>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="reEnrollMode"
+                @click="applyProgressionReEnroll"
+              >
+                {{ reEnrollMode ? 'Re-enrolling in A&amp;E Junior High' : 'Re-enroll in A&amp;E Junior High' }}
+              </button>
             </div>
 
             <div class="form-grid-2">
@@ -515,7 +533,7 @@
               class="btn-modal-submit"
               :disabled="submitting"
             >
-              {{ submitting ? (editingLearner ? 'Saving…' : 'Registering…') : (editingLearner ? 'Save Changes' : 'Register Learner') }}
+              {{ submitting ? (editingLearner ? 'Saving…' : (reEnrollMode ? 'Re-enrolling…' : 'Registering…')) : (editingLearner ? 'Save Changes' : (reEnrollMode ? 'Re-enroll Learner' : 'Register Learner')) }}
             </button>
           </div>
         </form>
@@ -626,7 +644,7 @@ import { useToast } from '../composables/useToast.js';
 import AccountActionConfirmModal from '../components/AccountActionConfirmModal.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import { getLearningCenters } from '../api/learningCenters.js';
-import { getLearners, registerLearner, updateLearner, archiveLearner } from '../api/learners.js';
+import { getLearners, registerLearner, checkLearnerLrn, updateLearner, archiveLearner } from '../api/learners.js';
 import { getTeachers } from '../api/teachers.js';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
@@ -703,6 +721,8 @@ const viewingLearner = ref(null);
 const editingLearner = ref(null);
 const submitting = ref(false);
 const formError = ref('');
+const progressionCandidate = ref(null);
+const reEnrollMode = ref(false);
 
 function getTodayFormatted() {
   return new Date().toISOString().split('T')[0];
@@ -840,6 +860,8 @@ function openAddModal() {
   isInitializingModal.value = true;
   editingLearner.value = null;
   formError.value = '';
+  progressionCandidate.value = null;
+  reEnrollMode.value = false;
   learnerForm.lrn = '';
   learnerForm.firstName = '';
   learnerForm.middleName = '';
@@ -864,6 +886,45 @@ function closeAddModal() {
   if (submitting.value) return;
   showAddModal.value = false;
   editingLearner.value = null;
+  formError.value = '';
+  progressionCandidate.value = null;
+  reEnrollMode.value = false;
+}
+
+async function handleLrnLookup() {
+  if (editingLearner.value) return;
+  const trimmed = learnerForm.lrn.trim();
+  if (!trimmed) {
+    progressionCandidate.value = null;
+    reEnrollMode.value = false;
+    return;
+  }
+  try {
+    const { data } = await checkLearnerLrn(trimmed);
+    if (data?.found && data?.eligibleForProgression && data?.learner) {
+      progressionCandidate.value = data.learner;
+    } else {
+      progressionCandidate.value = null;
+      reEnrollMode.value = false;
+    }
+  } catch {
+    // Non-blocking lookup
+  }
+}
+
+function applyProgressionReEnroll() {
+  const c = progressionCandidate.value;
+  if (!c) return;
+  reEnrollMode.value = true;
+  learnerForm.firstName = c.firstName || '';
+  learnerForm.middleName = c.middleName || '';
+  learnerForm.lastName = c.lastName || '';
+  learnerForm.dob = c.birthDate ? String(c.birthDate).slice(0, 10) : '';
+  learnerForm.sex = c.gender || '';
+  learnerForm.contactNumber = c.contactNo || '';
+  learnerForm.address = c.address || '';
+  learnerForm.level = 'A&E Junior High';
+  learnerForm.status = 'Active';
   formError.value = '';
 }
 
@@ -1114,8 +1175,14 @@ async function handleRegisterLearner() {
 
   try {
     const { data } = await registerLearner(payload);
-    showToast(`Learner "${data.name || fullName}" registered successfully.`);
+    if (data?.reEnrolled) {
+      showToast(`Learner "${data.name || fullName}" re-enrolled in A&E Junior High successfully.`);
+    } else {
+      showToast(`Learner "${data.name || fullName}" registered successfully.`);
+    }
     showAddModal.value = false;
+    progressionCandidate.value = null;
+    reEnrollMode.value = false;
     await loadLearners();
   } catch (err) {
     if (err.response?.data?.error) {
