@@ -32,18 +32,15 @@
         <!-- Form with Scrollable Content & Fixed Footer -->
         <form @submit.prevent="handleFormSubmit" class="record-edit-form">
           <div class="record-modal-scroll-body">
-            <!-- 1. Learner Name (Editable display name; learnerId remains linked) -->
+            <!-- 1. Learner Name (Read-Only) -->
             <div class="form-group">
-              <label class="form-label">
-                Learner Name <span class="req">*</span>
-              </label>
+              <label class="form-label">Learner Name</label>
               <input
-                v-model="record.learnerName"
+                :value="record.learnerName || fallbackLearnerName || '—'"
                 type="text"
-                class="form-input"
-                placeholder="Enter learner name"
-                required
-                @input="emit('clear-error')"
+                class="form-input is-readonly-field"
+                readonly
+                tabindex="-1"
               />
             </div>
 
@@ -87,15 +84,14 @@
 
               <div class="form-group">
                 <label class="form-label">Learning Strand Code</label>
-                <LockedFieldTooltip message="Automatically retrieved from the selected Learning Strand.">
-                  <input
-                    :value="record.moduleCode || '—'"
-                    type="text"
-                    class="form-input is-readonly-field"
-                    readonly
-                    title="Automatically retrieved from the selected Learning Strand."
-                  />
-                </LockedFieldTooltip>
+                <input
+                  :value="record.moduleCode || '—'"
+                  type="text"
+                  class="form-input is-readonly-field"
+                  readonly
+                  tabindex="-1"
+                  title="Automatically retrieved from the selected Learning Strand."
+                />
               </div>
             </div>
 
@@ -287,7 +283,6 @@
 <script setup>
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import CustomDatePicker from './CustomDatePicker.vue';
-import LockedFieldTooltip from './LockedFieldTooltip.vue';
 import { getLearningAreas } from '../api/learningAreas.js';
 
 const props = defineProps({

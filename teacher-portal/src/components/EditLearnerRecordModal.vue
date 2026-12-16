@@ -28,15 +28,13 @@
             <!-- 1. Learner Name (Read-Only) -->
             <div class="form-group">
               <label class="form-label">Learner Name</label>
-              <LockedFieldTooltip message="This field cannot be edited.">
-                <input
-                  :value="record.learnerName || fallbackLearnerName || '—'"
-                  type="text"
-                  class="form-input is-readonly-field"
-                  readonly
-                  title="This field cannot be edited."
-                />
-              </LockedFieldTooltip>
+              <input
+                :value="record.learnerName || fallbackLearnerName || '—'"
+                type="text"
+                class="form-input is-readonly-field"
+                readonly
+                tabindex="-1"
+              />
             </div>
 
             <!-- 2. Module Title (Editable) -->
@@ -79,15 +77,14 @@
 
               <div class="form-group">
                 <label class="form-label">Learning Strand Code</label>
-                <LockedFieldTooltip message="Automatically retrieved from the selected Learning Strand.">
-                  <input
-                    :value="record.moduleCode || '—'"
-                    type="text"
-                    class="form-input is-readonly-field"
-                    readonly
-                    title="Automatically retrieved from the selected Learning Strand."
-                  />
-                </LockedFieldTooltip>
+                <input
+                  :value="record.moduleCode || '—'"
+                  type="text"
+                  class="form-input is-readonly-field"
+                  readonly
+                  tabindex="-1"
+                  title="Automatically retrieved from the selected Learning Strand."
+                />
               </div>
             </div>
 
@@ -273,7 +270,6 @@
 <script setup>
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import CustomDatePicker from './CustomDatePicker.vue';
-import LockedFieldTooltip from './LockedFieldTooltip.vue';
 import { getLearningAreas } from '../api/learningAreas.js';
 import { validateScorePair } from '../utils/alsFormatters.js';
 
@@ -672,8 +668,16 @@ onBeforeUnmount(() => {
 }
 
 .is-readonly-field {
-  background: #f8fafc;
-  color: #475569;
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+  color: #092440;
+  font-weight: 500;
+  cursor: default;
+}
+
+.is-readonly-field:focus {
+  border-color: #cbd5e1;
+  box-shadow: none;
 }
 
 .score-input-split {
