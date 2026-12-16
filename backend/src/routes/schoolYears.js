@@ -7,6 +7,8 @@ import { authenticate, requireRole } from '../middleware/authMiddleware.js';
 import {
   getActiveSchoolYear,
   getTeacherSchoolYearAssignment,
+  isTeacherAssignmentActive,
+  isTeacherAssignmentStatusActive,
 } from '../utils/schoolYearHelper.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -2284,7 +2286,7 @@ router.post('/:id/learners/:learnerId/restore', authenticate, requireRole('ADMIN
     });
     if (
       !teacherSyAssign ||
-      !['active', 'continuing'].includes(String(teacherSyAssign.assignmentStatus || 'Active').trim().toLowerCase())
+      !isTeacherAssignmentStatusActive(teacherSyAssign.assignmentStatus)
     ) {
       return res.status(400).json({
         error: `Selected teacher is not assigned to S.Y. ${activeSy.name}.`,

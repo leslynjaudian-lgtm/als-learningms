@@ -97,12 +97,20 @@ export async function getTeacherSchoolYearAssignment(teacherId, schoolYear) {
 }
 
 /**
+ * Checks whether a TeacherSchoolYearAssignment.assignmentStatus represents an active/continuing
+ * assignment (rejecting Inactive and Not Continuing).
+ */
+export function isTeacherAssignmentStatusActive(rawStatus) {
+  const status = String(rawStatus || 'Active').trim().toLowerCase();
+  return status === 'active' || status === 'continuing' || status === 'retained';
+}
+
+/**
  * Checks whether a teacher has an active assignment (with a learning center) for the given schoolYear.
  */
 export function isTeacherAssignmentActive(assign) {
   if (!assign) return false;
-  const status = String(assign.assignmentStatus || 'Active').trim().toLowerCase();
-  return (status === 'active' || status === 'continuing') && Boolean(assign.learningCenterId);
+  return isTeacherAssignmentStatusActive(assign.assignmentStatus) && Boolean(assign.learningCenterId);
 }
 
 /**

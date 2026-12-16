@@ -18,6 +18,7 @@ import {
   getActiveSchoolYear,
   getTeacherSchoolYearAssignment,
   isTeacherAssignmentActive,
+  isTeacherAssignmentStatusActive,
   getLearnerSchoolYearAssignment,
   isLearnerAssignmentActive,
 } from '../utils/schoolYearHelper.js';
@@ -107,8 +108,7 @@ async function validateAssignedTeacherForLearner({ teacherId, learningCenterId, 
     if (!syAssignment) {
       return { status: 400, error: 'Selected teacher does not have an assignment in the current school year.' };
     }
-    const syStatus = String(syAssignment.assignmentStatus || '').trim().toLowerCase();
-    if (syStatus !== 'active' && syStatus !== 'continuing') {
+    if (!isTeacherAssignmentStatusActive(syAssignment.assignmentStatus)) {
       return { status: 400, error: 'Selected teacher is not active in the current school year.' };
     }
   }

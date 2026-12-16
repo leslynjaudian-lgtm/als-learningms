@@ -3,7 +3,13 @@ import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { signToken } from '../config/jwt.js';
 import { optionalAuth, authenticate, requireRole } from '../middleware/authMiddleware.js';
-import { resolveSchoolYear, validateSchoolYearParam, getActiveSchoolYear } from '../utils/schoolYearHelper.js';
+import {
+  resolveSchoolYear,
+  validateSchoolYearParam,
+  getActiveSchoolYear,
+  isTeacherAssignmentStatusActive,
+  isTeacherAssignmentActive,
+} from '../utils/schoolYearHelper.js';
 import { normalizeTeacherStatus } from '../utils/alsFormatters.js';
 import { readAf2Records } from '../utils/af2RecordStore.js';
 import { readReassignmentHistory } from '../utils/reassignmentHistoryStore.js';
@@ -180,8 +186,32 @@ router.post('/login', async (req, res, next) => {
       return res.status(401).json({ error: 'Invalid teacher ID/username or password' });
     }
 
+    const activeSy = await getActiveSchoolYear();
+    let syAssignment = null;
+    if (activeSy) {
+      syAssignment = await prisma.teacherSchoolYearAssignment.findUnique({
+        where: {
+          teacherId_schoolYearId: {
+            teacherId: user.teacherProfile.id,
+            schoolYearId: activeSy.id,
+          },
+        },
+        include: { learningCenter: true },
+      });
+      if (syAssignment && !isTeacherAssignmentStatusActive(syAssignment.assignmentStatus)) {
+        return res.status(403).json({
+          error: `Your teaching assignment is inactive for S.Y. ${activeSy.name}. Please contact the ALS Administrator.`,
+        });
+      }
+    }
+
+    const hasActiveAssignment = activeSy ? isTeacherAssignmentActive(syAssignment) : true;
     const teacherData = {
       ...user.teacherProfile,
+      learningCenterId: activeSy ? (hasActiveAssignment ? syAssignment.learningCenterId : null) : user.teacherProfile.learningCenterId,
+      learningCenter: activeSy ? (hasActiveAssignment ? syAssignment.learningCenter : null) : user.teacherProfile.learningCenter,
+      specialization: activeSy ? (hasActiveAssignment ? (syAssignment.alsLevel || user.teacherProfile.specialization) : null) : user.teacherProfile.specialization,
+      hasActiveSyAssignment: hasActiveAssignment,
       user: {
         username: user.username,
         email: user.email,
@@ -304,19 +334,18 @@ router.get('/', async (req, res, next) => {
         })
         .map((t) => {
           const ta = taByTeacher.get(t.id);
-          const taStatusNorm = String(ta?.assignmentStatus || '').trim().toLowerCase();
           const hasValidSyAssign = Boolean(
             ta &&
               !t.isArchived &&
               normalizeTeacherStatus(t.status) === 'Active' &&
               (!t.user || t.user.status === 'ACTIVE') &&
-              (taStatusNorm === 'active' || taStatusNorm === 'continuing') &&
+              isTeacherAssignmentStatusActive(ta.assignmentStatus) &&
               ta.learningCenterId
           );
           // Active SY reflects teacher's current status (and inactive/not-continuing SY assignment); Archived SY reflects historical status
           const effectiveStatus = isArchivedSy
             ? formatArchivedTeacherStatus(ta?.assignmentStatus || 'Active')
-            : ta && (taStatusNorm === 'inactive' || taStatusNorm === 'not continuing')
+            : ta && !isTeacherAssignmentStatusActive(ta.assignmentStatus)
               ? 'Inactive'
               : normalizeTeacherStatus(t.status);
           return formatTeacher({

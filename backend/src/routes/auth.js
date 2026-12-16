@@ -9,6 +9,7 @@ import {
   getActiveSchoolYear,
   getTeacherSchoolYearAssignment,
   isTeacherAssignmentActive,
+  isTeacherAssignmentStatusActive,
   getLearnerSchoolYearAssignment,
   isLearnerAssignmentActive,
 } from '../utils/schoolYearHelper.js';
@@ -698,8 +699,7 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
           },
         });
         if (activeTeacherAssign) {
-          const assignStatus = String(activeTeacherAssign.assignmentStatus || 'Active').trim().toLowerCase();
-          if (assignStatus !== 'active') {
+          if (!isTeacherAssignmentStatusActive(activeTeacherAssign.assignmentStatus)) {
             return res.status(403).json({
               error: `Your teaching assignment is inactive for S.Y. ${activeSy.name}. Please contact the ALS Administrator.`,
             });

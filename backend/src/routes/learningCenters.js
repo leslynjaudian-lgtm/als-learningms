@@ -40,10 +40,19 @@ router.get('/', async (req, res, next) => {
     });
 
     if (resolvedSy) {
+      const isArchivedSy = resolvedSy.status === 'ARCHIVED';
       const [tCounts, lCounts] = await Promise.all([
         prisma.teacherSchoolYearAssignment.groupBy({
           by: ['learningCenterId'],
-          where: { schoolYearId: resolvedSy.id },
+          where: {
+            schoolYearId: resolvedSy.id,
+            ...(isArchivedSy
+              ? {}
+              : {
+                  assignmentStatus: { notIn: ['Inactive', 'Not Continuing', 'inactive', 'not continuing'] },
+                  teacher: { isArchived: false, status: 'Active' },
+                }),
+          },
           _count: { id: true },
         }),
         prisma.learnerSchoolYearAssignment.groupBy({
