@@ -75,6 +75,7 @@ async function validateAssignedTeacherForLearner({ teacherId, learningCenterId, 
   const teacher = await prisma.teacher.findUnique({
     where: { id: parsedId },
     include: {
+      user: { select: { status: true } },
       learningCenter: { select: { id: true, name: true } },
     },
   });
@@ -88,7 +89,7 @@ async function validateAssignedTeacherForLearner({ teacherId, learningCenterId, 
   }
 
   const teacherStatus = String(teacher.status || 'Active').trim().toLowerCase();
-  if (teacherStatus !== 'active') {
+  if (teacherStatus !== 'active' || (teacher.user && teacher.user.status !== 'ACTIVE')) {
     return { status: 400, error: 'Only active teachers can be assigned to a learner.' };
   }
 
@@ -103,16 +104,16 @@ async function validateAssignedTeacherForLearner({ teacherId, learningCenterId, 
         },
       },
     });
-    if (
-      syAssignment &&
-      syAssignment.assignmentStatus &&
-      String(syAssignment.assignmentStatus).trim().toLowerCase() !== 'active'
-    ) {
+    if (!syAssignment) {
+      return { status: 400, error: 'Selected teacher does not have an assignment in the current school year.' };
+    }
+    const syStatus = String(syAssignment.assignmentStatus || '').trim().toLowerCase();
+    if (syStatus !== 'active' && syStatus !== 'continuing') {
       return { status: 400, error: 'Selected teacher is not active in the current school year.' };
     }
   }
 
-  const effectiveCenterId = syAssignment?.learningCenterId ?? teacher.learningCenterId ?? null;
+  const effectiveCenterId = targetSy ? (syAssignment?.learningCenterId ?? null) : (teacher.learningCenterId ?? null);
   if (!effectiveCenterId || Number(effectiveCenterId) !== Number(learningCenterId)) {
     return {
       status: 400,
@@ -1010,26 +1011,32 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
       }
     }
 
-    // Validate Assigned Teacher (must exist and NOT be archived)
+    // Validate Assigned Teacher using shared eligibility rules
     const rawTeacherId =
       req.body?.assignedTeacherId !== undefined && req.body.assignedTeacherId !== ''
         ? parseInt(req.body.assignedTeacherId, 10)
         : learner.assignedTeacherId;
 
-    let validTeacher = null;
-    if (rawTeacherId && !isNaN(rawTeacherId)) {
-      validTeacher = await prisma.teacher.findUnique({
-        where: { id: rawTeacherId },
-        select: { id: true, fullName: true, isArchived: true, learningCenterId: true },
-      });
-    }
-
-    if (!validTeacher || validTeacher.isArchived) {
+    if (!rawTeacherId || isNaN(rawTeacherId)) {
       return res.status(400).json({
         error: 'The previous assigned teacher is no longer available or is archived. Please select a valid teacher before restoring this learner.',
         requiresAssignment: true,
       });
     }
+
+    const teacherCheck = await validateAssignedTeacherForLearner({
+      teacherId: rawTeacherId,
+      learningCenterId: validCenter.id,
+      level: targetLevel,
+      schoolYear: activeSy,
+    });
+    if (teacherCheck.error) {
+      return res.status(teacherCheck.status || 400).json({
+        error: teacherCheck.error,
+        requiresAssignment: true,
+      });
+    }
+    const validTeacher = teacherCheck.teacher;
 
     const updated = await prisma.$transaction(async (tx) => {
       const restoredLearner = await tx.learner.update({

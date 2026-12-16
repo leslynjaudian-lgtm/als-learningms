@@ -102,7 +102,7 @@ export async function getTeacherSchoolYearAssignment(teacherId, schoolYear) {
 export function isTeacherAssignmentActive(assign) {
   if (!assign) return false;
   const status = String(assign.assignmentStatus || 'Active').trim().toLowerCase();
-  return status === 'active' && Boolean(assign.learningCenterId);
+  return (status === 'active' || status === 'continuing') && Boolean(assign.learningCenterId);
 }
 
 /**

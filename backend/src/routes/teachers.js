@@ -105,6 +105,7 @@ function formatTeacher(t) {
     specialization: t.specialization || null,
     assignedAlsLevel: t.specialization || null,
     status: t.isHistoricalStatus ? formatArchivedTeacherStatus(t.status) : normalizeTeacherStatus(t.status),
+    ...(t.hasActiveSyAssignment !== undefined ? { hasActiveSyAssignment: Boolean(t.hasActiveSyAssignment) } : {}),
     isArchived: Boolean(t.isArchived),
     archivedAt: t.archivedAt || null,
     archivedBy: t.archivedBy || null,
@@ -303,10 +304,21 @@ router.get('/', async (req, res, next) => {
         })
         .map((t) => {
           const ta = taByTeacher.get(t.id);
-          // Active SY reflects teacher's actual current status; Archived SY reflects historical status recorded for that SY
+          const taStatusNorm = String(ta?.assignmentStatus || '').trim().toLowerCase();
+          const hasValidSyAssign = Boolean(
+            ta &&
+              !t.isArchived &&
+              normalizeTeacherStatus(t.status) === 'Active' &&
+              (!t.user || t.user.status === 'ACTIVE') &&
+              (taStatusNorm === 'active' || taStatusNorm === 'continuing') &&
+              ta.learningCenterId
+          );
+          // Active SY reflects teacher's current status (and inactive/not-continuing SY assignment); Archived SY reflects historical status
           const effectiveStatus = isArchivedSy
             ? formatArchivedTeacherStatus(ta?.assignmentStatus || 'Active')
-            : normalizeTeacherStatus(t.status);
+            : ta && (taStatusNorm === 'inactive' || taStatusNorm === 'not continuing')
+              ? 'Inactive'
+              : normalizeTeacherStatus(t.status);
           return formatTeacher({
             ...t,
             learningCenterId: isArchivedSy ? (ta?.learningCenterId ?? null) : (ta ? ta.learningCenterId : t.learningCenterId),
@@ -314,6 +326,7 @@ router.get('/', async (req, res, next) => {
             specialization: isArchivedSy ? (ta?.alsLevel ?? null) : (ta?.alsLevel ?? t.specialization ?? null),
             status: effectiveStatus,
             isHistoricalStatus: isArchivedSy,
+            hasActiveSyAssignment: isArchivedSy ? Boolean(ta && ta.learningCenterId) : hasValidSyAssign,
             assignedLearners: learnersByTeacher.get(t.id) || [],
           });
         });

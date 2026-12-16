@@ -1581,7 +1581,7 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
             alsLevel: preservedAlsLevel,
             assignmentStartDate: activatedSy.startDate,
             assignmentEndDate: activatedSy.endDate,
-            assignmentStatus: teacherHistoricalStatus,
+            assignmentStatus: 'Active',
           },
           create: {
             teacherId: tid,
@@ -1590,7 +1590,7 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
             alsLevel: preservedAlsLevel,
             assignmentStartDate: activatedSy.startDate,
             assignmentEndDate: activatedSy.endDate,
-            assignmentStatus: teacherHistoricalStatus,
+            assignmentStatus: 'Active',
           },
         });
         newTeacherAssignMap.set(tid, createdTa.id);
@@ -1602,8 +1602,18 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
           data: {
             learningCenterId: cid,
             specialization: preservedAlsLevel,
+            status: 'Active',
+            isArchived: false,
+            archivedAt: null,
+            archivedBy: null,
           },
         });
+        if (tRow.userId) {
+          await tx.user.update({
+            where: { id: tRow.userId },
+            data: { status: 'ACTIVE' },
+          });
+        }
       }
 
       // Apply learner continuation decisions
@@ -2274,7 +2284,7 @@ router.post('/:id/learners/:learnerId/restore', authenticate, requireRole('ADMIN
     });
     if (
       !teacherSyAssign ||
-      String(teacherSyAssign.assignmentStatus || 'Active').trim().toLowerCase() !== 'active'
+      !['active', 'continuing'].includes(String(teacherSyAssign.assignmentStatus || 'Active').trim().toLowerCase())
     ) {
       return res.status(400).json({
         error: `Selected teacher is not assigned to S.Y. ${activeSy.name}.`,

@@ -952,6 +952,7 @@ const eligibleTeachers = computed(() => {
 
   return teachers.value.filter((t) => {
     if (t.isArchived) return false;
+    if (t.hasActiveSyAssignment === false) return false;
     const status = String(t.status || 'Active').trim().toLowerCase();
     if (status !== 'active') return false;
     if (Number(t.learningCenterId) !== selectedCenterId) return false;
