@@ -133,8 +133,6 @@
                 <th>Start Date</th>
                 <th>End Date</th>
                 <th>Status</th>
-                <th class="text-center">Teachers</th>
-                <th class="text-center">Learners</th>
                 <th class="th-actions text-center">Actions</th>
               </tr>
             </thead>
@@ -155,8 +153,6 @@
                     {{ sy.statusLabel }}
                   </span>
                 </td>
-                <td class="text-center">{{ sy.teacherCount ?? 0 }}</td>
-                <td class="text-center">{{ sy.learnerCount ?? 0 }}</td>
                 <td class="td-actions text-center">
                   <div class="cell-actions sy-cell-actions">
                     <router-link
