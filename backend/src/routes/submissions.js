@@ -922,7 +922,17 @@ router.get('/', optionalAuth, async (req, res, next) => {
           const eligibleCandidates = [];
           const eligibleLearnerIds = new Set();
 
-          // Use actual ModuleAssignment records as the source of truth
+          const normLvl = (v) => {
+            const s = String(v || '').trim().toUpperCase();
+            if (s.includes('ELEM')) return 'ELEMENTARY';
+            if (s.includes('JUN') || s.includes('JHS') || s.includes('HIGH')) return 'JUNIOR';
+            return s;
+          };
+
+          // Use actual ModuleAssignment records as the primary source of truth.
+          // When no explicit ModuleAssignment rows exist and assigned_to_all is enabled (or unset in legacy rows),
+          // resolve eligible active learners for this module's school year, center, level, and teacher
+          // while strictly excluding archived, inactive, and non-continuing learners.
           if (Array.isArray(moduleObj.assignments) && moduleObj.assignments.length > 0) {
             for (const assign of moduleObj.assignments) {
               const lrn = assign.learner;
@@ -932,7 +942,6 @@ router.get('/', optionalAuth, async (req, res, next) => {
               }
 
               if (!moduleIsArchivedSy) {
-                // Exclude archived, inactive, and non-continuing learners for active/current modules
                 if (lrn.isArchived) continue;
                 const lrnStatusNorm = String(lrn.status || 'Active').trim().toLowerCase();
                 if (lrnStatusNorm !== 'active') continue;
@@ -956,14 +965,18 @@ router.get('/', optionalAuth, async (req, res, next) => {
                 if (moduleObj.learningCenterId && Number(effCenterId) !== Number(moduleObj.learningCenterId)) {
                   continue;
                 }
-                if (moduleObj.targetLevel && String(effLevel || '').toUpperCase() !== String(moduleObj.targetLevel).toUpperCase()) {
+                if (moduleObj.targetLevel && normLvl(effLevel) !== normLvl(moduleObj.targetLevel)) {
                   continue;
                 }
                 if (req.user && req.user.role === 'TEACHER') {
                   if (Number(effTeacherId) !== Number(req.user.profileId)) continue;
                 }
               } else if (req.user && req.user.role === 'TEACHER') {
-                const syAssign = Array.isArray(lrn.yearAssignments) ? lrn.yearAssignments[0] : null;
+                const syAssign = Array.isArray(lrn.yearAssignments)
+                  ? (moduleSyId
+                      ? lrn.yearAssignments.find((sa) => Number(sa.schoolYearId) === Number(moduleSyId))
+                      : lrn.yearAssignments[0])
+                  : null;
                 const effTeacherId = syAssign?.teacherId ?? lrn.assignedTeacherId;
                 if (Number(effTeacherId) !== Number(req.user.profileId)) continue;
               }
@@ -974,6 +987,108 @@ router.get('/', optionalAuth, async (req, res, next) => {
                 assignment: assign,
                 dueDate: assign.dueDate || moduleObj.dateEnded || null,
               });
+            }
+          } else {
+            let assignedToAll = true;
+            try {
+              const flagRows = await prisma.$queryRawUnsafe(
+                'SELECT assigned_to_all FROM modules WHERE id = ? LIMIT 1',
+                moduleObj.id
+              );
+              if (Array.isArray(flagRows) && flagRows.length > 0 && flagRows[0].assigned_to_all !== undefined && flagRows[0].assigned_to_all !== null) {
+                assignedToAll = Number(flagRows[0].assigned_to_all) === 1;
+              }
+            } catch {
+              // Column may not exist in minimal schemas; default to true when no ModuleAssignment rows exist
+            }
+
+            if (assignedToAll) {
+              const effectiveTeacherId =
+                req.user && req.user.role === 'TEACHER'
+                  ? Number(req.user.profileId)
+                  : moduleObj.teacherId || null;
+
+              if (!moduleIsArchivedSy) {
+                const eligibleLearners = await prisma.learner.findMany({
+                  where: {
+                    isArchived: false,
+                    status: 'Active',
+                    user: { status: 'ACTIVE' },
+                    ...(requestedLearnerId && !isNaN(requestedLearnerId) ? { id: requestedLearnerId } : {}),
+                    ...(moduleSyId
+                      ? {
+                          yearAssignments: {
+                            some: {
+                              schoolYearId: moduleSyId,
+                              enrollmentStatus: 'Active',
+                              continuationStatus: { notIn: ['PROGRAM_COMPLETER', 'INACTIVE_DROPPED'] },
+                              ...(effectiveTeacherId ? { teacherId: effectiveTeacherId } : {}),
+                              ...(moduleObj.learningCenterId ? { learningCenterId: moduleObj.learningCenterId } : {}),
+                              ...(moduleObj.targetLevel ? { level: normLvl(moduleObj.targetLevel) } : {}),
+                            },
+                          },
+                        }
+                      : {
+                          ...(effectiveTeacherId ? { assignedTeacherId: effectiveTeacherId } : {}),
+                          ...(moduleObj.learningCenterId ? { learningCenterId: moduleObj.learningCenterId } : {}),
+                          ...(moduleObj.targetLevel ? { level: normLvl(moduleObj.targetLevel) } : {}),
+                        }),
+                  },
+                  select: {
+                    id: true,
+                    fullName: true,
+                    lrn: true,
+                    level: true,
+                    status: true,
+                    isArchived: true,
+                    assignedTeacherId: true,
+                    learningCenterId: true,
+                  },
+                  orderBy: { fullName: 'asc' },
+                });
+
+                for (const lrnObj of eligibleLearners) {
+                  eligibleLearnerIds.add(Number(lrnObj.id));
+                  eligibleCandidates.push({
+                    learner: lrnObj,
+                    assignment: null,
+                    dueDate: moduleObj.dateEnded || null,
+                  });
+                }
+              } else if (moduleSyId) {
+                const histAssigns = await prisma.learnerSchoolYearAssignment.findMany({
+                  where: {
+                    schoolYearId: moduleSyId,
+                    ...(requestedLearnerId && !isNaN(requestedLearnerId) ? { learnerId: requestedLearnerId } : {}),
+                    ...(effectiveTeacherId ? { teacherId: effectiveTeacherId } : {}),
+                    ...(moduleObj.learningCenterId ? { learningCenterId: moduleObj.learningCenterId } : {}),
+                    ...(moduleObj.targetLevel ? { level: normLvl(moduleObj.targetLevel) } : {}),
+                  },
+                  include: {
+                    learner: {
+                      select: {
+                        id: true,
+                        fullName: true,
+                        lrn: true,
+                        level: true,
+                        status: true,
+                        isArchived: true,
+                        assignedTeacherId: true,
+                        learningCenterId: true,
+                      },
+                    },
+                  },
+                });
+                for (const ha of histAssigns) {
+                  if (!ha.learner) continue;
+                  eligibleLearnerIds.add(Number(ha.learner.id));
+                  eligibleCandidates.push({
+                    learner: ha.learner,
+                    assignment: null,
+                    dueDate: moduleObj.dateEnded || null,
+                  });
+                }
+              }
             }
           }
 
