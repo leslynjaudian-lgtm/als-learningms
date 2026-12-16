@@ -37,8 +37,23 @@
       <button type="button" class="alert-dismiss-btn" @click="errorMessage = ''">&times;</button>
     </div>
 
+    <!-- No Active Assignment Banner -->
+    <div v-if="!hasActiveAssignment" class="attendance-alert-error" style="background: #fffbeb; border-color: #fde68a; color: #92400e;" role="status">
+      <div class="alert-icon-error" style="color: #d97706;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+      </div>
+      <div class="alert-body">
+        <strong>No Active Assignment:</strong>
+        <span>Your account is active, but you have not been assigned to a Learning Center or ALS Level for the current school year. Please contact your ALS District Coordinator.</span>
+      </div>
+    </div>
+
     <!-- Session Information Card (Learning Center, ALS Level, Date) -->
-    <div class="session-info-card">
+    <div v-if="hasActiveAssignment" class="session-info-card">
       <div class="card-header-section">
         <div class="card-title-wrap">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -505,7 +520,7 @@ import { formatDisplayDate, formatTime12h, toDateKey } from '../utils/manilaTime
 
 const route = useRoute();
 const router = useRouter();
-const { currentTeacher, teacherId, assignedCenters, assignedLevelOptions } = useTeacherSession();
+const { currentTeacher, teacherId, assignedCenters, assignedLevelOptions, hasActiveAssignment } = useTeacherSession();
 
 function formatAlsLevel(val) {
   if (!val) return '—';

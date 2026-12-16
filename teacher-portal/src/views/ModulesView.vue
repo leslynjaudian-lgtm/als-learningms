@@ -15,7 +15,7 @@
 
       <template #actions>
         <button
-          v-if="!isCreatingModule"
+          v-if="!isCreatingModule && hasActiveAssignment"
           type="button"
           class="btn btn-primary btn-upload-module"
           @click="startModuleCreation"
@@ -28,7 +28,7 @@
         </button>
 
         <button
-          v-else
+          v-else-if="isCreatingModule"
           type="button"
           class="btn btn-secondary"
           @click="cancelModuleCreation"
@@ -58,6 +58,11 @@
       </div>
 
       <!-- Empty State -->
+      <div v-else-if="!hasActiveAssignment" class="state-container empty-feed-card">
+        <h3 class="empty-title">No Active Assignment</h3>
+        <p class="empty-desc">Your account is active, but you have not been assigned to a Learning Center or ALS Level for the current school year. Please contact your ALS District Coordinator.</p>
+      </div>
+
       <div v-else-if="modules.length === 0" class="state-container empty-feed-card">
         <div class="empty-graphic-wrapper">
           <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -1248,6 +1253,7 @@ const {
   currentTeacher,
   assignedCenters,
   assignedProgramLevel,
+  hasActiveAssignment,
   setActiveModuleLevel,
   cacheModuleLevel,
 } = useTeacherSession();

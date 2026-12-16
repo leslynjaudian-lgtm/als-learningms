@@ -41,7 +41,15 @@
         </div>
 
         <div v-if="currentAssignments.length === 0" class="state-container empty-state-card">
-          <p class="empty-title">No current learning center assignment.</p>
+          <div class="state-icon-circle" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+          </div>
+          <h3 class="empty-title">No Active Assignment</h3>
+          <p class="empty-desc">Your account is active, but you have not been assigned to a Learning Center or ALS Level for the current school year. Please contact your ALS District Coordinator.</p>
         </div>
 
         <div v-else class="table-card">

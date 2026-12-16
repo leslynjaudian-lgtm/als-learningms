@@ -59,6 +59,23 @@
       </div>
     </div>
 
+    <!-- No Active Assignment Banner -->
+    <div v-if="!hasActiveSyAssignment" class="no-assignment-banner" role="status">
+      <div class="no-assignment-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      </div>
+      <div class="no-assignment-text">
+        <h2 class="no-assignment-title">No Active Assignment</h2>
+        <p class="no-assignment-desc">
+          Your account is active, but you have not been assigned to a Learning Center or ALS Level for the current school year. Please contact your ALS District Coordinator.
+        </p>
+      </div>
+    </div>
+
     <!-- Error Banner State -->
     <div v-if="errorMessage" class="dashboard-error-banner" role="alert">
       <div class="error-banner-content">
@@ -1689,7 +1706,14 @@ const {
   assignedCenters,
   assignedProgramLevel,
   assignedLevelOptions,
+  hasActiveAssignment,
 } = useTeacherSession();
+
+const hasActiveSyAssignment = computed(() => {
+  if (teacherMeta.value?.hasActiveAssignment === false) return false;
+  if (teacherMeta.value?.hasActiveAssignment === true) return true;
+  return hasActiveAssignment.value;
+});
 
 const loading = ref(true);
 const hasLoadedOnce = ref(false);
@@ -1719,6 +1743,9 @@ const teacherPositionDisplay = computed(() => {
 });
 
 const assignedCenterDisplay = computed(() => {
+  if (!hasActiveSyAssignment.value) {
+    return 'Not Assigned';
+  }
   if (Array.isArray(teacherMeta.value.assignedCenters) && teacherMeta.value.assignedCenters.length > 0) {
     return teacherMeta.value.assignedCenters.map((c) => c.name).join(', ');
   }
@@ -1750,6 +1777,9 @@ function sanitizeLevelLabel(rawLevel) {
 }
 
 const handledProgramLevelDisplay = computed(() => {
+  if (!hasActiveSyAssignment.value) {
+    return 'Not Assigned';
+  }
   if (teacherMeta.value.handledLevels) {
     return sanitizeLevelLabel(teacherMeta.value.handledLevels);
   }
@@ -3045,6 +3075,44 @@ onBeforeUnmount(() => {
 }
 
 /* Error Banner */
+.no-assignment-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  color: #92400e;
+}
+
+.no-assignment-icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #d97706;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.no-assignment-title {
+  margin: 0 0 0.2rem;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #78350f;
+}
+
+.no-assignment-desc {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #92400e;
+}
+
 .dashboard-error-banner {
   display: flex;
   align-items: center;

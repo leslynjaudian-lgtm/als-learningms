@@ -2,7 +2,14 @@ import { Router } from 'express';
 import prisma from '../config/prisma.js';
 import { optionalAuth } from '../middleware/authMiddleware.js';
 import { formatLearnerName } from './learners.js';
-import { resolveSchoolYear, getActiveSchoolYear, belongsToSchoolYear } from '../utils/schoolYearHelper.js';
+import {
+  resolveSchoolYear,
+  getActiveSchoolYear,
+  belongsToSchoolYear,
+  isArchivedSchoolYear,
+  getTeacherSchoolYearAssignment,
+  isTeacherAssignmentActive,
+} from '../utils/schoolYearHelper.js';
 import { readAf2Records, writeAf2Records } from '../utils/af2RecordStore.js';
 
 const router = Router();
@@ -34,15 +41,31 @@ router.get('/', optionalAuth, async (req, res, next) => {
 
     if (req.user && req.user.role === 'TEACHER') {
       effectiveTeacherId = req.user.profileId;
-      teacherSpecialization = req.user.teacherProfile?.specialization || 'Both';
+      if (resolvedSy) {
+        const tAssign = await getTeacherSchoolYearAssignment(effectiveTeacherId, resolvedSy);
+        if (!tAssign || (!isArchivedSchoolYear(resolvedSy) && !isTeacherAssignmentActive(tAssign))) {
+          return res.json([]);
+        }
+        teacherSpecialization = tAssign.alsLevel || 'Both';
+      } else {
+        teacherSpecialization = req.user.teacherProfile?.specialization || 'Both';
+      }
     } else if (teacherId) {
       const tid = parseInt(teacherId, 10);
       if (!isNaN(tid)) {
-        const tObj = await prisma.teacher.findFirst({
-          where: { OR: [{ id: tid }, { userId: tid }] },
-          select: { specialization: true },
-        });
-        if (tObj) teacherSpecialization = tObj.specialization || 'Both';
+        if (resolvedSy) {
+          const tAssign = await getTeacherSchoolYearAssignment(tid, resolvedSy);
+          if (!tAssign || (!isArchivedSchoolYear(resolvedSy) && !isTeacherAssignmentActive(tAssign))) {
+            return res.json([]);
+          }
+          teacherSpecialization = tAssign.alsLevel || 'Both';
+        } else {
+          const tObj = await prisma.teacher.findFirst({
+            where: { OR: [{ id: tid }, { userId: tid }] },
+            select: { specialization: true },
+          });
+          if (tObj) teacherSpecialization = tObj.specialization || 'Both';
+        }
       }
     }
 

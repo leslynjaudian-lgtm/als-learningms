@@ -10,6 +10,8 @@ import {
   resolveSchoolYear,
   belongsToSchoolYear,
   getSchoolYearActivityBoundary,
+  getTeacherSchoolYearAssignment,
+  isTeacherAssignmentActive,
 } from '../utils/schoolYearHelper.js';
 import { readAf2Records as readAf2RecordsSafe } from '../utils/af2RecordStore.js';
 
@@ -2499,64 +2501,89 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
       return res.status(404).json({ error: 'Teacher profile not found.' });
     }
 
+    let hasActiveAssignment = true;
+    let activeTeacherAssign = null;
     if (activeSy) {
-      const [syLearnerAssigns, archivedSyCount] = await Promise.all([
+      const [tAssign, syLearnerAssigns, archivedSyCount] = await Promise.all([
+        getTeacherSchoolYearAssignment(resolvedTeacherId, activeSy),
         prisma.learnerSchoolYearAssignment.findMany({
           where: { schoolYearId: activeSy.id, teacherId: resolvedTeacherId },
           include: { learningCenter: { select: { id: true, name: true, code: true } } },
         }),
         prisma.schoolYear.count({ where: { status: 'ARCHIVED' } }),
       ]);
+      activeTeacherAssign = tAssign;
+      hasActiveAssignment = isTeacherAssignmentActive(tAssign);
       const hasArchivedSy = archivedSyCount > 0;
-      const laMap = new Map(syLearnerAssigns.map((la) => [la.learnerId, la]));
-      const hasExplicitSyLearners = syLearnerAssigns.length > 0;
+      const syBoundaryMs = getSchoolYearActivityBoundary(activeSy, hasArchivedSy);
 
-      assignedLearnersRaw = assignedLearnersRaw
-        .filter((l) => {
-          const la = laMap.get(l.id);
-          if (activeSy.status === 'ARCHIVED') return Boolean(la);
-          const learnerStatusLower = String(l.status || 'Active').trim().toLowerCase();
-          if (la) {
-            const enrollStatus = String(la.enrollmentStatus || 'Active').trim().toLowerCase();
-            return enrollStatus === 'active' && learnerStatusLower === 'active';
-          }
-          if (hasExplicitSyLearners || hasArchivedSy) return false;
-          return learnerStatusLower === 'active';
-        })
-        .map((l) => {
-          const la = laMap.get(l.id);
-          return la
-            ? {
-                ...l,
-                level: la.level,
-                learningCenterId: la.learningCenterId,
-                learningCenter: la.learningCenter || l.learningCenter,
-              }
-            : l;
+      if (hasArchivedSy && syBoundaryMs > 0) {
+        teacherAnnouncementsRaw = teacherAnnouncementsRaw.filter((a) => {
+          const ts = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          return ts >= syBoundaryMs;
         });
-      teacherModulesRaw = teacherModulesRaw.filter((m) =>
-        belongsToSchoolYear(m, activeSy, m.dateStarted || m.createdAt, hasArchivedSy)
-      );
-      teacherAttendanceRaw = teacherAttendanceRaw.filter((a) =>
-        belongsToSchoolYear(a, activeSy, a.sessionDate || a.createdAt, hasArchivedSy)
-      );
-      teacherSchedulesRaw = teacherSchedulesRaw.filter((s) =>
-        belongsToSchoolYear(s, activeSy, s.date || s.createdAt, hasArchivedSy)
-      );
-      teacherSubmissionsRaw = teacherSubmissionsRaw.filter((s) =>
-        belongsToSchoolYear(s, activeSy, s.submittedAt || s.createdAt, hasArchivedSy)
-      );
+      }
+
+      if (!hasActiveAssignment) {
+        assignedLearnersRaw = [];
+        teacherModulesRaw = [];
+        teacherAttendanceRaw = [];
+        teacherSchedulesRaw = [];
+        teacherSubmissionsRaw = [];
+      } else {
+        const laMap = new Map(syLearnerAssigns.map((la) => [la.learnerId, la]));
+        const hasExplicitSyLearners = syLearnerAssigns.length > 0;
+
+        assignedLearnersRaw = assignedLearnersRaw
+          .filter((l) => {
+            const la = laMap.get(l.id);
+            if (activeSy.status === 'ARCHIVED') return Boolean(la);
+            const learnerStatusLower = String(l.status || 'Active').trim().toLowerCase();
+            if (la) {
+              const enrollStatus = String(la.enrollmentStatus || 'Active').trim().toLowerCase();
+              return enrollStatus === 'active' && learnerStatusLower === 'active';
+            }
+            if (hasExplicitSyLearners || hasArchivedSy) return false;
+            return learnerStatusLower === 'active';
+          })
+          .map((l) => {
+            const la = laMap.get(l.id);
+            return la
+              ? {
+                  ...l,
+                  level: la.level,
+                  learningCenterId: la.learningCenterId,
+                  learningCenter: la.learningCenter || l.learningCenter,
+                }
+              : l;
+          });
+        teacherModulesRaw = teacherModulesRaw.filter((m) =>
+          belongsToSchoolYear(m, activeSy, m.dateStarted || m.createdAt, hasArchivedSy)
+        );
+        teacherAttendanceRaw = teacherAttendanceRaw.filter((a) =>
+          belongsToSchoolYear(a, activeSy, a.sessionDate || a.createdAt, hasArchivedSy)
+        );
+        teacherSchedulesRaw = teacherSchedulesRaw.filter((s) =>
+          belongsToSchoolYear(s, activeSy, s.date || s.createdAt, hasArchivedSy)
+        );
+        teacherSubmissionsRaw = teacherSubmissionsRaw.filter((s) =>
+          belongsToSchoolYear(s, activeSy, s.submittedAt || s.createdAt, hasArchivedSy)
+        );
+      }
     }
 
     // 2b. Compute teacher's authorized ALS level specialization
-    const rawSpec = String(teacherProfile.specialization || 'Both').trim();
+    const rawSpec = hasActiveAssignment
+      ? String(activeTeacherAssign?.alsLevel || teacherProfile.specialization || 'Both').trim()
+      : '';
     const specNorm = rawSpec.toLowerCase();
-    const allowsElem = specNorm.includes('elem') || specNorm.includes('both');
+    const allowsElem = hasActiveAssignment && (specNorm.includes('elem') || specNorm.includes('both'));
     const allowsJhs =
-      specNorm.includes('junior') ||
-      specNorm.includes('jhs') ||
-      specNorm.includes('sec') ||
-      specNorm.includes('both');
+      hasActiveAssignment &&
+      (specNorm.includes('junior') ||
+        specNorm.includes('jhs') ||
+        specNorm.includes('sec') ||
+        specNorm.includes('both'));
 
     const authorizedLevels = [];
     if (allowsElem) authorizedLevels.push('A&E Elementary');
@@ -2578,11 +2605,12 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
 
     // 4. Build authorized Community Learning Centers strictly for this teacher
     const authorizedCentersMap = new Map();
-    if (teacherProfile.learningCenter && teacherProfile.learningCenter.id) {
-      authorizedCentersMap.set(teacherProfile.learningCenter.id, {
-        id: teacherProfile.learningCenter.id,
-        name: teacherProfile.learningCenter.name,
-        code: teacherProfile.learningCenter.code || '',
+    const centerSource = activeSy ? activeTeacherAssign?.learningCenter : teacherProfile.learningCenter;
+    if (hasActiveAssignment && centerSource && centerSource.id) {
+      authorizedCentersMap.set(centerSource.id, {
+        id: centerSource.id,
+        name: centerSource.name,
+        code: centerSource.code || '',
       });
     }
     for (const l of allAssignedLearners) {
@@ -4233,7 +4261,9 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
         assignedLevels: authorizedLevels,
         handledLevels: handledLevelsDisplay,
         assignedCenters: authorizedCenters,
+        hasActiveAssignment,
       },
+      hasActiveAssignment,
       filterOptions: {
         schoolYears: availableSchoolYears,
         levels: authorizedLevels,

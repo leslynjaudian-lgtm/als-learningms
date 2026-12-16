@@ -9,6 +9,8 @@ import {
   getActiveSchoolYear,
   isArchivedSchoolYear,
   getTeacherLearnerIdsForSchoolYear,
+  getTeacherSchoolYearAssignment,
+  isTeacherAssignmentActive,
 } from '../utils/schoolYearHelper.js';
 
 const router = Router();
@@ -117,14 +119,11 @@ router.get('/', optionalAuth, async (req, res, next) => {
       const syLearnerIds = resolvedSy
         ? await getTeacherLearnerIdsForSchoolYear(currentTid, resolvedSy)
         : [];
-      if (resolvedSy && isArchivedSchoolYear(resolvedSy)) {
+      if (resolvedSy) {
         if (syLearnerIds.length === 0) return res.json([]);
         where.learnerId = { in: syLearnerIds };
       } else {
-        where.OR = [
-          ...(syLearnerIds.length > 0 ? [{ learnerId: { in: syLearnerIds } }] : []),
-          { learner: { assignedTeacherId: currentTid } },
-        ];
+        where.learner = { assignedTeacherId: currentTid };
       }
     } else if (teacherId) {
       const tid = parseInt(teacherId, 10);
@@ -132,14 +131,11 @@ router.get('/', optionalAuth, async (req, res, next) => {
         const syLearnerIds = resolvedSy
           ? await getTeacherLearnerIdsForSchoolYear(tid, resolvedSy)
           : [];
-        if (resolvedSy && isArchivedSchoolYear(resolvedSy)) {
+        if (resolvedSy) {
           if (syLearnerIds.length === 0) return res.json([]);
           where.learnerId = { in: syLearnerIds };
         } else {
-          where.OR = [
-            ...(syLearnerIds.length > 0 ? [{ learnerId: { in: syLearnerIds } }] : []),
-            { learner: { assignedTeacherId: tid } },
-          ];
+          where.learner = { assignedTeacherId: tid };
         }
       }
     } else if (portal === 'teacher') {
@@ -284,9 +280,15 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
       });
     }
 
-    // If authenticated as TEACHER, enforce their own teacher ID
+    // If authenticated as TEACHER, enforce their own teacher ID and active SY assignment
     if (req.user && req.user.role === 'TEACHER') {
       teacherId = req.user.profileId;
+      const tAssign = await getTeacherSchoolYearAssignment(teacherId, activeSy);
+      if (!isTeacherAssignmentActive(tAssign)) {
+        return res.status(403).json({
+          error: 'You do not have an active Learning Center or ALS Level assignment for the current school year.',
+        });
+      }
     }
 
     const parsedScheduleId =

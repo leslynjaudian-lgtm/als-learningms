@@ -458,41 +458,24 @@ router.get('/teacher/learning-centers', authenticate, requireRole('TEACHER'), as
     const previousAssignments = [];
 
     if (activeSy) {
-      const activeRows = teacherAssigns.filter((ta) => ta.schoolYearId === activeSy.id);
-      if (activeRows.length > 0) {
-        for (const ta of activeRows) {
-          if (!ta.learningCenter) continue;
-          const count = learnerCountMap.get(`${activeSy.id}_${ta.learningCenterId || 0}`) || 0;
-          currentAssignments.push({
-            assignmentId: ta.id,
-            schoolYearId: activeSy.id,
-            schoolYearName: activeSy.name,
-            learningCenterId: ta.learningCenter.id,
-            name: ta.learningCenter.name,
-            code: ta.learningCenter.code || '',
-            address: formatAddress(ta.learningCenter),
-            programLevel: formatLevelLabel(ta.alsLevel || teacherRow?.specialization),
-            totalLearners: count,
-          });
-        }
-      } else if (teacherRow?.learningCenter) {
-        const directCount = await prisma.learner.count({
-          where: {
-            assignedTeacherId: teacherId,
-            learningCenterId: teacherRow.learningCenter.id,
-            status: { notIn: ['Completed', 'Inactive', 'INACTIVE', 'COMPLETED'] },
-          },
-        });
+      const activeRows = teacherAssigns.filter(
+        (ta) =>
+          ta.schoolYearId === activeSy.id &&
+          String(ta.assignmentStatus || 'Active').trim().toLowerCase() === 'active'
+      );
+      for (const ta of activeRows) {
+        if (!ta.learningCenter) continue;
+        const count = learnerCountMap.get(`${activeSy.id}_${ta.learningCenterId || 0}`) || 0;
         currentAssignments.push({
-          assignmentId: null,
+          assignmentId: ta.id,
           schoolYearId: activeSy.id,
           schoolYearName: activeSy.name,
-          learningCenterId: teacherRow.learningCenter.id,
-          name: teacherRow.learningCenter.name,
-          code: teacherRow.learningCenter.code || '',
-          address: formatAddress(teacherRow.learningCenter),
-          programLevel: formatLevelLabel(teacherRow.specialization),
-          totalLearners: directCount,
+          learningCenterId: ta.learningCenter.id,
+          name: ta.learningCenter.name,
+          code: ta.learningCenter.code || '',
+          address: formatAddress(ta.learningCenter),
+          programLevel: formatLevelLabel(ta.alsLevel || teacherRow?.specialization),
+          totalLearners: count,
         });
       }
     }
@@ -612,6 +595,234 @@ router.get('/teacher/archive/:id', authenticate, requireRole('TEACHER'), async (
         fileUrl: m.fileUrl,
         datePublished: formatDateIso(m.dateStarted || m.createdAt),
         status: m.status,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
+// GET /api/school-years/learner/archive
+// Learner: list archived school years with summary of their historical learning records
+// ---------------------
+router.get('/learner/archive', authenticate, requireRole('LEARNER'), async (req, res, next) => {
+  try {
+    const learnerId = req.user.profileId;
+    if (!learnerId) {
+      return res.status(403).json({ error: 'Learner profile not found.' });
+    }
+
+    const archivedYears = await prisma.schoolYear.findMany({
+      where: { status: 'ARCHIVED' },
+      orderBy: [{ startDate: 'desc' }, { id: 'desc' }],
+    });
+
+    const results = [];
+    for (const sy of archivedYears) {
+      const [lAssign, completedCount, progressCount, attemptCount, submissionCount, attendanceCount, achievementCount] =
+        await Promise.all([
+          prisma.learnerSchoolYearAssignment.findUnique({
+            where: { learnerId_schoolYearId: { learnerId, schoolYearId: sy.id } },
+            include: { learningCenter: true, teacher: true },
+          }),
+          prisma.learnerProgress.count({
+            where: {
+              learnerId,
+              status: 'COMPLETED',
+              OR: [{ completedSchoolYearId: sy.id }, { schoolYearId: sy.id }],
+            },
+          }),
+          prisma.learnerProgress.count({
+            where: {
+              learnerId,
+              OR: [{ schoolYearId: sy.id }, { completedSchoolYearId: sy.id }],
+            },
+          }),
+          prisma.assessmentAttempt.count({
+            where: { learnerId, schoolYearId: sy.id, status: 'SUBMITTED' },
+          }),
+          prisma.submission.count({
+            where: { learnerId, schoolYearId: sy.id },
+          }),
+          prisma.attendance.count({
+            where: { learnerId, schoolYearId: sy.id },
+          }),
+          prisma.learnerAchievement.count({
+            where: { learnerId, schoolYearId: sy.id },
+          }),
+        ]);
+
+      const hasAnyRecord =
+        Boolean(lAssign) ||
+        progressCount > 0 ||
+        attemptCount > 0 ||
+        submissionCount > 0 ||
+        attendanceCount > 0 ||
+        achievementCount > 0;
+
+      if (!hasAnyRecord) continue;
+
+      results.push({
+        id: sy.id,
+        name: sy.name,
+        startDate: formatDateIso(sy.startDate),
+        endDate: formatDateIso(sy.endDate),
+        status: sy.status,
+        learningCenterName: lAssign?.learningCenter?.name || '—',
+        teacherName: lAssign?.teacher?.fullName || '—',
+        level: lAssign?.level ? formatLevelLabel(lAssign.level) : '—',
+        enrollmentStatus: lAssign?.enrollmentStatus || '—',
+        summary: {
+          completedModules: completedCount,
+          progressRecords: progressCount,
+          assessmentResults: attemptCount,
+          submittedActivities: submissionCount,
+          attendanceRecords: attendanceCount,
+          accomplishments: achievementCount,
+        },
+      });
+    }
+
+    res.json(results);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------
+// GET /api/school-years/learner/archive/:id
+// Learner: view full historical learning records for a specific archived school year (read-only)
+// ---------------------
+router.get('/learner/archive/:id', authenticate, requireRole('LEARNER'), async (req, res, next) => {
+  try {
+    const learnerId = req.user.profileId;
+    const schoolYearId = parseInt(req.params.id, 10);
+    if (!learnerId || isNaN(schoolYearId)) {
+      return res.status(400).json({ error: 'Invalid school year or learner.' });
+    }
+
+    const sy = await prisma.schoolYear.findUnique({ where: { id: schoolYearId } });
+    if (!sy || sy.status !== 'ARCHIVED') {
+      return res.status(404).json({ error: 'Archived school year not found.' });
+    }
+
+    const [lAssign, progressRows, attemptRows, submissionRows, attendanceRows, achievementRows] = await Promise.all([
+      prisma.learnerSchoolYearAssignment.findUnique({
+        where: { learnerId_schoolYearId: { learnerId, schoolYearId } },
+        include: { learningCenter: true, teacher: true },
+      }),
+      prisma.learnerProgress.findMany({
+        where: {
+          learnerId,
+          OR: [{ schoolYearId }, { completedSchoolYearId: schoolYearId }],
+        },
+        include: {
+          module: {
+            select: {
+              id: true,
+              code: true,
+              title: true,
+              targetLevel: true,
+              learningArea: { select: { code: true, name: true } },
+            },
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+      }),
+      prisma.assessmentAttempt.findMany({
+        where: { learnerId, schoolYearId, status: 'SUBMITTED' },
+        include: {
+          assessment: {
+            select: {
+              id: true,
+              title: true,
+              type: true,
+              module: { select: { id: true, title: true, code: true } },
+            },
+          },
+        },
+        orderBy: { submittedAt: 'desc' },
+      }),
+      prisma.submission.findMany({
+        where: { learnerId, schoolYearId },
+        include: {
+          module: { select: { id: true, title: true, code: true } },
+        },
+        orderBy: { submittedAt: 'desc' },
+      }),
+      prisma.attendance.findMany({
+        where: { learnerId, schoolYearId },
+        include: {
+          learningCenter: { select: { id: true, name: true } },
+        },
+        orderBy: { sessionDate: 'desc' },
+      }),
+      prisma.learnerAchievement.findMany({
+        where: { learnerId, schoolYearId },
+        orderBy: { earnedAt: 'desc' },
+      }),
+    ]);
+
+    res.json({
+      schoolYear: formatSchoolYear(sy),
+      assignment: lAssign
+        ? {
+            learningCenterName: lAssign.learningCenter?.name || '—',
+            teacherName: lAssign.teacher?.fullName || '—',
+            level: formatLevelLabel(lAssign.level),
+            enrollmentStatus: lAssign.enrollmentStatus,
+          }
+        : null,
+      learningProgress: progressRows.map((p) => ({
+        id: p.id,
+        moduleId: p.moduleId,
+        moduleTitle: p.module?.title || 'Learning Module',
+        moduleCode: p.module?.code || p.module?.learningArea?.code || '—',
+        strandName: p.module?.learningArea?.name || '—',
+        status: p.status,
+        completedPages: p.completedPages,
+        totalPages: p.totalPages,
+        preTestScore: p.preTestScore != null ? Number(p.preTestScore) : null,
+        postTestScore: p.postTestScore != null ? Number(p.postTestScore) : null,
+        masteryStatus: p.masteryStatus,
+        completedAt: p.completedAt ? p.completedAt.toISOString() : null,
+      })),
+      assessmentResults: attemptRows.map((a) => ({
+        id: a.id,
+        assessmentId: a.assessmentId,
+        assessmentTitle: a.assessment?.title || 'Assessment',
+        assessmentType: a.assessment?.type || 'POST_TEST',
+        moduleTitle: a.assessment?.module?.title || 'Learning Module',
+        score: Number(a.score),
+        maxScore: Number(a.maxScore),
+        percentage: Number(a.percentage),
+        isPassed: Boolean(a.isPassed),
+        submittedAt: a.submittedAt ? a.submittedAt.toISOString() : null,
+      })),
+      submittedActivities: submissionRows.map((s) => ({
+        id: s.id,
+        moduleId: s.moduleId,
+        moduleTitle: s.module?.title || 'Learning Module',
+        title: s.title || s.fileName || 'Activity Submission',
+        fileName: s.fileName || null,
+        grade: s.grade != null ? Number(s.grade) : null,
+        feedback: s.feedback || null,
+        status: s.status,
+        submittedAt: s.submittedAt ? s.submittedAt.toISOString() : null,
+      })),
+      attendanceRecords: attendanceRows.map((att) => ({
+        id: att.id,
+        sessionDate: formatDateIso(att.sessionDate),
+        status: att.status,
+        remarks: att.remarks || null,
+        learningCenterName: att.learningCenter?.name || '—',
+      })),
+      accomplishments: achievementRows.map((ach) => ({
+        id: ach.id,
+        code: ach.achievementCode,
+        earnedAt: ach.earnedAt ? ach.earnedAt.toISOString() : null,
+        moduleId: ach.moduleId,
       })),
     });
   } catch (err) {

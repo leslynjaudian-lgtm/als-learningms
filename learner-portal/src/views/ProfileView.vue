@@ -154,6 +154,99 @@
       </div>
     </div>
 
+    <!-- Historical Learning Records (Portfolio Preparation) -->
+    <div v-if="!demoMode" class="learner-card" style="padding: 1.15rem 1rem; margin-top: 1.25rem;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.5rem;">
+        <div>
+          <h2 style="font-size: 1rem; font-weight: 800; color: #0f172a; margin: 0;">Historical Learning Records</h2>
+          <p style="font-size: 0.8rem; color: #64748b; margin: 0.2rem 0 0;">
+            Tan-awa ang imong mga records gikan sa miaging school year para sa portfolio.
+          </p>
+        </div>
+      </div>
+
+      <div v-if="loadingHistoryList" style="font-size: 0.85rem; color: #64748b; padding: 0.75rem 0;">
+        Nag-load sa mga miaging school year...
+      </div>
+
+      <div v-else-if="archivedSchoolYears.length === 0" style="font-size: 0.85rem; color: #64748b; padding: 0.65rem 0;">
+        Wala pay archived school year records.
+      </div>
+
+      <div v-else style="display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.75rem;">
+        <div
+          v-for="sy in archivedSchoolYears"
+          :key="sy.id"
+          style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.85rem; background: #f8fafc;"
+        >
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+            <div>
+              <div style="font-size: 0.92rem; font-weight: 800; color: #0f172a;">SY {{ sy.name }}</div>
+              <div style="font-size: 0.78rem; color: #64748b; margin-top: 0.15rem;">
+                {{ sy.learningCenterName }} &bull; {{ sy.level }}
+              </div>
+              <div style="font-size: 0.76rem; color: #475569; margin-top: 0.25rem;">
+                Completed: {{ sy.summary?.completedModules || 0 }} &bull;
+                Assessments: {{ sy.summary?.assessmentResults || 0 }} &bull;
+                Activities: {{ sy.summary?.submittedActivities || 0 }} &bull;
+                Attendance: {{ sy.summary?.attendanceRecords || 0 }}
+              </div>
+            </div>
+            <button
+              type="button"
+              @click="toggleSchoolYearDetails(sy.id)"
+              style="padding: 0.4rem 0.8rem; border-radius: 8px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; font-size: 0.78rem; font-weight: 700; cursor: pointer;"
+            >
+              {{ expandedSyId === sy.id ? 'Hide' : 'View Records' }}
+            </button>
+          </div>
+
+          <div v-if="expandedSyId === sy.id" style="margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px solid #e2e8f0;">
+            <div v-if="loadingHistoryDetail" style="font-size: 0.82rem; color: #64748b;">
+              Nag-load sa detalye...
+            </div>
+            <div v-else-if="historyDetail" style="display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.82rem;">
+              <div>
+                <div style="font-weight: 800; color: #0f172a; margin-bottom: 0.3rem;">Module Progress &amp; Completions ({{ historyDetail.learningProgress?.length || 0 }})</div>
+                <div v-if="!historyDetail.learningProgress?.length" style="color: #64748b;">No module progress records.</div>
+                <div v-for="p in historyDetail.learningProgress" :key="`lp-${p.id}`" style="padding: 0.35rem 0; border-bottom: 1px dashed #e2e8f0;">
+                  <strong>{{ p.moduleTitle }}</strong> — {{ p.status }} ({{ p.masteryStatus }})
+                </div>
+              </div>
+              <div>
+                <div style="font-weight: 800; color: #0f172a; margin-bottom: 0.3rem;">Assessment Results ({{ historyDetail.assessmentResults?.length || 0 }})</div>
+                <div v-if="!historyDetail.assessmentResults?.length" style="color: #64748b;">No assessment results.</div>
+                <div v-for="a in historyDetail.assessmentResults" :key="`ar-${a.id}`" style="padding: 0.35rem 0; border-bottom: 1px dashed #e2e8f0;">
+                  <strong>{{ a.moduleTitle }}</strong> ({{ a.assessmentType }}): {{ a.score }}/{{ a.maxScore }} ({{ Math.round(a.percentage) }}%)
+                </div>
+              </div>
+              <div>
+                <div style="font-weight: 800; color: #0f172a; margin-bottom: 0.3rem;">Submitted Activities ({{ historyDetail.submittedActivities?.length || 0 }})</div>
+                <div v-if="!historyDetail.submittedActivities?.length" style="color: #64748b;">No submitted activities.</div>
+                <div v-for="s in historyDetail.submittedActivities" :key="`sub-${s.id}`" style="padding: 0.35rem 0; border-bottom: 1px dashed #e2e8f0;">
+                  <strong>{{ s.moduleTitle }}</strong> — {{ s.title }} ({{ s.status }})
+                </div>
+              </div>
+              <div>
+                <div style="font-weight: 800; color: #0f172a; margin-bottom: 0.3rem;">Attendance Records ({{ historyDetail.attendanceRecords?.length || 0 }})</div>
+                <div v-if="!historyDetail.attendanceRecords?.length" style="color: #64748b;">No attendance records.</div>
+                <div v-for="att in historyDetail.attendanceRecords" :key="`att-${att.id}`" style="padding: 0.35rem 0; border-bottom: 1px dashed #e2e8f0;">
+                  {{ att.sessionDate }} — <strong>{{ att.status }}</strong> ({{ att.learningCenterName }})
+                </div>
+              </div>
+              <div>
+                <div style="font-weight: 800; color: #0f172a; margin-bottom: 0.3rem;">Learning Accomplishments ({{ historyDetail.accomplishments?.length || 0 }})</div>
+                <div v-if="!historyDetail.accomplishments?.length" style="color: #64748b;">No accomplishments recorded.</div>
+                <div v-for="ach in historyDetail.accomplishments" :key="`ach-${ach.id}`" style="padding: 0.35rem 0; border-bottom: 1px dashed #e2e8f0;">
+                  <strong>{{ ach.code }}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Photo Preview & Confirmation Dialog -->
     <Teleport to="body">
       <div
@@ -366,8 +459,49 @@ watch(
   { deep: true }
 );
 
+const archivedSchoolYears = ref([]);
+const loadingHistoryList = ref(false);
+const expandedSyId = ref(null);
+const loadingHistoryDetail = ref(false);
+const historyDetail = ref(null);
+
+async function loadArchivedSchoolYears() {
+  if (props.demoMode) return;
+  loadingHistoryList.value = true;
+  try {
+    const res = await api.get('/school-years/learner/archive');
+    archivedSchoolYears.value = Array.isArray(res.data) ? res.data : [];
+  } catch (e) {
+    console.warn('Failed to load learner archived school years:', e);
+    archivedSchoolYears.value = [];
+  } finally {
+    loadingHistoryList.value = false;
+  }
+}
+
+async function toggleSchoolYearDetails(syId) {
+  if (expandedSyId.value === syId) {
+    expandedSyId.value = null;
+    historyDetail.value = null;
+    return;
+  }
+  expandedSyId.value = syId;
+  loadingHistoryDetail.value = true;
+  historyDetail.value = null;
+  try {
+    const res = await api.get(`/school-years/learner/archive/${syId}`);
+    historyDetail.value = res.data || null;
+  } catch (e) {
+    console.warn('Failed to load archived school year details:', e);
+    historyDetail.value = null;
+  } finally {
+    loadingHistoryDetail.value = false;
+  }
+}
+
 onMounted(async () => {
   if (props.demoMode) return;
+  loadArchivedSchoolYears();
   try {
     const res = await api.get('/learners/me');
     if (res.data) {
@@ -376,6 +510,7 @@ onMounted(async () => {
       if (photo) {
         savedPhoto.value = photo;
       }
+      const noActiveAssign = d.hasActiveAssignment === false;
       user.value = {
         ...user.value,
         name: d.fullName || d.user?.fullName || user.value.name,
@@ -383,9 +518,10 @@ onMounted(async () => {
         middleName: d.middleName ?? user.value.middleName ?? '',
         lastName: d.lastName ?? user.value.lastName ?? '',
         lrn: d.lrn || user.value.lrn,
-        learningCenter: d.learningCenter?.name || d.learningCenter || user.value.learningCenter,
-        teacher: d.teacher?.fullName || d.teacher || d.teacher?.user?.fullName || d.assignedTeacher || user.value.teacher,
-        program: d.level || d.programLevel || user.value.program,
+        hasActiveAssignment: d.hasActiveAssignment,
+        learningCenter: noActiveAssign ? 'None Assigned' : (d.learningCenter?.name || d.learningCenter || user.value.learningCenter),
+        teacher: noActiveAssign ? 'None Assigned' : (d.teacher?.fullName || d.teacher || d.teacher?.user?.fullName || d.assignedTeacher || user.value.teacher),
+        program: noActiveAssign ? '—' : (d.level || d.programLevel || user.value.program),
         strand: d.learningArea?.name || d.strand || user.value.strand,
         status: d.user?.status || d.status || user.value.status,
         profilePhoto: photo,

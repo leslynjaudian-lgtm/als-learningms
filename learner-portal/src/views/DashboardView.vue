@@ -16,6 +16,23 @@
       </div>
     </section>
 
+    <!-- No Active Assignment Notice -->
+    <section v-if="!hasActiveAssignment" class="learner-card no-assignment-card" role="status" aria-label="Assignment Status">
+      <div class="no-assignment-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      </div>
+      <div class="no-assignment-body">
+        <h2 class="no-assignment-title">Wala Pay Assignment</h2>
+        <p class="no-assignment-desc">
+          Active na ang imong account, pero wala pa kay assignment para sa current school year. Palihog kontaka ang inyong ALS District Coordinator.
+        </p>
+      </div>
+    </section>
+
     <!-- Quick Access Menu (3-column grid) -->
     <section class="quick-access-section" aria-label="Options">
       <div class="quick-access-header">
@@ -403,6 +420,18 @@ const loadingModules = ref(true);
 const learningSessions = ref([]);
 const loadingSessions = ref(true);
 const activeSchoolYearName = ref('');
+
+const hasActiveAssignment = computed(() => {
+  if (props.demoMode) return true;
+  const u = userStored.value;
+  if (!u) return true;
+  if (u.hasActiveAssignment === false || u.profile?.hasActiveAssignment === false) return false;
+  if (u.hasActiveAssignment === true || u.profile?.hasActiveAssignment === true) return true;
+  const lcId = u.learningCenterId ?? u.profile?.learningCenterId;
+  const teacherId = u.assignedTeacherId ?? u.profile?.assignedTeacherId;
+  const lvl = u.level ?? u.program ?? u.profile?.level;
+  return Boolean(lcId && teacherId && lvl);
+});
 
 function extractFirstName(userObj) {
   if (!userObj || typeof userObj !== 'object') return 'Learner';
@@ -1225,5 +1254,41 @@ onUnmounted(() => {
   font-size: 0.82rem;
   color: #64748b;
   font-weight: 500;
+}
+
+.no-assignment-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 1rem 1.15rem;
+  margin-bottom: 1.25rem;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+}
+
+.no-assignment-icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #d97706;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.no-assignment-title {
+  margin: 0 0 0.2rem;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #78350f;
+}
+
+.no-assignment-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #92400e;
 }
 </style>

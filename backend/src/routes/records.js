@@ -12,6 +12,8 @@ import {
   isArchivedSchoolYear,
   belongsToSchoolYear,
   getTeacherSchoolYearAssignment,
+  isTeacherAssignmentActive,
+  upsertLearnerProgressForSchoolYear,
 } from '../utils/schoolYearHelper.js';
 import { formatLearnerName } from './learners.js';
 import { notifyLearnerRecordCreated } from '../services/notificationService.js';
@@ -115,6 +117,18 @@ router.get('/', optionalAuth, async (req, res, next) => {
       return res.json([]);
     }
 
+    if (req.user?.role === 'TEACHER') {
+      const activeSyCheck = await getActiveSchoolYear();
+      if (activeSyCheck) {
+        const tAssign = await getTeacherSchoolYearAssignment(req.user.profileId, activeSyCheck);
+        if (!isTeacherAssignmentActive(tAssign)) {
+          return res.status(403).json({
+            error: 'You do not have an active Learning Center or ALS Level assignment for the current school year.',
+          });
+        }
+      }
+    }
+
     const {
       learnerId,
       programLevel,
@@ -142,26 +156,13 @@ router.get('/', optionalAuth, async (req, res, next) => {
     let assignedLearners = [];
     let teacherSpecialization = null;
 
-    if (resolvedSy && (isExplicitSy || isArchivedSy)) {
-      if (teacherId && isArchivedSy) {
+    if (resolvedSy && (isExplicitSy || isArchivedSy || Boolean(teacherId))) {
+      if (teacherId) {
         const tAssign = await getTeacherSchoolYearAssignment(teacherId, resolvedSy);
-        if (!tAssign) {
+        if (!tAssign || (!isArchivedSy && !isTeacherAssignmentActive(tAssign))) {
           return res.json([]);
         }
         teacherSpecialization = tAssign.alsLevel || null;
-      } else if (teacherId) {
-        const tAssign = await getTeacherSchoolYearAssignment(teacherId, resolvedSy);
-        if (tAssign?.alsLevel) {
-          teacherSpecialization = tAssign.alsLevel;
-        } else if (req.user && req.user.role === 'TEACHER') {
-          teacherSpecialization = req.user.teacherProfile?.specialization || 'Both';
-        } else {
-          const tObj = await prisma.teacher.findFirst({
-            where: { OR: [{ id: teacherId }, { userId: teacherId }] },
-            select: { specialization: true },
-          });
-          if (tObj) teacherSpecialization = tObj.specialization || 'Both';
-        }
       }
 
       const assignWhere = { schoolYearId: resolvedSy.id };
@@ -1290,35 +1291,31 @@ router.post('/', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, re
     // In submission mode, preserve original LearnerProgress preTestScore/postTestScore
     if (resolvedModuleId) {
       try {
-        await prisma.learnerProgress.upsert({
-          where: {
-            learnerId_moduleId: {
-              learnerId: parsedLearnerId,
-              moduleId: resolvedModuleId,
+        await upsertLearnerProgressForSchoolYear(
+          parsedLearnerId,
+          resolvedModuleId,
+          resolvedRecordSchoolYearId,
+          {
+            createData: {
+              completedSchoolYearId: finalAssessment === 'Mastered' ? resolvedRecordSchoolYearId : null,
+              preTestScore: isSubmissionMode ? null : finalPreScore,
+              postTestScore: isSubmissionMode ? null : finalPostScore,
+              status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
+              masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
+              completedAt: finalDateFinished ? new Date(finalDateFinished) : null,
             },
-          },
-          create: {
-            learnerId: parsedLearnerId,
-            moduleId: resolvedModuleId,
-            schoolYearId: resolvedRecordSchoolYearId,
-            completedSchoolYearId: finalAssessment === 'Mastered' ? resolvedRecordSchoolYearId : null,
-            preTestScore: isSubmissionMode ? null : finalPreScore,
-            postTestScore: isSubmissionMode ? null : finalPostScore,
-            status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
-            masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
-            completedAt: finalDateFinished ? new Date(finalDateFinished) : null,
-          },
-          update: {
-            ...(!isSubmissionMode && finalPreScore !== null ? { preTestScore: finalPreScore } : {}),
-            ...(!isSubmissionMode && finalPostScore !== null ? { postTestScore: finalPostScore } : {}),
-            status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
-            masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
-            ...(finalAssessment === 'Mastered' && resolvedRecordSchoolYearId
-              ? { completedSchoolYearId: resolvedRecordSchoolYearId }
-              : {}),
-            ...(finalDateFinished ? { completedAt: new Date(finalDateFinished) } : {}),
-          },
-        });
+            updateData: {
+              ...(!isSubmissionMode && finalPreScore !== null ? { preTestScore: finalPreScore } : {}),
+              ...(!isSubmissionMode && finalPostScore !== null ? { postTestScore: finalPostScore } : {}),
+              status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
+              masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
+              ...(finalAssessment === 'Mastered' && resolvedRecordSchoolYearId
+                ? { completedSchoolYearId: resolvedRecordSchoolYearId }
+                : {}),
+              ...(finalDateFinished ? { completedAt: new Date(finalDateFinished) } : {}),
+            },
+          }
+        );
 
         await prisma.submission.updateMany({
           where: {
@@ -1530,30 +1527,27 @@ router.put('/:id', authenticate, requireRole(['TEACHER', 'ADMIN']), async (req, 
       const rec = records[idx];
       if (rec.learnerId && rec.moduleId) {
         try {
-          await prisma.learnerProgress.upsert({
-            where: {
-              learnerId_moduleId: {
-                learnerId: Number(rec.learnerId),
-                moduleId: Number(rec.moduleId),
+          await upsertLearnerProgressForSchoolYear(
+            Number(rec.learnerId),
+            Number(rec.moduleId),
+            rec.schoolYearId || null,
+            {
+              createData: {
+                preTestScore: rec.preTestScore != null && rec.preTestScore !== '' ? Number(rec.preTestScore) : null,
+                postTestScore: rec.postTestScore != null && rec.postTestScore !== '' ? Number(rec.postTestScore) : null,
+                masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
+                status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
+                completedAt: rec.dateFinished ? new Date(rec.dateFinished) : null,
               },
-            },
-            create: {
-              learnerId: Number(rec.learnerId),
-              moduleId: Number(rec.moduleId),
-              preTestScore: rec.preTestScore != null && rec.preTestScore !== '' ? Number(rec.preTestScore) : null,
-              postTestScore: rec.postTestScore != null && rec.postTestScore !== '' ? Number(rec.postTestScore) : null,
-              masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
-              status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
-              completedAt: rec.dateFinished ? new Date(rec.dateFinished) : null,
-            },
-            update: {
-              ...(rec.preTestScore != null && rec.preTestScore !== '' ? { preTestScore: Number(rec.preTestScore) } : {}),
-              ...(rec.postTestScore != null && rec.postTestScore !== '' ? { postTestScore: Number(rec.postTestScore) } : {}),
-              masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
-              status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
-              ...(rec.dateFinished ? { completedAt: new Date(rec.dateFinished) } : {}),
-            },
-          });
+              updateData: {
+                ...(rec.preTestScore != null && rec.preTestScore !== '' ? { preTestScore: Number(rec.preTestScore) } : {}),
+                ...(rec.postTestScore != null && rec.postTestScore !== '' ? { postTestScore: Number(rec.postTestScore) } : {}),
+                masteryStatus: finalAssessment === 'Mastered' ? 'MASTERED' : 'NOT_MASTERED',
+                status: finalAssessment === 'Mastered' ? 'COMPLETED' : 'IN_PROGRESS',
+                ...(rec.dateFinished ? { completedAt: new Date(rec.dateFinished) } : {}),
+              },
+            }
+          );
 
           await prisma.submission.updateMany({
             where: {

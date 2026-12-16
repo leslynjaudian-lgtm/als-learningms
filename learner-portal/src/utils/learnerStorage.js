@@ -22,22 +22,39 @@ export function getAuthenticatedLearnerId() {
   }
 }
 
+export function getActiveSchoolYearId() {
+  try {
+    const raw = localStorage.getItem('als_learner_user');
+    if (!raw) return null;
+    const u = JSON.parse(raw);
+    const syId = u?.activeSchoolYear?.id ?? u?.profile?.activeSchoolYear?.id ?? null;
+    return syId != null && syId !== '' ? String(syId) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Build a strictly learner- and module-scoped localStorage key.
+ * Build a strictly learner-, school-year-, and module-scoped localStorage key.
  * Returns null when no authenticated learner is signed in.
  * @param {string|number} moduleId
  * @param {boolean} [isMock=false]
+ * @param {string|number|null} [schoolYearId=null]
  * @returns {string|null}
  */
-export function getModuleProgressStorageKey(moduleId, isMock = false) {
+export function getModuleProgressStorageKey(moduleId, isMock = false, schoolYearId = null) {
   const learnerId = getAuthenticatedLearnerId();
   if (!learnerId || moduleId === undefined || moduleId === null || moduleId === '') {
     return null;
   }
+  const syId =
+    schoolYearId != null && schoolYearId !== ''
+      ? String(schoolYearId)
+      : (getActiveSchoolYearId() || 'active');
   if (isMock) {
-    return `als_mock_progress_${learnerId}_LS2-MOCK-001`;
+    return `als_mock_progress_${learnerId}_sy_${syId}_LS2-MOCK-001`;
   }
-  return `moduleProgress_${learnerId}_${String(moduleId)}`;
+  return `moduleProgress_${learnerId}_sy_${syId}_${String(moduleId)}`;
 }
 
 /**

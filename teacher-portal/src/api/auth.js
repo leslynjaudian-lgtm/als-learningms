@@ -21,3 +21,7 @@ export function loginTeacher(credentials) {
 export function getTeacherProfile(id) {
   return api.get(`/teachers/${id}`);
 }
+
+export function getCurrentAuthSession() {
+  return api.get('/auth/me');
+}

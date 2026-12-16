@@ -36,18 +36,24 @@ function persistStore() {
   }
 }
 
+function buildReadingKey(learnerId, moduleId, schoolYearId = null) {
+  const syPart = schoolYearId != null && schoolYearId !== '' ? `_sy_${schoolYearId}` : '';
+  return `${learnerId}_${moduleId}${syPart}`;
+}
+
 /**
  * Retrieve learner reading state (currentPage, pagesRead, highestPageReached, viewMode)
  * @param {number|string} learnerId
  * @param {number|string} moduleId
+ * @param {number|string|null} [schoolYearId=null]
  * @returns {{ currentPage: number, pagesRead: number[], highestPageReached: number, viewMode: string }}
  */
-export function getLearnerReadingState(learnerId, moduleId) {
+export function getLearnerReadingState(learnerId, moduleId, schoolYearId = null) {
   if (!learnerId || !moduleId) {
     return { currentPage: 1, pagesRead: [], highestPageReached: 0, viewMode: 'long' };
   }
   const store = loadStore();
-  const key = `${learnerId}_${moduleId}`;
+  const key = buildReadingKey(learnerId, moduleId, schoolYearId);
   const data = store[key];
   if (!data) {
     return { currentPage: 1, pagesRead: [], highestPageReached: 0, viewMode: 'long' };
@@ -81,11 +87,11 @@ export function getLearnerReadingState(learnerId, moduleId) {
  * @param {Object} state
  * @returns {Object} updated reading state
  */
-export function saveLearnerReadingState(learnerId, moduleId, { currentPage, pagesRead, viewMode, totalPages }) {
+export function saveLearnerReadingState(learnerId, moduleId, { currentPage, pagesRead, viewMode, totalPages, schoolYearId = null }) {
   if (!learnerId || !moduleId) return null;
   const store = loadStore();
-  const key = `${learnerId}_${moduleId}`;
-  const prev = getLearnerReadingState(learnerId, moduleId);
+  const key = buildReadingKey(learnerId, moduleId, schoolYearId);
+  const prev = getLearnerReadingState(learnerId, moduleId, schoolYearId);
 
   const incomingPages = Array.isArray(pagesRead) ? pagesRead.map(Number).filter((n) => n > 0) : [];
   const mergedPages = Array.from(new Set([...prev.pagesRead, ...incomingPages])).sort((a, b) => a - b);
@@ -109,8 +115,8 @@ export function saveLearnerReadingState(learnerId, moduleId, { currentPage, page
  * @param {number|string} moduleId
  * @returns {number[]} sorted unique array of page numbers
  */
-export function getLearnerPagesRead(learnerId, moduleId) {
-  return getLearnerReadingState(learnerId, moduleId).pagesRead;
+export function getLearnerPagesRead(learnerId, moduleId, schoolYearId = null) {
+  return getLearnerReadingState(learnerId, moduleId, schoolYearId).pagesRead;
 }
 
 /**
@@ -118,11 +124,13 @@ export function getLearnerPagesRead(learnerId, moduleId) {
  * @param {number|string} learnerId
  * @param {number|string} moduleId
  * @param {number[]} newPages
+ * @param {number|string|null} [schoolYearId=null]
  * @returns {number[]} merged sorted unique array of page numbers
  */
-export function saveLearnerPagesRead(learnerId, moduleId, newPages) {
+export function saveLearnerPagesRead(learnerId, moduleId, newPages, schoolYearId = null) {
   const state = saveLearnerReadingState(learnerId, moduleId, {
     pagesRead: newPages,
+    schoolYearId,
   });
   return state ? state.pagesRead : [];
 }
@@ -132,13 +140,14 @@ export function saveLearnerPagesRead(learnerId, moduleId, newPages) {
  * @param {number|string} learnerId
  * @param {number|string} moduleId
  * @param {number[]} pages
+ * @param {number|string|null} [schoolYearId=null]
  * @returns {number[]} sorted unique array of page numbers
  */
-export function setLearnerPagesRead(learnerId, moduleId, pages) {
+export function setLearnerPagesRead(learnerId, moduleId, pages, schoolYearId = null) {
   if (!learnerId || !moduleId) return [];
   const store = loadStore();
-  const key = `${learnerId}_${moduleId}`;
-  const prev = getLearnerReadingState(learnerId, moduleId);
+  const key = buildReadingKey(learnerId, moduleId, schoolYearId);
+  const prev = getLearnerReadingState(learnerId, moduleId, schoolYearId);
   const valid = Array.isArray(pages)
     ? Array.from(new Set(pages.map(Number).filter((n) => n > 0))).sort((a, b) => a - b)
     : [];

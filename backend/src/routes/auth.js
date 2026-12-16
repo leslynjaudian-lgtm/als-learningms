@@ -5,7 +5,13 @@ import { signToken } from '../config/jwt.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { handleProfilePhotoUpload } from '../middleware/uploadMiddleware.js';
 import { persistUploadedFileToDb } from '../utils/fileStore.js';
-import { getActiveSchoolYear } from '../utils/schoolYearHelper.js';
+import {
+  getActiveSchoolYear,
+  getTeacherSchoolYearAssignment,
+  isTeacherAssignmentActive,
+  getLearnerSchoolYearAssignment,
+  isLearnerAssignmentActive,
+} from '../utils/schoolYearHelper.js';
 
 const router = Router();
 
@@ -85,26 +91,30 @@ async function evaluateLearnerLoginEligibility(selectedLearner, user) {
       };
     }
 
-    // No assignment for the active school year: check if learner has historical assignments in other SYs
-    const priorAssignCount = await prisma.learnerSchoolYearAssignment.count({
-      where: { learnerId: selectedLearner.id },
-    });
-
-    if (priorAssignCount > 0) {
-      const globalStatus = String(selectedLearner.status || '').trim().toLowerCase();
-      if (globalStatus === 'completed') {
-        return {
-          eligible: false,
-          statusCode: 403,
-          error: `Your learner record is marked as Completed and is not actively enrolled in S.Y. ${activeSy.name}. Please contact your ALS teacher or Administrator.`,
-        };
-      }
+    // No assignment for the active school year: allow restored/active learner accounts to sign in
+    // without leaking previous school year assignment details.
+    const globalStatus = String(selectedLearner.status || 'Active').trim().toLowerCase();
+    if (user.status !== 'ACTIVE' || globalStatus === 'inactive') {
       return {
         eligible: false,
         statusCode: 403,
-        error: `Your learner account is not actively enrolled in S.Y. ${activeSy.name}. Please contact your ALS teacher or Administrator.`,
+        error: 'Your account is inactive or suspended. Please contact the ALS Administrator.',
       };
     }
+
+    return {
+      eligible: true,
+      hasActiveAssignment: false,
+      effectiveLearner: {
+        ...selectedLearner,
+        status: 'Active',
+        level: null,
+        learningCenterId: null,
+        learningCenter: null,
+        assignedTeacherId: null,
+        assignedTeacher: null,
+      },
+    };
   }
 
   // Fallback for legacy learners without any school year assignment rows
@@ -276,6 +286,131 @@ function formatAuthResponse(user) {
   };
 }
 
+/**
+ * Resolves the active school year assignment for TEACHER and LEARNER accounts
+ * before formatting the auth response, so previous school year assignments
+ * are never returned as current assignments.
+ */
+async function buildAuthResponse(user) {
+  const activeSy = await getActiveSchoolYear();
+
+  if (user.role === 'TEACHER' && user.teacherProfile) {
+    let effectiveTeacher = { ...user.teacherProfile };
+    let hasActiveAssignment = true;
+
+    if (activeSy) {
+      const tAssign = await getTeacherSchoolYearAssignment(user.teacherProfile.id, activeSy);
+      hasActiveAssignment = isTeacherAssignmentActive(tAssign);
+
+      if (hasActiveAssignment) {
+        const activeLearners = await prisma.learnerSchoolYearAssignment.findMany({
+          where: {
+            schoolYearId: activeSy.id,
+            teacherId: user.teacherProfile.id,
+            enrollmentStatus: 'Active',
+            learner: { isArchived: false },
+          },
+          include: {
+            learningCenter: true,
+            learner: { select: { id: true, fullName: true } },
+          },
+        });
+
+        effectiveTeacher = {
+          ...effectiveTeacher,
+          learningCenterId: tAssign.learningCenterId,
+          learningCenter: tAssign.learningCenter,
+          specialization: tAssign.alsLevel || effectiveTeacher.specialization || 'Both',
+          assignedLearners: activeLearners.map((la) => ({
+            id: la.learnerId,
+            fullName: la.learner?.fullName,
+            learningCenterId: la.learningCenterId,
+            learningCenter: la.learningCenter,
+          })),
+        };
+      } else {
+        effectiveTeacher = {
+          ...effectiveTeacher,
+          learningCenterId: null,
+          learningCenter: null,
+          specialization: null,
+          assignedLearners: [],
+        };
+      }
+    }
+
+    const formatted = formatAuthResponse({ ...user, teacherProfile: effectiveTeacher });
+    if (formatted.teacher) {
+      formatted.teacher.hasActiveAssignment = hasActiveAssignment;
+      formatted.teacher.activeSchoolYear = activeSy ? { id: activeSy.id, name: activeSy.name } : null;
+      if (!hasActiveAssignment) {
+        formatted.teacher.programLevel = null;
+        formatted.teacher.specialization = null;
+        formatted.teacher.learningCenters = [];
+        formatted.teacher.learningCenterDetails = null;
+        formatted.teacher.learningCenter = '—';
+        formatted.teacher.learningCenterId = null;
+        formatted.teacher.assignedLearners = [];
+      }
+    }
+    if (formatted.user?.profile) {
+      formatted.user.profile = formatted.teacher;
+    }
+    return formatted;
+  }
+
+  if (user.role === 'LEARNER' && user.learnerProfile) {
+    let effectiveLearner = { ...user.learnerProfile };
+    let hasActiveAssignment = true;
+
+    if (activeSy) {
+      const lAssign = await getLearnerSchoolYearAssignment(user.learnerProfile.id, activeSy);
+      hasActiveAssignment = isLearnerAssignmentActive(lAssign);
+
+      if (hasActiveAssignment) {
+        effectiveLearner = {
+          ...effectiveLearner,
+          level: lAssign.level,
+          learningCenterId: lAssign.learningCenterId,
+          learningCenter: lAssign.learningCenter,
+          assignedTeacherId: lAssign.teacherId,
+          assignedTeacher: lAssign.teacher,
+        };
+      } else {
+        effectiveLearner = {
+          ...effectiveLearner,
+          level: null,
+          learningCenterId: null,
+          learningCenter: null,
+          assignedTeacherId: null,
+          assignedTeacher: null,
+        };
+      }
+    }
+
+    const formatted = formatAuthResponse({ ...user, learnerProfile: effectiveLearner });
+    if (formatted.learner) {
+      formatted.learner.hasActiveAssignment = hasActiveAssignment;
+      formatted.learner.activeSchoolYear = activeSy ? { id: activeSy.id, name: activeSy.name } : null;
+      if (!hasActiveAssignment) {
+        formatted.learner.level = null;
+        formatted.learner.learningCenterId = null;
+        formatted.learner.learningCenter = '—';
+        formatted.learner.learningCenterDetails = null;
+        formatted.learner.assignedTeacherId = null;
+        formatted.learner.assignedTeacher = '—';
+        formatted.learner.teacher = '—';
+      }
+    }
+    if (formatted.user?.profile) {
+      formatted.user.profile = formatted.learner;
+    }
+    return formatted;
+  }
+
+  return formatAuthResponse(user);
+}
+
 // ---------------------
 // POST /api/auth/login
 // Unified role-enforced login
@@ -402,7 +537,7 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
         user.learnerProfile = eligibility.effectiveLearner;
         return res.json({
           message: 'Login successful',
-          ...formatAuthResponse(user),
+          ...(await buildAuthResponse(user)),
         });
       }
 
@@ -430,7 +565,7 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
       user.learnerProfile = eligibility.effectiveLearner;
       return res.json({
         message: 'Login successful',
-        ...formatAuthResponse(user),
+        ...(await buildAuthResponse(user)),
       });
     }
 
@@ -551,7 +686,8 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
       });
     }
 
-    // Enforce school-year-specific access restriction for teachers
+    // Enforce school-year-specific status if an active SY assignment exists,
+    // while allowing restored/active teachers without a current SY assignment to sign in.
     if (user.role === 'TEACHER' && user.teacherProfile?.id) {
       const activeSy = await getActiveSchoolYear();
       if (activeSy) {
@@ -568,15 +704,6 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
           if (assignStatus !== 'active') {
             return res.status(403).json({
               error: `Your teaching assignment is inactive for S.Y. ${activeSy.name}. Please contact the ALS Administrator.`,
-            });
-          }
-        } else {
-          const priorTeacherAssignCount = await prisma.teacherSchoolYearAssignment.count({
-            where: { teacherId: user.teacherProfile.id },
-          });
-          if (priorTeacherAssignCount > 0) {
-            return res.status(403).json({
-              error: `Your teaching assignment is not active for S.Y. ${activeSy.name}. Please contact the ALS Administrator.`,
             });
           }
         }
@@ -598,7 +725,7 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
 
     res.json({
       message: 'Login successful',
-      ...formatAuthResponse(user),
+      ...(await buildAuthResponse(user)),
     });
   } catch (err) {
     next(err);
@@ -638,7 +765,7 @@ router.get('/me', authenticate, async (req, res, next) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    res.json(formatAuthResponse(user));
+    res.json(await buildAuthResponse(user));
   } catch (err) {
     next(err);
   }

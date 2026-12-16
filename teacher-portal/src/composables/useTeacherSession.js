@@ -1,5 +1,5 @@
 import { ref, computed } from 'vue';
-import { getTeacherProfile } from '../api/auth.js';
+import { getTeacherProfile, getCurrentAuthSession } from '../api/auth.js';
 
 const currentTeacher = ref(loadStoredTeacher());
 
@@ -138,7 +138,15 @@ export function useTeacherSession() {
   });
 
   const assignedProgramLevel = computed(() => {
-    return currentTeacher.value?.programLevel || currentTeacher.value?.specialization || 'Both';
+    if (currentTeacher.value?.hasActiveAssignment === false) return '';
+    return currentTeacher.value?.programLevel || currentTeacher.value?.specialization || '';
+  });
+
+  const hasActiveAssignment = computed(() => {
+    if (!currentTeacher.value) return false;
+    if (currentTeacher.value.hasActiveAssignment === false) return false;
+    if (currentTeacher.value.hasActiveAssignment === true) return true;
+    return assignedCenters.value.length > 0 && assignedLevelOptions.value.length > 0;
   });
 
   // Dynamically format authorized ALS level string options (e.g. ['A&E Elementary', 'A&E Junior High'])
@@ -319,12 +327,22 @@ export function useTeacherSession() {
     const idToFetch = teacherId.value || currentTeacher.value?.id;
     if (!idToFetch) return;
     try {
-      const { data } = await getTeacherProfile(idToFetch);
-      if (data) {
+      const { data } = await getCurrentAuthSession();
+      const teacherPayload = data?.teacher || data?.user?.profile || null;
+      if (teacherPayload) {
         setSession({
           ...currentTeacher.value,
-          ...data,
-          profilePhoto: data.profilePhoto || data.user?.profilePhoto || currentTeacher.value?.profilePhoto || null,
+          ...teacherPayload,
+          profilePhoto: teacherPayload.profilePhoto || data?.user?.profilePhoto || currentTeacher.value?.profilePhoto || null,
+        });
+        return;
+      }
+      const res = await getTeacherProfile(idToFetch);
+      if (res?.data) {
+        setSession({
+          ...currentTeacher.value,
+          ...res.data,
+          profilePhoto: res.data.profilePhoto || res.data.user?.profilePhoto || currentTeacher.value?.profilePhoto || null,
         });
       }
     } catch (err) {
@@ -342,6 +360,7 @@ export function useTeacherSession() {
     teacherId,
     userId,
     assignedProgramLevel,
+    hasActiveAssignment,
     assignedLevels,
     assignedLevelOptions,
     filterLevelOptions,

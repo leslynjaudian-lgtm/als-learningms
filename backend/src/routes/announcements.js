@@ -7,6 +7,14 @@ import {
   notifyAnnouncementDeleted,
 } from '../services/notificationService.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
+import {
+  getActiveSchoolYear,
+  getSchoolYearActivityBoundary,
+  getTeacherSchoolYearAssignment,
+  isTeacherAssignmentActive,
+  getLearnerSchoolYearAssignment,
+  isLearnerAssignmentActive,
+} from '../utils/schoolYearHelper.js';
 
 const router = Router();
 
@@ -335,6 +343,14 @@ router.get('/', async (req, res, next) => {
     const effectiveRole = (authUser?.role || role || '').toUpperCase();
     const effectivePortal = (portal || '').toLowerCase();
 
+    const [activeSy, archivedSyCount] = await Promise.all([
+      getActiveSchoolYear(),
+      prisma.schoolYear.count({ where: { status: 'ARCHIVED' } }),
+    ]);
+    const hasArchivedSy = archivedSyCount > 0;
+    const syBoundaryMs = activeSy && hasArchivedSy ? getSchoolYearActivityBoundary(activeSy, true) : 0;
+    const syBoundaryDate = syBoundaryMs > 0 ? new Date(syBoundaryMs) : null;
+
     // ----------------------------------------------------
     // 1. LEARNER PORTAL FILTERING
     // ----------------------------------------------------
@@ -360,49 +376,80 @@ router.get('/', async (req, res, next) => {
       let sql = baseSql + ` WHERE a.status = 'PUBLISHED' `;
       const params = [];
 
+      if (syBoundaryDate) {
+        sql += ` AND a.created_at >= ? `;
+        params.push(syBoundaryDate);
+      }
+
       if (currentLearner) {
-        const learnerDbId = currentLearner.id;
-        const teacherDbId = currentLearner.assignedTeacherId;
-        const centerDbId = currentLearner.learningCenterId;
-        const learnerLevel = (currentLearner.level || '').toUpperCase();
-        const levelPattern = learnerLevel.includes('ELEM') ? '%Elem%' : '%Jun%';
+        let learnerDbId = currentLearner.id;
+        let teacherDbId = currentLearner.assignedTeacherId;
+        let centerDbId = currentLearner.learningCenterId;
+        let learnerLevel = (currentLearner.level || '').toUpperCase();
+        let hasActiveAssign = true;
 
-        sql += `
-          AND (
-            -- 1. Admin created for all learners (district-wide or learner's center)
-            (
-              (a.creator_role = 'ADMIN' OR (a.creator_role IS NULL AND (u.role = 'ADMIN' OR a.teacher_id IS NULL)))
-              AND a.audience IN ('ALL_LEARNERS', 'LEARNERS', 'ALL')
-              AND a.target_learner_id IS NULL
-              AND (a.learning_center_id IS NULL OR a.learning_center_id = ?)
-            )
-            OR
-            -- 2. Assigned Teacher created for Individual Learner targeting this learner
-            (
-              a.audience IN ('INDIVIDUAL_LEARNER', 'SPECIFIC_LEARNER')
-              AND a.target_learner_id = ?
-              AND (a.teacher_id IS NULL OR a.teacher_id = ?)
-            )
-        `;
-        params.push(centerDbId || 0, learnerDbId, teacherDbId || 0);
-
-        if (teacherDbId) {
-          sql += `
-            OR
-            -- 3. Teacher created for All Learners assigned to this teacher matching learning center and ALS level
-            (
-              (a.creator_role = 'TEACHER' OR a.teacher_id IS NOT NULL)
-              AND a.audience IN ('ALL_LEARNERS', 'LEARNERS', 'ALL')
-              AND a.target_learner_id IS NULL
-              AND a.teacher_id = ?
-              AND (a.learning_center_id IS NULL OR a.learning_center_id = ?)
-              AND (a.program_level IS NULL OR a.program_level LIKE ?)
-            )
-          `;
-          params.push(teacherDbId, centerDbId || 0, levelPattern);
+        if (activeSy) {
+          const lAssign = await getLearnerSchoolYearAssignment(currentLearner.id, activeSy);
+          hasActiveAssign = isLearnerAssignmentActive(lAssign);
+          if (hasActiveAssign) {
+            teacherDbId = lAssign.teacherId;
+            centerDbId = lAssign.learningCenterId;
+            learnerLevel = (lAssign.level || '').toUpperCase();
+          } else {
+            teacherDbId = null;
+            centerDbId = null;
+            learnerLevel = '';
+          }
         }
 
-        sql += ` ) `;
+        if (!hasActiveAssign) {
+          // Unassigned learner: only district-wide Admin announcements for all learners in current SY
+          sql += `
+            AND (a.creator_role = 'ADMIN' OR (a.creator_role IS NULL AND (u.role = 'ADMIN' OR a.teacher_id IS NULL)))
+            AND a.audience IN ('ALL_LEARNERS', 'LEARNERS', 'ALL')
+            AND a.target_learner_id IS NULL
+            AND a.learning_center_id IS NULL
+          `;
+        } else {
+          const levelPattern = learnerLevel.includes('ELEM') ? '%Elem%' : '%Jun%';
+
+          sql += `
+            AND (
+              -- 1. Admin created for all learners (district-wide or learner's center)
+              (
+                (a.creator_role = 'ADMIN' OR (a.creator_role IS NULL AND (u.role = 'ADMIN' OR a.teacher_id IS NULL)))
+                AND a.audience IN ('ALL_LEARNERS', 'LEARNERS', 'ALL')
+                AND a.target_learner_id IS NULL
+                AND (a.learning_center_id IS NULL OR a.learning_center_id = ?)
+              )
+              OR
+              -- 2. Assigned Teacher created for Individual Learner targeting this learner
+              (
+                a.audience IN ('INDIVIDUAL_LEARNER', 'SPECIFIC_LEARNER')
+                AND a.target_learner_id = ?
+                AND (a.teacher_id IS NULL OR a.teacher_id = ?)
+              )
+          `;
+          params.push(centerDbId || 0, learnerDbId, teacherDbId || 0);
+
+          if (teacherDbId) {
+            sql += `
+              OR
+              -- 3. Teacher created for All Learners assigned to this teacher matching learning center and ALS level
+              (
+                (a.creator_role = 'TEACHER' OR a.teacher_id IS NOT NULL)
+                AND a.audience IN ('ALL_LEARNERS', 'LEARNERS', 'ALL')
+                AND a.target_learner_id IS NULL
+                AND a.teacher_id = ?
+                AND (a.learning_center_id IS NULL OR a.learning_center_id = ?)
+                AND (a.program_level IS NULL OR a.program_level LIKE ?)
+              )
+            `;
+            params.push(teacherDbId, centerDbId || 0, levelPattern);
+          }
+
+          sql += ` ) `;
+        }
       } else {
         // Fallback: district-wide Admin announcements for all learners
         sql += `
@@ -446,12 +493,17 @@ router.get('/', async (req, res, next) => {
       }
       const tuid = authUser?.id || null;
 
-      let sql = baseSql + ` WHERE `;
+      let sql = baseSql + ` WHERE 1=1 `;
       const params = [];
+
+      if (syBoundaryDate) {
+        sql += ` AND a.created_at >= ? `;
+        params.push(syBoundaryDate);
+      }
 
       if (tid) {
         sql += `
-          (
+          AND (
             -- 1. Admin announcements intended for All Teachers (must be PUBLISHED)
             (
               (a.creator_role = 'ADMIN' OR (a.creator_role IS NULL AND (u.role = 'ADMIN' OR a.teacher_id IS NULL)))
@@ -471,7 +523,7 @@ router.get('/', async (req, res, next) => {
         if (status) params.push(normalizeStatusInput(status));
       } else {
         sql += `
-          (a.creator_role = 'ADMIN' OR (a.creator_role IS NULL AND (u.role = 'ADMIN' OR a.teacher_id IS NULL)))
+          AND (a.creator_role = 'ADMIN' OR (a.creator_role IS NULL AND (u.role = 'ADMIN' OR a.teacher_id IS NULL)))
           AND a.audience IN ('ALL_TEACHERS', 'TEACHERS', 'ALL')
           AND a.status = 'PUBLISHED'
         `;
@@ -668,6 +720,17 @@ router.post('/', async (req, res, next) => {
 
     // ==========================================
     // TEACHER ANNOUNCEMENT VALIDATIONS
+    if (resolvedRole === 'TEACHER' && resolvedTeacherId) {
+      const activeSy = await getActiveSchoolYear();
+      if (activeSy) {
+        const tAssign = await getTeacherSchoolYearAssignment(resolvedTeacherId, activeSy);
+        if (!isTeacherAssignmentActive(tAssign)) {
+          return res.status(403).json({
+            error: 'You do not have an active Learning Center or ALS Level assignment for the current school year.',
+          });
+        }
+      }
+    }
     // ==========================================
     if (resolvedRole === 'TEACHER') {
       // 1. Audience verification (Learner-only)

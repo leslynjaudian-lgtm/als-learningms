@@ -9,7 +9,15 @@ import { persistUploadedFileToDb } from '../utils/fileStore.js';
 import { syncLearnerModuleProgress } from '../utils/progressCalculator.js';
 import { notifyActivitySubmitted } from '../services/notificationService.js';
 import { evaluateAndAwardAchievements } from '../services/achievementService.js';
-import { getActiveSchoolYear } from '../utils/schoolYearHelper.js';
+import {
+  getActiveSchoolYear,
+  getTeacherSchoolYearAssignment,
+  isTeacherAssignmentActive,
+  getLearnerSchoolYearAssignment,
+  isLearnerAssignmentActive,
+  findLearnerProgressForSchoolYear,
+  upsertLearnerProgressForSchoolYear,
+} from '../utils/schoolYearHelper.js';
 import { parseManilaDeadline, isSubmissionDeadlinePassed } from '../utils/dateUtils.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import {
@@ -521,14 +529,12 @@ async function getLearnerAssessmentScores(learnerId, moduleId, { includeDetails 
 
   // 2. Check LearnerProgress in DB if either score is still missing
   try {
-    const progress = await prisma.learnerProgress.findUnique({
-      where: {
-        learnerId_moduleId: {
-          learnerId: parsedLearnerId,
-          moduleId: parsedModuleId,
-        },
-      },
-    });
+    const activeSyForScores = await getActiveSchoolYear();
+    const progress = await findLearnerProgressForSchoolYear(
+      parsedLearnerId,
+      parsedModuleId,
+      activeSyForScores?.id || null
+    );
 
     if (progress) {
       if (preTestScore === null && progress.preTestScore != null) {
@@ -658,20 +664,31 @@ router.get('/learner-progress', authenticate, requireRole(['ADMIN', 'TEACHER']),
       }
     }
 
+    const activeSyForView = await getActiveSchoolYear();
     const [assignment, learnerProgress, attempts, submissions] = await Promise.all([
-      prisma.moduleAssignment.findUnique({
-        where: { moduleId_learnerId: { moduleId, learnerId } },
+      prisma.moduleAssignment.findFirst({
+        where: {
+          moduleId,
+          learnerId,
+          ...(activeSyForView ? { schoolYearId: activeSyForView.id } : {}),
+        },
       }).catch(() => null),
-      prisma.learnerProgress.findUnique({
-        where: { learnerId_moduleId: { learnerId, moduleId } },
-      }).catch(() => null),
+      findLearnerProgressForSchoolYear(learnerId, moduleId, activeSyForView?.id || null).catch(() => null),
       prisma.assessmentAttempt.findMany({
-        where: { learnerId, assessment: { moduleId } },
+        where: {
+          learnerId,
+          assessment: { moduleId },
+          ...(activeSyForView ? { schoolYearId: activeSyForView.id } : {}),
+        },
         include: { assessment: { select: { id: true, moduleId: true, type: true, _count: { select: { questions: true } } } } },
         orderBy: { submittedAt: 'desc' },
       }).catch(() => []),
       prisma.submission.findMany({
-        where: { moduleId, learnerId },
+        where: {
+          moduleId,
+          learnerId,
+          ...(activeSyForView ? { schoolYearId: activeSyForView.id } : {}),
+        },
         orderBy: { submittedAt: 'desc' },
       }).catch(() => []),
     ]);
@@ -763,8 +780,13 @@ router.get('/', optionalAuth, async (req, res, next) => {
       return res.status(401).json({ error: 'Authentication required.' });
     }
 
-    const { moduleId, learnerId, teacherId } = req.query;
+    const { moduleId, learnerId, teacherId, schoolYearId } = req.query;
     const where = {};
+    const activeSy = await getActiveSchoolYear();
+    const targetSyId = schoolYearId ? parseInt(String(schoolYearId), 10) : (activeSy?.id || null);
+    if (targetSyId && !isNaN(targetSyId)) {
+      where.schoolYearId = targetSyId;
+    }
 
     if (moduleId) {
       const mid = parseInt(moduleId, 10);
@@ -774,9 +796,17 @@ router.get('/', optionalAuth, async (req, res, next) => {
     // Role Scoping:
     if (req.user && req.user.role === 'LEARNER') {
       if (!req.user.profileId) return res.json([]);
+      if (activeSy && (!schoolYearId || Number(schoolYearId) === activeSy.id)) {
+        const lAssign = await getLearnerSchoolYearAssignment(req.user.profileId, activeSy);
+        if (!isLearnerAssignmentActive(lAssign)) return res.json([]);
+      }
       where.learnerId = req.user.profileId;
       where.module = { status: 'PUBLISHED' };
     } else if (req.user && req.user.role === 'TEACHER') {
+      if (activeSy && (!schoolYearId || Number(schoolYearId) === activeSy.id)) {
+        const tAssign = await getTeacherSchoolYearAssignment(req.user.profileId, activeSy);
+        if (!isTeacherAssignmentActive(tAssign)) return res.json([]);
+      }
       where.learner = { assignedTeacherId: req.user.profileId };
       if (learnerId) {
         // When inspecting a specific assigned learner, allow viewing their active modules' submissions
@@ -1222,6 +1252,18 @@ router.post('/', optionalAuth, async (req, res, next) => {
       });
     }
 
+    if (req.user.role === 'LEARNER' && req.user.profileId) {
+      const activeSyPost = await getActiveSchoolYear();
+      if (activeSyPost) {
+        const lAssign = await getLearnerSchoolYearAssignment(req.user.profileId, activeSyPost);
+        if (!isLearnerAssignmentActive(lAssign)) {
+          return res.status(403).json({
+            error: 'You do not have an active assignment for the current school year.',
+          });
+        }
+      }
+    }
+
     let targetLearnerId = null;
     if (req.user.role === 'LEARNER') {
       targetLearnerId = req.user.profileId;
@@ -1354,10 +1396,11 @@ router.post('/', optionalAuth, async (req, res, next) => {
       excludeManualWithoutSubmission: true,
     });
     const af2Eval = String(savedRecord?.assessment || savedRecord?.moduleStatus || '').trim();
-    const progRow = await prisma.learnerProgress.findUnique({
-      where: { learnerId_moduleId: { learnerId: targetLearnerId, moduleId: parsedModuleId } },
-      select: { masteryStatus: true, status: true, completedAt: true },
-    }).catch(() => null);
+    const progRow = await findLearnerProgressForSchoolYear(
+      targetLearnerId,
+      parsedModuleId,
+      resolvedSchoolYearId || null
+    ).catch(() => null);
     const wasAlreadyCompleted =
       progRow?.status === 'COMPLETED' || Boolean(progRow?.completedAt);
 
@@ -1696,10 +1739,12 @@ router.post('/unsubmit', authenticate, async (req, res, next) => {
       submissionIds: existingRows.map((r) => r.id),
     });
     const af2Eval = String(savedRecord?.assessment || savedRecord?.moduleStatus || '').trim();
-    const progRow = await prisma.learnerProgress.findUnique({
-      where: { learnerId_moduleId: { learnerId: targetLearnerId, moduleId: parsedModuleId } },
-      select: { masteryStatus: true, status: true, completedAt: true },
-    }).catch(() => null);
+    const activeSyPut = await getActiveSchoolYear();
+    const progRow = await findLearnerProgressForSchoolYear(
+      targetLearnerId,
+      parsedModuleId,
+      activeSyPut?.id || null
+    ).catch(() => null);
     const wasAlreadyCompleted =
       progRow?.status === 'COMPLETED' || Boolean(progRow?.completedAt);
 
@@ -1831,10 +1876,11 @@ router.delete('/:id', authenticate, async (req, res, next) => {
       submissionIds: allRows.map((r) => r.id),
     });
     const af2Eval = String(savedRecord?.assessment || savedRecord?.moduleStatus || '').trim();
-    const progRow = await prisma.learnerProgress.findUnique({
-      where: { learnerId_moduleId: { learnerId: sub.learnerId, moduleId: sub.moduleId } },
-      select: { masteryStatus: true },
-    }).catch(() => null);
+    const progRow = await findLearnerProgressForSchoolYear(
+      sub.learnerId,
+      sub.moduleId,
+      sub.schoolYearId || null
+    ).catch(() => null);
 
     if (
       af2Eval === 'Mastered' ||
@@ -1994,24 +2040,19 @@ async function handleSubmissionReview(req, res, next) {
       if (isMastered || isNotMastered) {
         const masteryDb = isMastered ? 'MASTERED' : 'NOT_MASTERED';
 
-        await prisma.learnerProgress.upsert({
-          where: {
-            learnerId_moduleId: {
-              learnerId: sub.learnerId,
-              moduleId: sub.moduleId,
-            },
-          },
-          update: {
-            masteryStatus: masteryDb,
-          },
-          create: {
-            learnerId: sub.learnerId,
-            moduleId: sub.moduleId,
-            masteryStatus: masteryDb,
-          },
-        }).catch((err) => console.warn('Could not update learner progress:', err));
+        await upsertLearnerProgressForSchoolYear(
+          sub.learnerId,
+          sub.moduleId,
+          sub.schoolYearId || null,
+          {
+            createData: { masteryStatus: masteryDb },
+            updateData: { masteryStatus: masteryDb },
+          }
+        ).catch((err) => console.warn('Could not update learner progress:', err));
 
-        await syncLearnerModuleProgress(sub.learnerId, sub.moduleId);
+        await syncLearnerModuleProgress(sub.learnerId, sub.moduleId, {
+          schoolYearId: sub.schoolYearId || null,
+        });
       }
     }
 

@@ -80,7 +80,7 @@ export function isArchivedSchoolYear(schoolYear) {
 
 /**
  * Returns the teacher's authorized LearningCenter ID(s) and assignment record for a given schoolYear.
- * For ARCHIVED school years, strictly uses TeacherSchoolYearAssignment (no fallback to current Teacher row).
+ * Strictly uses TeacherSchoolYearAssignment (no fallback to Teacher.learningCenterId).
  */
 export async function getTeacherSchoolYearAssignment(teacherId, schoolYear) {
   if (!teacherId || !schoolYear) return null;
@@ -93,41 +93,142 @@ export async function getTeacherSchoolYearAssignment(teacherId, schoolYear) {
     },
     include: { learningCenter: true },
   });
-  if (assign) return assign;
+  return assign || null;
+}
 
-  if (schoolYear.status === 'ACTIVE') {
-    const teacher = await prisma.teacher.findUnique({
-      where: { id: Number(teacherId) },
-      include: { learningCenter: true },
+/**
+ * Checks whether a teacher has an active assignment (with a learning center) for the given schoolYear.
+ */
+export function isTeacherAssignmentActive(assign) {
+  if (!assign) return false;
+  const status = String(assign.assignmentStatus || 'Active').trim().toLowerCase();
+  return status === 'active' && Boolean(assign.learningCenterId);
+}
+
+/**
+ * Returns the learner's assignment record for a given schoolYear.
+ * Strictly uses LearnerSchoolYearAssignment (no fallback to Learner.learningCenterId).
+ */
+export async function getLearnerSchoolYearAssignment(learnerId, schoolYear) {
+  if (!learnerId || !schoolYear) return null;
+  const assign = await prisma.learnerSchoolYearAssignment.findUnique({
+    where: {
+      learnerId_schoolYearId: {
+        learnerId: Number(learnerId),
+        schoolYearId: Number(schoolYear.id),
+      },
+    },
+    include: { learningCenter: true, teacher: true },
+  });
+  return assign || null;
+}
+
+/**
+ * Checks whether a learner has an active assignment (learning center + teacher) for the given schoolYear.
+ */
+export function isLearnerAssignmentActive(assign) {
+  if (!assign) return false;
+  const status = String(assign.enrollmentStatus || 'Active').trim().toLowerCase();
+  return status === 'active' && Boolean(assign.learningCenterId) && Boolean(assign.teacherId);
+}
+
+/**
+ * Finds a LearnerProgress row scoped to (learnerId, moduleId, schoolYearId).
+ */
+export async function findLearnerProgressForSchoolYear(learnerId, moduleId, schoolYearId = null, client = prisma) {
+  const lid = Number(learnerId);
+  const mid = Number(moduleId);
+  const syId = schoolYearId != null && schoolYearId !== '' ? Number(schoolYearId) : null;
+
+  if (syId != null && !isNaN(syId)) {
+    const exact = await client.learnerProgress.findFirst({
+      where: {
+        learnerId: lid,
+        moduleId: mid,
+        OR: [{ schoolYearId: syId }, { completedSchoolYearId: syId }],
+      },
+      orderBy: { id: 'desc' },
     });
-    if (!teacher) return null;
-    return {
-      teacherId: teacher.id,
-      schoolYearId: schoolYear.id,
-      learningCenterId: teacher.learningCenterId,
-      learningCenter: teacher.learningCenter,
-      alsLevel: teacher.specialization || null,
-      assignmentStatus: teacher.status || 'Active',
-    };
+    if (exact) return exact;
+    return null;
   }
-  return null;
+
+  return client.learnerProgress.findFirst({
+    where: { learnerId: lid, moduleId: mid },
+    orderBy: { id: 'desc' },
+  });
+}
+
+/**
+ * Upserts a LearnerProgress row scoped to (learnerId, moduleId, schoolYearId)
+ * without overwriting historical school year progress records.
+ */
+export async function upsertLearnerProgressForSchoolYear(
+  learnerId,
+  moduleId,
+  schoolYearId,
+  { createData, updateData },
+  client = prisma
+) {
+  const lid = Number(learnerId);
+  const mid = Number(moduleId);
+  const syId = schoolYearId != null && schoolYearId !== '' ? Number(schoolYearId) : null;
+
+  const existing = await client.learnerProgress.findFirst({
+    where: {
+      learnerId: lid,
+      moduleId: mid,
+      schoolYearId: syId,
+    },
+  });
+
+  if (existing) {
+    return client.learnerProgress.update({
+      where: { id: existing.id },
+      data: updateData,
+    });
+  }
+
+  return client.learnerProgress.create({
+    data: {
+      learnerId: lid,
+      moduleId: mid,
+      schoolYearId: syId,
+      ...createData,
+    },
+  });
 }
 
 /**
  * Returns learner IDs assigned to a teacher for a specific schoolYear.
+ * Returns [] if the teacher has no active assignment for an ACTIVE school year.
  */
 export async function getTeacherLearnerIdsForSchoolYear(teacherId, schoolYear) {
   if (!teacherId || !schoolYear) return [];
+
+  if (schoolYear.status === 'ACTIVE') {
+    const tAssign = await getTeacherSchoolYearAssignment(teacherId, schoolYear);
+    if (!isTeacherAssignmentActive(tAssign)) {
+      return [];
+    }
+  }
+
   const rows = await prisma.learnerSchoolYearAssignment.findMany({
     where: {
       schoolYearId: schoolYear.id,
       teacherId: Number(teacherId),
+      ...(schoolYear.status === 'ACTIVE'
+        ? {
+            enrollmentStatus: 'Active',
+            learner: { isArchived: false },
+          }
+        : {}),
     },
     select: { learnerId: true },
   });
   const ids = new Set(rows.map((r) => r.learnerId));
 
-  // For ACTIVE school year, also include learners directly assigned on Learner table who do not yet have any SY assignment row
+  // For ACTIVE school year, also include legacy learners directly assigned on Learner table who do not yet have any SY assignment row
   if (schoolYear.status === 'ACTIVE') {
     const direct = await prisma.learner.findMany({
       where: {
@@ -171,22 +272,32 @@ export async function canTeacherAccessLearnerInSchoolYear(teacherId, learnerId, 
   // Also check if learner is currently assigned to this teacher in the ACTIVE school year
   const activeSy = await getActiveSchoolYear();
   if (activeSy) {
-    const inActive = await prisma.learnerSchoolYearAssignment.findFirst({
-      where: {
-        learnerId: lid,
-        schoolYearId: activeSy.id,
-        teacherId: tid,
-      },
-      select: { id: true },
-    });
-    if (inActive) return true;
+    const tAssign = await getTeacherSchoolYearAssignment(tid, activeSy);
+    if (isTeacherAssignmentActive(tAssign)) {
+      const inActive = await prisma.learnerSchoolYearAssignment.findFirst({
+        where: {
+          learnerId: lid,
+          schoolYearId: activeSy.id,
+          teacherId: tid,
+        },
+        select: { id: true },
+      });
+      if (inActive) return true;
+
+      const direct = await prisma.learner.findFirst({
+        where: {
+          id: lid,
+          assignedTeacherId: tid,
+          isArchived: false,
+          yearAssignments: { none: {} },
+        },
+        select: { id: true },
+      });
+      if (direct) return true;
+    }
   }
 
-  const direct = await prisma.learner.findFirst({
-    where: { id: lid, assignedTeacherId: tid },
-    select: { id: true },
-  });
-  return Boolean(direct);
+  return false;
 }
 
 /**

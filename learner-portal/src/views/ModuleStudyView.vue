@@ -1397,6 +1397,7 @@ import {
 import { sanitizeRichText } from '../utils/sanitizeRichText.js';
 import {
   getAuthenticatedLearnerId,
+  getActiveSchoolYearId,
   getModuleProgressStorageKey,
   clearLegacySharedModuleProgressKeys,
 } from '../utils/learnerStorage.js';
@@ -1543,7 +1544,11 @@ function getDefaultProgress() {
 }
 
 function getStorageKey() {
-  return getModuleProgressStorageKey(effectiveModuleId.value, isMock.value);
+  return getModuleProgressStorageKey(
+    effectiveModuleId.value,
+    isMock.value,
+    moduleData.value?.schoolYearId || getActiveSchoolYearId()
+  );
 }
 
 function loadProgress() {
@@ -1989,6 +1994,7 @@ function getActivityDraftScope() {
   const schoolYearId =
     moduleData.value?.schoolYearId ||
     submissionRecord.value?.schoolYearId ||
+    getActiveSchoolYearId() ||
     'active';
   return { learnerId, moduleId, schoolYearId };
 }

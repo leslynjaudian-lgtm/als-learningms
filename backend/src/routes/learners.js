@@ -17,6 +17,9 @@ import {
   isArchivedSchoolYear,
   getActiveSchoolYear,
   getTeacherSchoolYearAssignment,
+  isTeacherAssignmentActive,
+  getLearnerSchoolYearAssignment,
+  isLearnerAssignmentActive,
 } from '../utils/schoolYearHelper.js';
 
 const router = Router();
@@ -209,7 +212,49 @@ router.get('/me', authenticate, requireRole('LEARNER'), async (req, res, next) =
       return res.status(404).json({ error: 'Learner profile not found' });
     }
 
-    const formatted = formatLearner(learner);
+    const activeSy = await getActiveSchoolYear();
+    let effectiveLearner = learner;
+    let hasActiveAssignment = Boolean(learner.learningCenterId && learner.assignedTeacherId);
+
+    if (activeSy) {
+      const lAssign = await getLearnerSchoolYearAssignment(learner.id, activeSy);
+      hasActiveAssignment = isLearnerAssignmentActive(lAssign);
+      if (hasActiveAssignment) {
+        effectiveLearner = {
+          ...learner,
+          level: lAssign.level,
+          learningCenterId: lAssign.learningCenterId,
+          learningCenter: lAssign.learningCenter,
+          assignedTeacherId: lAssign.teacherId,
+          assignedTeacher: lAssign.teacher,
+        };
+      } else {
+        effectiveLearner = {
+          ...learner,
+          level: null,
+          learningCenterId: null,
+          learningCenter: null,
+          assignedTeacherId: null,
+          assignedTeacher: null,
+        };
+      }
+    }
+
+    const formatted = formatLearner(effectiveLearner);
+    formatted.hasActiveAssignment = hasActiveAssignment;
+    if (!hasActiveAssignment) {
+      formatted.level = null;
+      formatted.program = null;
+      formatted.learningCenter = '—';
+      formatted.learning_center = '—';
+      formatted.learningCenterId = null;
+      formatted.learning_center_id = null;
+      formatted.assignedTeacher = '—';
+      formatted.assigned_teacher = '—';
+      formatted.assignedTeacherId = null;
+      formatted.assigned_teacher_id = null;
+      formatted.teacher = '—';
+    }
     res.json({
       success: true,
       data: formatted,
@@ -287,7 +332,13 @@ router.get('/me/progress', authenticate, requireRole(['LEARNER', 'ADMIN', 'TEACH
       };
     });
 
-    if (!learner.learningCenterId) {
+    const activeSy = await getActiveSchoolYear();
+    const lAssign = activeSy ? await getLearnerSchoolYearAssignment(learner.id, activeSy) : null;
+    const hasActiveAssignment = activeSy
+      ? isLearnerAssignmentActive(lAssign)
+      : Boolean(learner.learningCenterId);
+
+    if (!hasActiveAssignment) {
       return res.json({
         success: true,
         data: {
@@ -307,18 +358,30 @@ router.get('/me/progress', authenticate, requireRole(['LEARNER', 'ADMIN', 'TEACH
       });
     }
 
-    // Scoped assigned modules for this learner
+    const effectiveCenterId = activeSy ? lAssign.learningCenterId : learner.learningCenterId;
+    const effectiveLevel = activeSy ? lAssign.level : learner.level;
+
+    // Scoped assigned modules for this learner in the active school year
     const modules = await prisma.module.findMany({
       where: {
         status: 'PUBLISHED',
-        learningCenterId: learner.learningCenterId,
-        targetLevel: learner.level,
+        ...(activeSy ? { schoolYearId: activeSy.id } : {}),
+        learningCenterId: effectiveCenterId,
+        targetLevel: effectiveLevel,
         code: { not: 'LS2-MOCK-001' },
         AND: [
           {
             OR: [
               { assignments: { none: {} } },
-              { assignments: { some: { learnerId: learner.id } } },
+              {
+                assignments: {
+                  some: {
+                    learnerId: learner.id,
+                    ...(activeSy ? { schoolYearId: activeSy.id } : {}),
+                    approvalStatus: 'APPROVED',
+                  },
+                },
+              },
             ],
           },
         ],
@@ -332,6 +395,7 @@ router.get('/me/progress', authenticate, requireRole(['LEARNER', 'ADMIN', 'TEACH
               where: {
                 learnerId: learner.id,
                 status: 'SUBMITTED',
+                ...(activeSy ? { schoolYearId: activeSy.id } : {}),
               },
             },
           },
@@ -339,11 +403,13 @@ router.get('/me/progress', authenticate, requireRole(['LEARNER', 'ADMIN', 'TEACH
         learnerProgress: {
           where: {
             learnerId: learner.id,
+            ...(activeSy ? { schoolYearId: activeSy.id } : {}),
           },
         },
         submissions: {
           where: {
             learnerId: learner.id,
+            ...(activeSy ? { schoolYearId: activeSy.id } : {}),
           },
           select: { id: true, status: true, submittedAt: true },
         },
@@ -372,7 +438,7 @@ router.get('/me/progress', authenticate, requireRole(['LEARNER', 'ADMIN', 'TEACH
       const prog = Array.isArray(m.learnerProgress) && m.learnerProgress.length > 0 ? m.learnerProgress[0] : null;
       const attempts = (m.assessments || []).flatMap((a) => a.attempts || []);
       const submissions = m.submissions || [];
-      const readingState = getLearnerReadingState(learner.id, m.id);
+      const readingState = getLearnerReadingState(learner.id, m.id, activeSy?.id || null);
       const storedPages = readingState.pagesRead;
       const highestStored = readingState.highestPageReached || (storedPages && storedPages.length > 0 ? Math.max(...storedPages.map(Number).filter((n) => n > 0)) : 0);
       const safeCompletedPages = highestStored > 0 ? highestStored : (prog?.completedPages || 0);
@@ -478,10 +544,20 @@ router.get('/', optionalAuth, async (req, res, next) => {
     }
     const isArchivedSy = isArchivedSchoolYear(resolvedSy);
 
-    // If an explicit schoolYearId is provided or an ARCHIVED school year is selected,
-    // query via LearnerSchoolYearAssignment to preserve historical assignments accurately.
-    if (resolvedSy && (schoolYearId || isArchivedSy)) {
+    // Always query via LearnerSchoolYearAssignment when resolvedSy exists for explicit SY, archived SY, or teacher/learner portal queries
+    const shouldUseSyAssignments =
+      Boolean(resolvedSy) &&
+      (Boolean(schoolYearId) ||
+        isArchivedSy ||
+        (req.user && req.user.role === 'TEACHER') ||
+        req.query.portal === 'teacher' ||
+        Boolean(teacherId));
+
+    if (shouldUseSyAssignments) {
       const assignWhere = { schoolYearId: resolvedSy.id };
+      if (!isArchivedSy && !includeInactive) {
+        assignWhere.enrollmentStatus = 'Active';
+      }
       let teacherSpec = null;
 
       if (req.user && req.user.role === 'TEACHER') {
@@ -496,12 +572,10 @@ router.get('/', optionalAuth, async (req, res, next) => {
           }
         }
         const tAssign = await getTeacherSchoolYearAssignment(currentTeacherId, resolvedSy);
-        if (isArchivedSy && !tAssign) {
+        if (!tAssign || (!isArchivedSy && !isTeacherAssignmentActive(tAssign))) {
           return res.json([]);
         }
-        teacherSpec = isArchivedSy
-          ? (tAssign?.alsLevel || null)
-          : (tAssign?.alsLevel || req.user.teacherProfile?.specialization || null);
+        teacherSpec = tAssign.alsLevel || null;
         assignWhere.teacherId = currentTeacherId;
       } else if (req.user && req.user.role === 'LEARNER') {
         assignWhere.learnerId = req.user.profileId;
@@ -514,12 +588,10 @@ router.get('/', optionalAuth, async (req, res, next) => {
         });
         if (!resolvedTeacher) return res.json([]);
         const tAssign = await getTeacherSchoolYearAssignment(resolvedTeacher.id, resolvedSy);
-        if (isArchivedSy && !tAssign) {
+        if (!tAssign || (!isArchivedSy && !isTeacherAssignmentActive(tAssign))) {
           return res.json([]);
         }
-        teacherSpec = isArchivedSy
-          ? (tAssign?.alsLevel || null)
-          : (tAssign?.alsLevel || resolvedTeacher.specialization || null);
+        teacherSpec = tAssign.alsLevel || null;
         assignWhere.teacherId = resolvedTeacher.id;
       } else if (req.query.portal === 'teacher') {
         return res.json([]);
@@ -986,13 +1058,10 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
     if (req.user && req.user.role === 'TEACHER') {
       const currentTeacherId = req.user.profileId;
       let isAuthorized = false;
-      if (resolvedSy && isArchivedSchoolYear(resolvedSy)) {
-        // Strict per-school-year authorization for archived school years
+      if (resolvedSy) {
+        // Strict per-school-year authorization
         isAuthorized = Boolean(syAssign && syAssign.teacherId === currentTeacherId);
-      } else if (resolvedSy && syAssign) {
-        isAuthorized = syAssign.teacherId === currentTeacherId;
       } else {
-        // Active school year: enforce current assignment only (previous teacher loses current access)
         isAuthorized = learner.assignedTeacherId === currentTeacherId;
       }
       if (!isAuthorized) {
@@ -1074,6 +1143,18 @@ router.post('/', optionalAuth, async (req, res, next) => {
         });
       }
       activeTargetSy = reqSy;
+    }
+
+    if (req.user && req.user.role === 'TEACHER') {
+      const syForAssign = activeTargetSy || (await getActiveSchoolYear());
+      if (syForAssign) {
+        const tAssign = await getTeacherSchoolYearAssignment(req.user.profileId, syForAssign);
+        if (!isTeacherAssignmentActive(tAssign)) {
+          return res.status(403).json({
+            error: 'You do not have an active Learning Center or ALS Level assignment for the current school year.',
+          });
+        }
+      }
     }
 
     let {

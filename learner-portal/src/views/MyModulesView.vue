@@ -59,6 +59,19 @@
       <p class="state-title">Nagkarga sa mga module...</p>
     </div>
 
+    <!-- Empty State: No Learning Center / ALS Level / Teacher assignment -->
+    <div v-else-if="!hasActiveAssignment" class="state-card">
+      <div class="state-icon" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      </div>
+      <h2 class="state-title">Wala Pay Assignment</h2>
+      <p class="state-desc">Active na ang imong account, pero wala pa kay assignment para sa current school year. Palihog kontaka ang inyong ALS District Coordinator.</p>
+    </div>
+
     <!-- Empty State: No modules assigned -->
     <div v-else-if="allModules.length === 0" class="state-card">
       <div class="state-icon" aria-hidden="true">
@@ -67,8 +80,8 @@
           <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
         </svg>
       </div>
-      <h2 class="state-title">Wala Pay Module</h2>
-      <p class="state-desc">Wala pay naka-assign nga module sa pagkakaron.</p>
+      <h2 class="state-title">Wala Pay Assigned Modules</h2>
+      <p class="state-desc">Wala pa kay assigned learning modules para sa current school year. Palihog hulata ang assignment gikan sa imong teacher.</p>
     </div>
 
     <!-- Empty State: Filtered list is empty -->
@@ -155,6 +168,23 @@ const props = defineProps({
 const currentFilter = ref('all');
 const rawModules = ref([]);
 const loading = ref(false);
+const hasActiveAssignment = ref(readStoredAssignmentStatus());
+
+function readStoredAssignmentStatus() {
+  try {
+    const raw = localStorage.getItem('als_learner_user');
+    if (!raw) return true;
+    const u = JSON.parse(raw);
+    if (u?.hasActiveAssignment === false || u?.profile?.hasActiveAssignment === false) return false;
+    if (u?.hasActiveAssignment === true || u?.profile?.hasActiveAssignment === true) return true;
+    const lcId = u?.learningCenterId ?? u?.profile?.learningCenterId;
+    const teacherId = u?.assignedTeacherId ?? u?.profile?.assignedTeacherId;
+    const lvl = u?.level ?? u?.program ?? u?.profile?.level;
+    return Boolean(lcId && teacherId && lvl);
+  } catch {
+    return true;
+  }
+}
 
 const allModules = computed(() => {
   const list = Array.isArray(rawModules.value) ? rawModules.value : [];
@@ -263,7 +293,18 @@ async function loadModules() {
   }
   loading.value = rawModules.value.length === 0;
   try {
-    const modRes = await api.get('/modules');
+    const [modRes, meRes] = await Promise.all([
+      api.get('/modules'),
+      api.get('/learners/me').catch(() => null),
+    ]);
+    if (meRes?.data) {
+      const me = meRes.data?.data || meRes.data;
+      if (me && typeof me.hasActiveAssignment === 'boolean') {
+        hasActiveAssignment.value = me.hasActiveAssignment;
+      } else if (me) {
+        hasActiveAssignment.value = Boolean(me.learningCenterId && me.assignedTeacherId && me.level);
+      }
+    }
     const data = modRes.data?.data || modRes.data || [];
     rawModules.value = Array.isArray(data) ? data : [];
   } catch (err) {

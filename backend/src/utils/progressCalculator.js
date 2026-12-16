@@ -1,5 +1,6 @@
 import prisma from '../config/prisma.js';
 import { getLearnerPagesRead, getLearnerReadingState } from './readingPagesStore.js';
+import { upsertLearnerProgressForSchoolYear } from './schoolYearHelper.js';
 
 /**
  * Authoritative 4-step progress and completion calculator for an assigned module.
@@ -179,6 +180,12 @@ export async function syncLearnerModuleProgress(learnerId, moduleId, options = {
   if (!learnerId || !moduleId) return null;
 
   try {
+    const activeSy = await prisma.schoolYear.findFirst({
+      where: { status: 'ACTIVE' },
+      orderBy: { startDate: 'desc' },
+    });
+    const targetSyId = options.schoolYearId ?? activeSy?.id ?? null;
+
     const mod = await prisma.module.findUnique({
       where: { id: Number(moduleId) },
       include: {
@@ -186,15 +193,25 @@ export async function syncLearnerModuleProgress(learnerId, moduleId, options = {
           include: {
             questions: { select: { id: true } },
             attempts: {
-              where: { learnerId: Number(learnerId), status: 'SUBMITTED' },
+              where: {
+                learnerId: Number(learnerId),
+                status: 'SUBMITTED',
+                ...(targetSyId ? { schoolYearId: Number(targetSyId) } : {}),
+              },
             },
           },
         },
         learnerProgress: {
-          where: { learnerId: Number(learnerId) },
+          where: {
+            learnerId: Number(learnerId),
+            ...(targetSyId ? { schoolYearId: Number(targetSyId) } : {}),
+          },
         },
         submissions: {
-          where: { learnerId: Number(learnerId) },
+          where: {
+            learnerId: Number(learnerId),
+            ...(targetSyId ? { schoolYearId: Number(targetSyId) } : {}),
+          },
           select: { id: true, status: true, submittedAt: true },
         },
       },
@@ -205,7 +222,7 @@ export async function syncLearnerModuleProgress(learnerId, moduleId, options = {
     const prog = Array.isArray(mod.learnerProgress) && mod.learnerProgress.length > 0 ? mod.learnerProgress[0] : null;
     const attempts = (mod.assessments || []).flatMap((a) => a.attempts || []);
     const submissions = mod.submissions || [];
-    const readingState = getLearnerReadingState(learnerId, moduleId);
+    const readingState = getLearnerReadingState(learnerId, moduleId, targetSyId);
     const storedPages = readingState.pagesRead;
     const highestStored = readingState.highestPageReached || (storedPages && storedPages.length > 0
       ? Math.max(...storedPages.map(Number).filter((n) => n > 0))
@@ -247,11 +264,6 @@ export async function syncLearnerModuleProgress(learnerId, moduleId, options = {
       (Array.isArray(mod.pages) ? mod.pages.length : 0) ||
       29;
 
-    const activeSy = await prisma.schoolYear.findFirst({
-      where: { status: 'ACTIVE' },
-      orderBy: { startDate: 'desc' },
-    });
-
     const updateData = {
       status: result.progressStatus,
     };
@@ -260,7 +272,7 @@ export async function syncLearnerModuleProgress(learnerId, moduleId, options = {
       updateData.completedAt = prog?.completedAt || new Date();
       updateData.completedPages = Math.max(prog?.completedPages || 0, totalPages);
       updateData.totalPages = totalPages;
-      updateData.completedSchoolYearId = prog?.completedSchoolYearId || activeSy?.id || null;
+      updateData.completedSchoolYearId = prog?.completedSchoolYearId || targetSyId || activeSy?.id || null;
     } else {
       updateData.completedAt = null;
       updateData.completedPages = safeCompletedPages;
@@ -270,25 +282,21 @@ export async function syncLearnerModuleProgress(learnerId, moduleId, options = {
       updateData.status = result.progressStatus;
     }
 
-    const saved = await prisma.learnerProgress.upsert({
-      where: {
-        learnerId_moduleId: {
-          learnerId: Number(learnerId),
-          moduleId: Number(moduleId),
+    const saved = await upsertLearnerProgressForSchoolYear(
+      Number(learnerId),
+      Number(moduleId),
+      targetSyId ?? mod.schoolYearId ?? null,
+      {
+        createData: {
+          completedSchoolYearId: result.completed ? (targetSyId || activeSy?.id || null) : null,
+          status: result.progressStatus,
+          completedPages: result.completed ? totalPages : safeCompletedPages,
+          totalPages,
+          completedAt: result.completed ? new Date() : null,
         },
-      },
-      create: {
-        learnerId: Number(learnerId),
-        moduleId: Number(moduleId),
-        schoolYearId: mod.schoolYearId || activeSy?.id || null,
-        completedSchoolYearId: result.completed ? (activeSy?.id || null) : null,
-        status: result.progressStatus,
-        completedPages: result.completed ? totalPages : safeCompletedPages,
-        totalPages,
-        completedAt: result.completed ? new Date() : null,
-      },
-      update: updateData,
-    });
+        updateData,
+      }
+    );
 
     return {
       ...saved,

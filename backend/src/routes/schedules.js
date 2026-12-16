@@ -11,6 +11,9 @@ import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import {
   getActiveSchoolYear,
   getTeacherSchoolYearAssignment,
+  isTeacherAssignmentActive,
+  getLearnerSchoolYearAssignment,
+  isLearnerAssignmentActive,
 } from '../utils/schoolYearHelper.js';
 
 const router = Router();
@@ -177,21 +180,15 @@ async function resolveLearnerScope(learnerProfileId) {
   if (!learnerProfileId || !activeSy) {
     return { activeSy, teacherId: null, learningCenterId: null, level: null };
   }
-  const [learner, assignment] = await Promise.all([
-    prisma.learner.findUnique({
-      where: { id: Number(learnerProfileId) },
-      select: { id: true, assignedTeacherId: true, learningCenterId: true, level: true, status: true },
-    }),
-    prisma.learnerSchoolYearAssignment.findFirst({
-      where: { learnerId: Number(learnerProfileId), schoolYearId: activeSy.id },
-      select: { teacherId: true, learningCenterId: true, level: true, enrollmentStatus: true },
-    }),
-  ]);
+  const assignment = await getLearnerSchoolYearAssignment(learnerProfileId, activeSy);
+  if (!isLearnerAssignmentActive(assignment)) {
+    return { activeSy, teacherId: null, learningCenterId: null, level: null };
+  }
   return {
     activeSy,
-    teacherId: assignment?.teacherId ?? learner?.assignedTeacherId ?? null,
-    learningCenterId: assignment?.learningCenterId ?? learner?.learningCenterId ?? null,
-    level: assignment?.level ?? learner?.level ?? null,
+    teacherId: assignment.teacherId,
+    learningCenterId: assignment.learningCenterId,
+    level: assignment.level,
   };
 }
 
@@ -275,6 +272,15 @@ router.get('/', authenticate, async (req, res, next) => {
         ],
       });
     } else if (req.user.role === 'TEACHER') {
+      const activeSy = await getActiveSchoolYear();
+      if (!activeSy) {
+        return res.json([]);
+      }
+      const tAssign = await getTeacherSchoolYearAssignment(req.user.profileId, activeSy);
+      if (!isTeacherAssignmentActive(tAssign)) {
+        return res.json([]);
+      }
+      whereConditions.push({ schoolYearId: activeSy.id });
       whereConditions.push({
         OR: [
           {
@@ -574,9 +580,14 @@ router.post('/', authenticate, async (req, res, next) => {
       teacherId = req.user.profileId;
       if (activeSy) {
         teacherAssign = await getTeacherSchoolYearAssignment(teacherId, activeSy);
+        if (!isTeacherAssignmentActive(teacherAssign)) {
+          return res.status(403).json({
+            error: 'You do not have an active Learning Center or ALS Level assignment for the current school year.',
+          });
+        }
       }
       if (activityType === 'Learning Session') {
-        alsLevel = teacherAssign?.alsLevel || req.user.teacherProfile?.specialization || null;
+        alsLevel = teacherAssign?.alsLevel || null;
       }
     } else if (req.user.role === 'ADMIN') {
       teacherId = null;

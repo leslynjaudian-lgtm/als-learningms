@@ -489,7 +489,8 @@ model LearnerProgress {
   createdAt      DateTime       @default(now()) @map("created_at")
   updatedAt      DateTime       @updatedAt @map("updated_at")
 
-  @@unique([learnerId, moduleId])
+  @@unique([learnerId, moduleId, schoolYearId])
+  @@index([learnerId, moduleId])
   @@map("learner_progress")
 }
 
