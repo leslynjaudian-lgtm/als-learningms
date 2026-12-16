@@ -371,14 +371,14 @@
               </div>
 
               <div class="field-group">
-                <label class="field-label">Password <span class="required">*</span></label>
+                <label class="field-label">Password <span v-if="!editingTeacher" class="required">*</span></label>
                 <div class="input-with-action">
                   <input
                     v-model="teacherForm.password"
                     :type="showPassword ? 'text' : 'password'"
                     class="field-input password-input"
-                    placeholder="Enter password"
-                    required
+                    :placeholder="editingTeacher ? 'Enter new password' : 'Enter password'"
+                    :required="!editingTeacher"
                     autocomplete="new-password"
                     @input="teacherForm.passwordModified = true"
                   />
@@ -409,8 +409,11 @@
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="info-alert-icon">
                 <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
               </svg>
-              <div class="info-alert-content">
+              <div v-if="!editingTeacher" class="info-alert-content">
                 <strong>Default Password:</strong> The teacher's username will be used as their initial password. The teacher can change the password after logging in.
+              </div>
+              <div v-else class="info-alert-content">
+                <strong>Password Update:</strong> Leave the password field blank to keep the teacher's current password unchanged.
               </div>
             </div>
 
@@ -669,9 +672,9 @@ const filteredTeachers = computed(() => {
   });
 });
 
-// Automatically set default password when username changes if not manually modified
+// Automatically set default password when username changes during registration if not manually modified
 function handleUsernameInput() {
-  if (!teacherForm.passwordModified) {
+  if (!editingTeacher.value && !teacherForm.passwordModified) {
     teacherForm.password = teacherForm.username;
   }
 }
@@ -688,7 +691,7 @@ function openEditModal(teacher) {
   }
   editingTeacher.value = teacher;
   formError.value = '';
-  showPassword.value = false;
+  showPassword.value = true;
 
   const nameParts = (teacher.name || '').split(' ');
   const firstName = teacher.firstName || nameParts[0] || '';
@@ -708,8 +711,8 @@ function openEditModal(teacher) {
     rawLevel === 'A&E Elementary' || rawLevel === 'A&E Junior High' ? rawLevel : '';
   teacherForm.status = teacher.status || 'Active';
   teacherForm.username = teacher.username || '';
-  teacherForm.password = '••••••••';
-  teacherForm.passwordModified = true;
+  teacherForm.password = '';
+  teacherForm.passwordModified = false;
   showAddModal.value = true;
 }
 
@@ -864,11 +867,11 @@ async function handleRegisterTeacher() {
     teacherForm.password = teacherForm.username.trim();
   }
 
-  if (!teacherForm.password.trim()) {
+  if (!editingTeacher.value && !teacherForm.password.trim()) {
     formError.value = 'Password is required.';
     return;
   }
-  if (teacherForm.password.trim().length < 6) {
+  if (teacherForm.password.trim() && teacherForm.password.trim().length < 6) {
     formError.value = 'Password must be at least 6 characters long.';
     return;
   }
