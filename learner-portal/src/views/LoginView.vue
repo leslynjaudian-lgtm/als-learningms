@@ -1,6 +1,7 @@
 <template>
-  <div class="learner-login-container">
-    <!-- Concentric Background Blue Rings -->
+  <div class="learner-login-viewport">
+    <div class="app-shell learner-login-container">
+      <!-- Concentric Background Blue Rings -->
     <div class="login-bg-circles" aria-hidden="true">
       <div class="circle-layer circle-top-left-1"></div>
       <div class="circle-layer circle-top-left-2"></div>
@@ -173,6 +174,7 @@
         </div>
       </div>
     </Teleport>
+    </div>
   </div>
 </template>
 
