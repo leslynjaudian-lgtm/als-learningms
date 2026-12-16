@@ -12,6 +12,14 @@ const router = Router();
 
 const ALLOWED_TEACHER_ALS_LEVELS = new Set(['A&E Elementary', 'A&E Junior High']);
 
+function formatArchivedTeacherStatus(rawStatus) {
+  const norm = String(rawStatus || '').trim().toLowerCase();
+  if (norm === 'not continuing' || norm === 'inactive_dropped') return 'Not Continuing';
+  if (norm === 'continuing') return 'Continuing';
+  if (norm === 'inactive') return 'Inactive';
+  return 'Active';
+}
+
 function validateSingleAlsLevel(rawValue) {
   if (Array.isArray(rawValue)) {
     return {
@@ -96,7 +104,7 @@ function formatTeacher(t) {
     programLevel: t.specialization || null,
     specialization: t.specialization || null,
     assignedAlsLevel: t.specialization || null,
-    status: normalizeTeacherStatus(t.status),
+    status: t.isHistoricalStatus ? formatArchivedTeacherStatus(t.status) : normalizeTeacherStatus(t.status),
     isArchived: Boolean(t.isArchived),
     archivedAt: t.archivedAt || null,
     archivedBy: t.archivedBy || null,
@@ -297,7 +305,7 @@ router.get('/', async (req, res, next) => {
           const ta = taByTeacher.get(t.id);
           // Active SY reflects teacher's actual current status; Archived SY reflects historical status recorded for that SY
           const effectiveStatus = isArchivedSy
-            ? normalizeTeacherStatus(ta?.assignmentStatus)
+            ? formatArchivedTeacherStatus(ta?.assignmentStatus || 'Active')
             : normalizeTeacherStatus(t.status);
           return formatTeacher({
             ...t,
@@ -305,6 +313,7 @@ router.get('/', async (req, res, next) => {
             learningCenter: isArchivedSy ? (ta?.learningCenter ?? null) : (ta ? ta.learningCenter : t.learningCenter),
             specialization: isArchivedSy ? (ta?.alsLevel ?? null) : (ta?.alsLevel ?? t.specialization ?? null),
             status: effectiveStatus,
+            isHistoricalStatus: isArchivedSy,
             assignedLearners: learnersByTeacher.get(t.id) || [],
           });
         });
@@ -457,7 +466,7 @@ router.post('/:id/archive', authenticate, requireRole('ADMIN'), async (req, res,
 
 // ---------------------
 // POST /api/teachers/:id/restore
-// Restore an archived teacher account (Admin only, validates active SY & assignment)
+// Restore an archived teacher account (Admin only; reactivates account as unassigned in current SY without touching historical SYs)
 // ---------------------
 router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res, next) => {
   try {
@@ -479,47 +488,17 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
       return res.status(400).json({ error: 'No active school year found. Please activate a school year first.' });
     }
 
-    // Validate Learning Center (use override from req.body if provided, else existing)
-    const rawCenterId =
-      req.body?.learningCenterId !== undefined && req.body.learningCenterId !== ''
-        ? parseInt(req.body.learningCenterId, 10)
-        : teacher.learningCenterId;
-
-    const validCenter = rawCenterId && !isNaN(rawCenterId)
-      ? await prisma.learningCenter.findUnique({ where: { id: rawCenterId } })
-      : null;
-
-    if (!validCenter || String(validCenter.status || 'active').toLowerCase() === 'inactive') {
-      return res.status(400).json({
-        error: 'The previous learning center is no longer valid. Please select a valid learning center to restore this teacher.',
-        requiresAssignment: true,
-      });
-    }
-
-    // Validate Assigned ALS Level
-    const rawLevel =
-      req.body?.specialization !== undefined && String(req.body.specialization).trim() !== ''
-        ? String(req.body.specialization).trim()
-        : req.body?.alsLevel !== undefined && String(req.body.alsLevel).trim() !== ''
-          ? String(req.body.alsLevel).trim()
-          : (teacher.specialization || '').trim();
-
-    if (!rawLevel) {
-      return res.status(400).json({
-        error: 'Please select a valid Assigned ALS Level before restoring this teacher.',
-        requiresAssignment: true,
-      });
-    }
-
     const updated = await prisma.$transaction(async (tx) => {
+      // Reactivate account as Active but unassigned; do not restore previous assignments or touch historical SY records
       const restoredTeacher = await tx.teacher.update({
         where: { id },
         data: {
           isArchived: false,
           archivedAt: null,
           archivedBy: null,
-          learningCenterId: validCenter.id,
-          specialization: rawLevel,
+          status: 'Active',
+          learningCenterId: null,
+          specialization: null,
         },
         include: {
           user: { select: { username: true, email: true, status: true, profilePhoto: true } },
@@ -527,32 +506,16 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
         },
       });
 
-      // Upsert current active SY assignment without modifying any historical SY records
-      await tx.teacherSchoolYearAssignment.upsert({
-        where: {
-          teacherId_schoolYearId: {
-            teacherId: id,
-            schoolYearId: activeSy.id,
-          },
-        },
-        create: {
-          teacherId: id,
-          schoolYearId: activeSy.id,
-          learningCenterId: validCenter.id,
-          alsLevel: rawLevel,
-          assignmentStatus: normalizeTeacherStatus(restoredTeacher.status),
-        },
-        update: {
-          learningCenterId: validCenter.id,
-          alsLevel: rawLevel,
-          assignmentStatus: normalizeTeacherStatus(restoredTeacher.status),
-        },
-      });
-
-      // Clear archive session invalidation so teacher can log in again
-      await tx.systemSetting.deleteMany({
-        where: { key: `session_invalidated_at_${teacher.userId}` },
-      });
+      if (teacher.userId) {
+        await tx.user.update({
+          where: { id: teacher.userId },
+          data: { status: 'ACTIVE' },
+        });
+        // Clear archive/transition session invalidation so teacher can log in again
+        await tx.systemSetting.deleteMany({
+          where: { key: `session_invalidated_at_${teacher.userId}` },
+        });
+      }
 
       return restoredTeacher;
     });

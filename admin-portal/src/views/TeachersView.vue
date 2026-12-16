@@ -52,8 +52,16 @@
           <label class="std-filter-label">Status</label>
           <select v-model="selectedStatus" class="std-filter-select">
             <option value="">All</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
+            <template v-if="isArchivedSchoolYear">
+              <option value="Continuing">Continuing</option>
+              <option value="Not Continuing">Not Continuing</option>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </template>
+            <template v-else>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </template>
           </select>
         </div>
 
@@ -165,8 +173,8 @@
                 <span v-else class="als-level-unassigned">Not Assigned</span>
               </td>
               <td class="col-teacher-status">
-                <span class="badge" :class="normalizeTeacherStatus(teacher.status) === 'Active' ? 'badge-success' : 'badge-muted'">
-                  {{ normalizeTeacherStatus(teacher.status) }}
+                <span class="badge" :class="getTeacherStatusBadgeClass(teacher.status)">
+                  {{ formatTeacherStatusDisplay(teacher.status) }}
                 </span>
               </td>
               <td class="td-actions col-teacher-actions">
@@ -471,8 +479,8 @@
             <div class="detail-item">
               <span class="detail-label">Status</span>
               <span class="detail-value">
-                <span class="badge" :class="normalizeTeacherStatus(viewingTeacher?.status) === 'Active' ? 'badge-success' : 'badge-muted'">
-                  {{ normalizeTeacherStatus(viewingTeacher?.status) }}
+                <span class="badge" :class="getTeacherStatusBadgeClass(viewingTeacher?.status)">
+                  {{ formatTeacherStatusDisplay(viewingTeacher?.status) }}
                 </span>
               </span>
             </div>
@@ -621,6 +629,19 @@ function normalizeTeacherStatus(rawStatus) {
   return norm === 'inactive' ? 'Inactive' : 'Active';
 }
 
+function formatTeacherStatusDisplay(rawStatus) {
+  const norm = String(rawStatus || 'Active').trim().toLowerCase();
+  if (norm === 'not continuing' || norm === 'inactive_dropped') return 'Not Continuing';
+  if (norm === 'continuing') return 'Continuing';
+  if (norm === 'inactive') return 'Inactive';
+  return 'Active';
+}
+
+function getTeacherStatusBadgeClass(rawStatus) {
+  const label = formatTeacherStatusDisplay(rawStatus);
+  return label === 'Active' || label === 'Continuing' ? 'badge-success' : 'badge-muted';
+}
+
 function getAssignedAlsLevels(teacher) {
   const rawVal = teacher?.assignedAlsLevel ?? teacher?.programLevel ?? teacher?.specialization ?? '';
   const trimmed = String(rawVal || '').trim();
@@ -666,7 +687,7 @@ const filteredTeachers = computed(() => {
       !selectedCenter.value || teacher.learningCenter === selectedCenter.value;
 
     const matchesStatus =
-      !selectedStatus.value || normalizeTeacherStatus(teacher.status) === selectedStatus.value;
+      !selectedStatus.value || formatTeacherStatusDisplay(teacher.status) === selectedStatus.value;
 
     return matchesQuery && matchesCenter && matchesStatus;
   });

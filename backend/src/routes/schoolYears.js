@@ -1513,8 +1513,9 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
           : null;
         const preservedAlsLevel = formatLevelLabel(prevAssign?.alsLevel || tRow.specialization);
         const teacherHistoricalStatus = normalizeTeacherStatus(tRow.status);
+        const historicalDecisionStatus = notContinuing ? 'Not Continuing' : 'Continuing';
 
-        // Preserve teacher's historical status on prevActive if missing (never mark as Completed or Inactive on archive)
+        // Record teacher's historical transition decision on prevActive without altering older archived SYs
         if (prevActive && !prevAssign) {
           await tx.teacherSchoolYearAssignment.create({
             data: {
@@ -1524,8 +1525,13 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
               alsLevel: preservedAlsLevel,
               assignmentStartDate: prevActive.startDate,
               assignmentEndDate: prevActive.endDate,
-              assignmentStatus: teacherHistoricalStatus,
+              assignmentStatus: historicalDecisionStatus,
             },
+          });
+        } else if (prevActive && prevAssign) {
+          await tx.teacherSchoolYearAssignment.update({
+            where: { id: prevAssign.id },
+            data: { assignmentStatus: historicalDecisionStatus },
           });
         }
 
@@ -1535,14 +1541,33 @@ router.post('/:id/activate', authenticate, requireRole('ADMIN'), async (req, res
           await tx.teacherSchoolYearAssignment.deleteMany({
             where: { teacherId: tid, schoolYearId: targetId },
           });
-          // Clear current active center on Teacher profile while preserving profile, status, and historical records
+          // Archive and deactivate the Not Continuing teacher while preserving historical records
           await tx.teacher.update({
             where: { id: tid },
             data: {
               learningCenterId: null,
               specialization: preservedAlsLevel,
+              status: 'Inactive',
+              isArchived: true,
+              archivedAt: now,
+              archivedBy: req.user?.id || null,
             },
           });
+          if (tRow.userId) {
+            await tx.user.update({
+              where: { id: tRow.userId },
+              data: { status: 'INACTIVE' },
+            });
+            await tx.systemSetting.upsert({
+              where: { key: `session_invalidated_at_${tRow.userId}` },
+              update: { value: String(Date.now()) },
+              create: {
+                key: `session_invalidated_at_${tRow.userId}`,
+                value: String(Date.now()),
+                description: 'Session invalidated when teacher was marked Not Continuing during SY transition',
+              },
+            });
+          }
           continue;
         }
 
@@ -1954,13 +1979,27 @@ router.post('/:id/restore', authenticate, requireRole('ADMIN'), async (req, res,
           ta.alsLevel === 'A&E Elementary' || ta.alsLevel === 'A&E Junior High'
             ? ta.alsLevel
             : tRow.specialization;
+        const taStatusNorm = String(ta.assignmentStatus || 'Active').trim().toLowerCase();
+        const isTeacherRestoredActive = taStatusNorm !== 'not continuing' && taStatusNorm !== 'inactive';
         await tx.teacher.update({
           where: { id: ta.teacherId },
           data: {
             learningCenterId: ta.learningCenterId,
             specialization: nextSpec,
+            ...(isTeacherRestoredActive
+              ? { status: 'Active', isArchived: false, archivedAt: null, archivedBy: null }
+              : {}),
           },
         });
+        if (tRow.userId && isTeacherRestoredActive) {
+          await tx.user.update({
+            where: { id: tRow.userId },
+            data: { status: 'ACTIVE' },
+          });
+          await tx.systemSetting.deleteMany({
+            where: { key: `session_invalidated_at_${tRow.userId}` },
+          });
+        }
       }
 
       // Restore learner profiles and statuses from target school year's own enrollmentStatus
