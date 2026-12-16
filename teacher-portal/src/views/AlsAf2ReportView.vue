@@ -29,7 +29,7 @@
         <div class="filter-field">
           <SchoolYearFilter
             v-model="selectedSchoolYearId"
-            @active-loaded="(sy) => (activeSchoolYearId = String(sy.id))"
+            @active-loaded="onActiveSchoolYearLoaded"
             @change="onSchoolYearChange"
           />
         </div>
@@ -420,208 +420,21 @@
       </div>
     </div>
 
-    <!-- Quick Modal: Add Learner Record for Selected Learner -->
-    <div v-if="showAddModal" class="modal-overlay print-hidden" @click.self="showAddModal = false">
-      <div class="modal-box record-modal-box">
-        <div class="modal-header">
-          <div>
-            <h2 class="modal-title-text">Add Learner Record</h2>
-            <p class="modal-sub-text">Record module progress and assessment for {{ reportData.learnerName }}</p>
-          </div>
-          <button type="button" class="modal-close-btn" @click="showAddModal = false">&times;</button>
-        </div>
-
-        <form @submit.prevent="saveNewAf2Record" class="record-form">
-          <!-- 1. Learner (Fixed/Selected) -->
-          <div class="form-group">
-            <label class="form-label">Learner Name</label>
-            <LockedFieldTooltip message="This field cannot be edited.">
-              <input
-                type="text"
-                class="form-input"
-                :value="reportData.learnerName"
-                readonly
-                title="This field cannot be edited."
-              />
-            </LockedFieldTooltip>
-          </div>
-
-          <!-- 2. Module Title -->
-          <div class="form-group">
-            <label class="form-label">Title of Learning Module <span class="req">*</span></label>
-            <input
-              v-model="newRecordForm.moduleTitle"
-              type="text"
-              class="form-input"
-              placeholder="e.g., Communication Skills (English) Module 1: Active Listening"
-              required
-            />
-          </div>
-
-          <!-- 3. Learning Strand -->
-          <div class="form-group">
-            <label class="form-label">Learning Strand <span class="req">*</span></label>
-            <select v-model="newRecordForm.strandName" class="form-select custom-select-arrow" required>
-              <option value="LS1 Communication Skills (English)">LS1 Communication Skills (English)</option>
-              <option value="LS1 Communication Skills (Filipino)">LS1 Communication Skills (Filipino)</option>
-              <option value="LS2 Scientific Literacy and Critical Thinking">LS2 Scientific Literacy and Critical Thinking</option>
-              <option value="LS3 Mathematical and Problem Solving Skills">LS3 Mathematical and Problem Solving Skills</option>
-              <option value="LS4 Life and Career Skills">LS4 Life and Career Skills</option>
-              <option value="LS5 Digital Literacy">LS5 Digital Literacy</option>
-              <option value="LS6 Understanding the Self and Society">LS6 Understanding the Self and Society</option>
-            </select>
-          </div>
-
-          <!-- 4. Date Started & Finished -->
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label class="form-label">Date Started <span class="req">*</span></label>
-              <CustomDatePicker
-                v-model="newRecordForm.dateStarted"
-                aria-label="Date Started"
-                placeholder="MM/DD/YYYY"
-              />
-            </div>
-
-            <div class="form-group">
-              <label class="form-label">Date Finished <span class="req">*</span></label>
-              <CustomDatePicker
-                v-model="newRecordForm.dateFinished"
-                aria-label="Date Finished"
-                placeholder="MM/DD/YYYY"
-                :min-date="newRecordForm.dateStarted"
-              />
-            </div>
-          </div>
-
-          <!-- 5. Pre-Test & Post-Test Scores -->
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label class="form-label">Pre-Test Result (Score / Total)</label>
-              <div class="score-input-split">
-                <input
-                  v-model.number="newRecordForm.preTestScore"
-                  type="number"
-                  min="0"
-                  class="form-input score-num-in"
-                  placeholder="Score"
-                />
-                <span class="slash-div">/</span>
-                <input
-                  v-model.number="newRecordForm.preTestTotal"
-                  type="number"
-                  min="1"
-                  class="form-input score-num-in"
-                  placeholder="10"
-                />
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label">Post-Test Result (Score / Total)</label>
-              <div class="score-input-split">
-                <input
-                  v-model.number="newRecordForm.postTestScore"
-                  type="number"
-                  min="0"
-                  class="form-input score-num-in"
-                  placeholder="Score"
-                />
-                <span class="slash-div">/</span>
-                <input
-                  v-model.number="newRecordForm.postTestTotal"
-                  type="number"
-                  min="1"
-                  class="form-input score-num-in"
-                  placeholder="10"
-                />
-              </div>
-            </div>
-          </div>
-
-          <!-- 6. Other Related Activities Accomplished -->
-          <div class="form-group">
-            <label class="form-label">Other Related Activities Accomplished</label>
-            <textarea
-              v-model="newRecordForm.otherActivities"
-              rows="2"
-              class="form-textarea"
-              placeholder="e.g., Worksheets, Reading Activity, Performance Task"
-            ></textarea>
-          </div>
-
-          <!-- 8. ALS Teacher's Assessment (Mastered / Not Mastered) -->
-          <div class="form-group">
-            <label class="form-label">ALS Teacher’s Assessment <span class="req">*</span></label>
-            <div class="assessment-cards-grid">
-              <div
-                class="assessment-card card-mastered"
-                :class="{ 'is-selected': newRecordForm.assessment === 'Mastered' }"
-                role="button"
-                tabindex="0"
-                @click="newRecordForm.assessment = 'Mastered'"
-                @keydown.space.prevent="newRecordForm.assessment = 'Mastered'"
-                @keydown.enter.prevent="newRecordForm.assessment = 'Mastered'"
-              >
-                <div class="assessment-radio-circle">
-                  <span v-if="newRecordForm.assessment === 'Mastered'" class="radio-dot"></span>
-                </div>
-                <div class="assessment-card-info">
-                  <span class="assessment-card-title">Mastered</span>
-                  <span class="assessment-card-desc">Competency achieved (✓ placed in Mastered column)</span>
-                </div>
-              </div>
-
-              <div
-                class="assessment-card card-not-mastered"
-                :class="{ 'is-selected': newRecordForm.assessment === 'Not Mastered' }"
-                role="button"
-                tabindex="0"
-                @click="newRecordForm.assessment = 'Not Mastered'"
-                @keydown.space.prevent="newRecordForm.assessment = 'Not Mastered'"
-                @keydown.enter.prevent="newRecordForm.assessment = 'Not Mastered'"
-              >
-                <div class="assessment-radio-circle">
-                  <span v-if="newRecordForm.assessment === 'Not Mastered'" class="radio-dot"></span>
-                </div>
-                <div class="assessment-card-info">
-                  <span class="assessment-card-title">Not Mastered</span>
-                  <span class="assessment-card-desc">Needs intervention (✓ placed in Not Mastered column)</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 9. Teacher Remarks -->
-          <div class="form-group">
-            <label class="form-label">ALS Teacher’s Remarks</label>
-            <textarea
-              v-model="newRecordForm.remarks"
-              rows="2"
-              class="form-textarea"
-              placeholder="Observations, recommendations, or interventions provided..."
-            ></textarea>
-          </div>
-
-          <!-- Modal Actions -->
-          <div class="modal-footer-actions">
-            <button
-              type="button"
-              class="btn-cancel"
-              @click="showAddModal = false"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              class="btn-submit-record"
-            >
-              Save Record
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <!-- Modal: Add Learner Record for Selected Learner -->
+    <AddLearnerRecordModal
+      v-model="showAddModal"
+      mode="manual"
+      :record="newRecordForm"
+      :fallback-learner-name="reportData.learnerName"
+      :saving="savingAddRecord"
+      :error-message="addRecordError"
+      :school-year-start-date="activeSchoolYearDates.startDate"
+      :school-year-end-date="activeSchoolYearDates.endDate"
+      @close="addRecordError = ''"
+      @save="saveNewAf2Record"
+      @clear-error="addRecordError = ''"
+      @validation-error="(msg) => { if (msg) addRecordError = msg; }"
+    />
   </div>
 </template>
 
@@ -629,7 +442,7 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue';
 import ReportsPageHeader from '../components/ReportsPageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
-import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
+import AddLearnerRecordModal from '../components/AddLearnerRecordModal.vue';
 import CustomDatePicker from '../components/CustomDatePicker.vue';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { exportReportToPdf } from '../utils/pdfExport.js';
@@ -681,6 +494,14 @@ const availableLearners = computed(() => {
 
 const selectedSchoolYearId = ref('');
 const activeSchoolYearId = ref('');
+const activeSchoolYearDates = reactive({ startDate: '', endDate: '' });
+
+function onActiveSchoolYearLoaded(sy) {
+  if (!sy) return;
+  activeSchoolYearId.value = String(sy.id);
+  activeSchoolYearDates.startDate = sy.startDate ? toDateKey(sy.startDate) : '';
+  activeSchoolYearDates.endDate = sy.endDate ? toDateKey(sy.endDate) : '';
+}
 
 function onSchoolYearChange() {
   selectedLearnerId.value = '';
@@ -1299,23 +1120,29 @@ function handlePrintReport() {
 
 // Quick Add Record Modal
 const showAddModal = ref(false);
+const savingAddRecord = ref(false);
+const addRecordError = ref('');
 const newRecordForm = reactive({
+  learnerName: '',
   moduleTitle: '',
-  strandName: 'LS1 Communication Skills (English)',
+  strandName: '',
+  learningAreaId: null,
+  moduleCode: '',
   dateStarted: getManilaTodayKey(),
   dateFinished: getManilaTodayKey(),
   preTestScore: null,
   preTestTotal: 10,
   postTestScore: null,
   postTestTotal: 10,
-  otherActivities: 'Worksheets, Reading Activity, Performance Task',
+  otherActivities: '',
   selfAssessment: '',
-  assessment: 'Mastered',
+  assessment: '',
   remarks: '',
 });
 
 function openAddRecordModal() {
   validationError.value = '';
+  addRecordError.value = '';
   if (!selectedLearnerId.value) {
     validationError.value = 'Please select a learner first.';
     return;
@@ -1324,33 +1151,45 @@ function openAddRecordModal() {
     validationError.value = 'Please generate the report first before adding a learner record.';
     return;
   }
+  newRecordForm.learnerName = reportData.learnerName || '';
   newRecordForm.moduleTitle = '';
-  newRecordForm.strandName = 'LS1 Communication Skills (English)';
+  newRecordForm.strandName = '';
+  newRecordForm.learningAreaId = null;
+  newRecordForm.moduleCode = '';
   newRecordForm.dateStarted = getManilaTodayKey();
   newRecordForm.dateFinished = getManilaTodayKey();
   newRecordForm.preTestScore = null;
   newRecordForm.preTestTotal = 10;
   newRecordForm.postTestScore = null;
   newRecordForm.postTestTotal = 10;
-  newRecordForm.otherActivities = 'Worksheets, Reading Activity, Performance Task';
+  newRecordForm.otherActivities = '';
   newRecordForm.selfAssessment = '';
-  newRecordForm.assessment = 'Mastered';
+  newRecordForm.assessment = '';
   newRecordForm.remarks = '';
 
   showAddModal.value = true;
 }
 
 async function saveNewAf2Record() {
+  addRecordError.value = '';
   if (!newRecordForm.moduleTitle.trim()) {
-    alert('Please enter the module title.');
+    addRecordError.value = 'Module Title is required.';
+    return;
+  }
+  if (!newRecordForm.strandName) {
+    addRecordError.value = 'Learning Strand is required.';
     return;
   }
   if (!newRecordForm.dateStarted || !newRecordForm.dateFinished) {
-    alert('Please enter both date started and finished.');
+    addRecordError.value = 'Please enter both Date Started and Date Finished.';
     return;
   }
   if (newRecordForm.dateFinished < newRecordForm.dateStarted) {
-    alert('Date Finished cannot be earlier than Date Started.');
+    addRecordError.value = 'Date Finished cannot be earlier than Date Started.';
+    return;
+  }
+  if (newRecordForm.assessment !== 'Mastered' && newRecordForm.assessment !== 'Not Mastered') {
+    addRecordError.value = "Please select the ALS Teacher's Assessment (Mastered or Not Mastered).";
     return;
   }
 
@@ -1362,6 +1201,8 @@ async function saveNewAf2Record() {
     centerName: reportData.learningCenter,
     learningCenter: reportData.learningCenter,
     schoolYearId: selectedSchoolYearId.value || undefined,
+    learningAreaId: newRecordForm.learningAreaId || null,
+    moduleCode: newRecordForm.moduleCode || '',
     moduleTitle: newRecordForm.moduleTitle.trim(),
     strandName: newRecordForm.strandName,
     dateStarted: newRecordForm.dateStarted,
@@ -1378,16 +1219,17 @@ async function saveNewAf2Record() {
     remarks: newRecordForm.remarks.trim(),
   };
 
+  savingAddRecord.value = true;
   try {
     await createRecord(payload);
+    saveRecord(payload);
+    showAddModal.value = false;
+    await generateReport();
   } catch (err) {
-    console.warn('Could not save record to backend /api/records, saving locally:', err);
+    addRecordError.value = err?.response?.data?.error || 'Could not save learner record.';
+  } finally {
+    savingAddRecord.value = false;
   }
-
-  saveRecord(payload);
-
-  showAddModal.value = false;
-  await generateReport();
 }
 
 onMounted(() => {
