@@ -56,6 +56,7 @@ async function evaluateSchoolYearDeletion(client, sy, activeSy = null) {
     assessmentAttempts,
     submissions,
     schedules,
+    learnerAchievements,
     transitionSetting,
   ] = await Promise.all([
     activeSy !== undefined && activeSy !== null
@@ -72,6 +73,7 @@ async function evaluateSchoolYearDeletion(client, sy, activeSy = null) {
     client.assessmentAttempt.count({ where: { schoolYearId: id } }),
     client.submission.count({ where: { schoolYearId: id } }),
     client.schedule.count({ where: { schoolYearId: id } }),
+    client.learnerAchievement.count({ where: { schoolYearId: id } }),
     client.systemSetting.findUnique({ where: { key: `school_year_transition_${id}` } }),
   ]);
 
@@ -87,11 +89,14 @@ async function evaluateSchoolYearDeletion(client, sy, activeSy = null) {
     assessmentAttempts,
     submissions,
     schedules,
+    learnerAchievements,
     af2LearningRecords,
   };
 
+  // Note: TeacherSchoolYearAssignment & LearnerSchoolYearAssignment rows created during
+  // a transition are disposable join rows for that school year when no protected educational
+  // records (modules, progress, attendance, assessments, submissions, schedules, achievements, AF2) exist.
   const totalProtectedRecords =
-    learnerAssignments +
     modules +
     moduleAssignments +
     learnerProgress +
@@ -99,6 +104,7 @@ async function evaluateSchoolYearDeletion(client, sy, activeSy = null) {
     assessmentAttempts +
     submissions +
     schedules +
+    learnerAchievements +
     af2LearningRecords;
 
   const hasTransitionSetting = Boolean(transitionSetting);
@@ -161,12 +167,13 @@ async function evaluateSchoolYearDeletion(client, sy, activeSy = null) {
 
   if (totalProtectedRecords > 0) {
     const reasons = [];
-    if (learnerAssignments > 0) reasons.push('learner assignments');
     if (modules > 0 || moduleAssignments > 0) reasons.push('learning modules');
     if (attendance > 0) reasons.push('attendance records');
     if (assessmentAttempts > 0) reasons.push('assessment results');
     if (submissions > 0) reasons.push('activity submissions');
-    if (learnerProgress > 0 || af2LearningRecords > 0) reasons.push('learning progress / AF2 records');
+    if (learnerProgress > 0 || learnerAchievements > 0 || af2LearningRecords > 0) {
+      reasons.push('learning progress / AF2 records');
+    }
     if (schedules > 0) reasons.push('schedules');
 
     return {
@@ -998,7 +1005,10 @@ router.delete('/:id', authenticate, requireRole('ADMIN'), async (req, res, next)
       }
 
       // Explicitly remove ONLY permitted disposable setup dependencies belonging strictly to this school year:
-      // 1. Teacher school year assignment join rows (never touches teacher accounts or other school years)
+      // 1. Learner & Teacher school year assignment join rows (never touches user/teacher/learner accounts or other school years)
+      const removedLearnerAssignments = await tx.learnerSchoolYearAssignment.deleteMany({
+        where: { schoolYearId: id },
+      });
       const removedTeacherAssignments = await tx.teacherSchoolYearAssignment.deleteMany({
         where: { schoolYearId: id },
       });
@@ -1031,6 +1041,7 @@ router.delete('/:id', authenticate, requireRole('ADMIN'), async (req, res, next)
         deletedSchoolYearName: sy.name,
         previousStatus: sy.status,
         removedTeacherAssignments: removedTeacherAssignments.count,
+        removedLearnerAssignments: removedLearnerAssignments.count,
         performedByUserId: req.user.id,
         performedByUsername: req.user.username,
         timestamp: new Date().toISOString(),

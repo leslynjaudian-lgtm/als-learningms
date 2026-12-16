@@ -185,7 +185,7 @@
                     </button>
 
                     <button
-                      v-if="sy.status === 'UPCOMING' && sy.canDelete"
+                      v-if="sy.status === 'UPCOMING' && isEligibleForDeletion(sy)"
                       type="button"
                       class="btn-icon btn-icon-danger"
                       title="Delete School Year"
@@ -216,7 +216,7 @@
                     </button>
 
                     <button
-                      v-if="sy.status === 'ARCHIVED' && sy.canDelete"
+                      v-if="sy.status === 'ARCHIVED' && isEligibleForDeletion(sy)"
                       type="button"
                       class="btn-icon btn-icon-danger"
                       title="Delete School Year"
@@ -889,8 +889,8 @@
         <p v-if="!deleteBlocked" class="delete-sy-message">
           Are you sure you want to delete school year
           <strong class="delete-sy-highlight">{{ deletingSy?.name }}</strong>?
-          This will permanently remove the school year and its associated teacher assignments.
-          Teacher accounts and records from other school years will not be affected.
+          This will permanently remove the school year and any transition teacher or learner assignments for that school year.
+          Teacher and learner accounts and historical records from other school years will not be affected.
         </p>
 
         <p v-if="!deleteBlocked" class="delete-sy-warning">
@@ -1538,11 +1538,29 @@ const deleting = ref(false);
 const deleteError = ref('');
 const deleteBlocked = ref(false);
 
+function isSchoolYearChronologicallyLater(sy, activeSy) {
+  if (!sy?.startDate || !activeSy?.startDate) return false;
+  const syStartMs = new Date(sy.startDate).getTime();
+  const activeStartMs = new Date(activeSy.startDate).getTime();
+  return !isNaN(syStartMs) && !isNaN(activeStartMs) && syStartMs > activeStartMs;
+}
+
+function isEligibleForDeletion(sy) {
+  if (!sy || sy.status === 'ACTIVE') return false;
+  if (sy.status !== 'UPCOMING' && sy.status !== 'ARCHIVED') return false;
+  if (!activeSchoolYear.value) return false;
+  if (sy.status === 'ARCHIVED' && !isSchoolYearChronologicallyLater(sy, activeSchoolYear.value)) {
+    return false;
+  }
+  if (sy.hasHistoricalRecords === true) return false;
+  return sy.canDelete === true;
+}
+
 function openDeleteModal(sy) {
   if (!sy || sy.status === 'ACTIVE') return;
   deletingSy.value = sy;
   deleteError.value = '';
-  deleteBlocked.value = sy.canDelete === false;
+  deleteBlocked.value = !isEligibleForDeletion(sy);
   if (deleteBlocked.value) {
     deleteError.value =
       sy.deleteBlockedReason ||
