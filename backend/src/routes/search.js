@@ -32,6 +32,7 @@ function formatDateDisplay(dateInput) {
   const d = new Date(dateInput);
   if (isNaN(d.getTime())) return String(dateInput);
   return d.toLocaleDateString('en-US', {
+    timeZone: 'Asia/Manila',
     month: 'short',
     day: 'numeric',
     year: 'numeric',

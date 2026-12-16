@@ -225,6 +225,7 @@ export function formatNotificationDateShort(val) {
   const d = new Date(val);
   if (isNaN(d.getTime())) return String(val);
   return d.toLocaleDateString('en-US', {
+    timeZone: 'Asia/Manila',
     month: 'short',
     day: 'numeric',
   });

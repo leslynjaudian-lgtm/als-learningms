@@ -249,6 +249,7 @@ function formatDate(dateVal) {
     const d = new Date(dateVal);
     if (isNaN(d.getTime())) return dateVal;
     return d.toLocaleDateString('en-US', {
+      timeZone: 'Asia/Manila',
       month: 'short',
       day: 'numeric',
       year: 'numeric',

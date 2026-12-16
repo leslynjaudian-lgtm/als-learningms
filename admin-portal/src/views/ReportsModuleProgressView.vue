@@ -741,6 +741,7 @@ import ClearFiltersButton from '../components/ClearFiltersButton.vue';
 import CustomDatePicker from '../components/CustomDatePicker.vue';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { exportReportToPdf } from '../utils/pdfExport.js';
+import { getManilaTodayKey } from '../utils/manilaTime.js';
 import { getModuleProgressReport, getLearnerModuleProgressDetails } from '../api/reports.js';
 import { getLearner } from '../api/learners.js';
 import { getLearningCenters } from '../api/learningCenters.js';
@@ -1067,7 +1068,7 @@ async function generateAndDownloadPdf() {
   downloadingPdf.value = true;
   try {
     await exportReportToPdf(element, {
-      filename: `Summary_of_Module_Use_and_Learners_Progress_Report_${new Date().toISOString().split('T')[0]}.pdf`,
+      filename: `Summary_of_Module_Use_and_Learners_Progress_Report_${getManilaTodayKey()}.pdf`,
       orientation: 'landscape',
       margin: [10, 8, 10, 8],
     });

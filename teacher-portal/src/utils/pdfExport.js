@@ -1,4 +1,5 @@
 import html2pdf from 'html2pdf.js';
+import { getManilaTodayKey } from './manilaTime.js';
 
 /**
  * Exports a dedicated report container to PDF using html2pdf.js
@@ -28,7 +29,7 @@ export async function exportReportToPdf(target, options = {}) {
   }
 
   const {
-    filename = `ALS_Report_${new Date().toISOString().split('T')[0]}.pdf`,
+    filename = `ALS_Report_${getManilaTodayKey()}.pdf`,
     orientation = 'landscape',
     margin = [10, 8, 10, 8],
     format = 'a4',

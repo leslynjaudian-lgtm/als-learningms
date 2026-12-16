@@ -4,7 +4,15 @@ import path from 'path';
 import prisma from '../config/prisma.js';
 import { optionalAuth } from '../middleware/authMiddleware.js';
 import { readTeacherActivities } from '../utils/teacherActivityLogger.js';
-import { isSubmissionDeadlinePassed } from '../utils/dateUtils.js';
+import {
+  isSubmissionDeadlinePassed,
+  getManilaTodayYmd,
+  getManilaCalendarYear,
+  toManilaDateKey,
+  formatManilaDate,
+  formatManilaDateTime,
+  formatCalendarDate,
+} from '../utils/dateUtils.js';
 import { evaluateLearnerModuleStatus, isValidCompletedSubmission } from '../utils/moduleProgressStatus.js';
 import {
   resolveSchoolYear,
@@ -43,11 +51,10 @@ function formatAlsLevelName(level) {
  */
 function getSchoolYearForDate(dateInput) {
   if (!dateInput) return null;
-  const d = new Date(dateInput);
-  if (isNaN(d.getTime())) return null;
-  const year = d.getFullYear();
-  const month = d.getMonth(); // 0 = Jan ... 5 = Jun ... 11 = Dec
-  if (month >= 5) {
+  const key = toManilaDateKey(dateInput);
+  if (!key) return null;
+  const [year, monthNum] = key.split('-').map(Number);
+  if (monthNum >= 6) {
     return `${year}-${year + 1}`;
   }
   return `${year - 1}-${year}`;
@@ -68,27 +75,14 @@ function normalizeSex(gender) {
  * Return local YYYY-MM-DD date string for comparing upcoming schedules
  */
 function getTodayDateString() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return getManilaTodayYmd();
 }
 
 /**
  * Normalize Date or string to YYYY-MM-DD key
  */
 function toDateKey(dateInput) {
-  if (!dateInput) return '';
-  if (typeof dateInput === 'string') {
-    const trimmed = dateInput.trim();
-    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
-      return trimmed.slice(0, 10);
-    }
-  }
-  const d = new Date(dateInput);
-  if (isNaN(d.getTime())) return '';
-  return d.toISOString().split('T')[0];
+  return toManilaDateKey(dateInput);
 }
 
 /**
@@ -123,42 +117,17 @@ function formatTimeRange(startTime, endTime) {
 function formatDateDisplay(dateInput) {
   if (!dateInput) return '';
   if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
-    const [y, m, d] = dateInput.trim().split('-').map(Number);
-    const localDate = new Date(y, m - 1, d);
-    if (!isNaN(localDate.getTime())) {
-      return localDate.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      });
-    }
+    return formatCalendarDate(dateInput.trim());
   }
-  const dt = new Date(dateInput);
-  if (isNaN(dt.getTime())) return String(dateInput);
-  return dt.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  return formatManilaDate(dateInput) || String(dateInput);
 }
 
 /**
- * Format a Date/timestamp into "Oct 29, 2026 • 10:15 AM"
+ * Format a Date/timestamp into "Oct 29, 2026 • 10:15 AM" in Asia/Manila
  */
 function formatDateTimeDisplay(dateInput) {
   if (!dateInput) return '';
-  const dt = new Date(dateInput);
-  if (isNaN(dt.getTime())) return String(dateInput);
-  const datePart = dt.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-  const timePart = dt.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  return `${datePart} • ${timePart}`;
+  return formatManilaDateTime(dateInput) || String(dateInput);
 }
 
 /**
@@ -1272,8 +1241,8 @@ router.get('/admin', async (req, res, next) => {
     function ensureMonthBucket(year, monthIndex) {
       const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
       if (!monthBuckets.has(key)) {
-        const dateObj = new Date(year, monthIndex, 1);
-        const monthLabel = dateObj.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+        const dateObj = new Date(Date.UTC(year, monthIndex, 1));
+        const monthLabel = dateObj.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
         monthBuckets.set(key, {
           key,
           label: monthLabel,
@@ -1296,10 +1265,10 @@ router.get('/admin', async (req, res, next) => {
     }
 
     for (const rec of attendanceRecords) {
-      const d = rec.sessionDate ? new Date(rec.sessionDate) : new Date(rec.createdAt);
-      if (isNaN(d.getTime())) continue;
-      const bucket = ensureMonthBucket(d.getFullYear(), d.getMonth());
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = toManilaDateKey(rec.sessionDate || rec.createdAt);
+      if (!dateStr) continue;
+      const [recYear, recMonth] = dateStr.split('-').map(Number);
+      const bucket = ensureMonthBucket(recYear, recMonth - 1);
       const isPresent = rec.status === 'PRESENT' || rec.status === 'LATE';
       const isAbsent = rec.status === 'ABSENT';
       const lvlKey = normalizeLevelKey(rec.learner?.level);
@@ -1329,15 +1298,15 @@ router.get('/admin', async (req, res, next) => {
       let earliestDate = new Date(sortedExisting[0].timestamp);
 
       // Ensure at least a 5-month window up to latest session (e.g. Jun–Oct) so the line chart has a clear multi-month axis
-      const minWindowStart = new Date(latestDate.getFullYear(), latestDate.getMonth() - 4, 1);
+      const minWindowStart = new Date(Date.UTC(latestDate.getUTCFullYear(), latestDate.getUTCMonth() - 4, 1));
       if (earliestDate > minWindowStart) {
         earliestDate = minWindowStart;
       }
 
-      const cursor = new Date(earliestDate.getFullYear(), earliestDate.getMonth(), 1);
+      const cursor = new Date(Date.UTC(earliestDate.getUTCFullYear(), earliestDate.getUTCMonth(), 1));
       while (cursor <= latestDate) {
-        ensureMonthBucket(cursor.getFullYear(), cursor.getMonth());
-        cursor.setMonth(cursor.getMonth() + 1);
+        ensureMonthBucket(cursor.getUTCFullYear(), cursor.getUTCMonth());
+        cursor.setUTCMonth(cursor.getUTCMonth() + 1);
       }
     }
 
@@ -2709,7 +2678,7 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
     }
 
     // Determine active school year for attendance trend (current school year or latest active school year in current calendar year)
-    const currentCalendarYear = new Date().getFullYear();
+    const currentCalendarYear = getManilaCalendarYear();
     const hasCurrentSyAttendance = teacherAttendanceRaw.some(
       (r) => getSchoolYearForDate(r.sessionDate || r.createdAt) === currentSy
     );
@@ -2751,7 +2720,8 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
         if (attSy !== trimmedSy) return false;
       } else if (currentSy) {
         // Scope to current school year (or current calendar year if DepEd SY spans across calendar year)
-        const recYear = recDate ? new Date(recDate).getFullYear() : null;
+        const recKey = toManilaDateKey(recDate);
+        const recYear = recKey ? Number(recKey.slice(0, 4)) : null;
         if (hasCurrentSyAttendance) {
           if (attSy !== currentSy && recYear !== currentCalendarYear) return false;
         } else if (recYear && recYear < currentCalendarYear - 1) {
@@ -3295,8 +3265,8 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
     function ensureMonthBucket(year, monthIndex) {
       const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
       if (!monthBuckets.has(key)) {
-        const dateObj = new Date(year, monthIndex, 1);
-        const monthLabel = dateObj.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+        const dateObj = new Date(Date.UTC(year, monthIndex, 1));
+        const monthLabel = dateObj.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
         monthBuckets.set(key, {
           key,
           label: monthLabel,
@@ -3319,10 +3289,10 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
     }
 
     for (const rec of attendanceRecords) {
-      const d = rec.sessionDate ? new Date(rec.sessionDate) : new Date(rec.createdAt);
-      if (isNaN(d.getTime())) continue;
-      const bucket = ensureMonthBucket(d.getFullYear(), d.getMonth());
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = toManilaDateKey(rec.sessionDate || rec.createdAt);
+      if (!dateStr) continue;
+      const [recYear, recMonth] = dateStr.split('-').map(Number);
+      const bucket = ensureMonthBucket(recYear, recMonth - 1);
       const isPresent = rec.status === 'PRESENT' || rec.status === 'LATE';
       const isAbsent = rec.status === 'ABSENT';
       const lvlKey = normalizeLevelKey(rec.learner?.level);
@@ -3351,15 +3321,15 @@ router.get('/teacher', optionalAuth, async (req, res, next) => {
       const latestDate = new Date(sortedExisting[sortedExisting.length - 1].timestamp);
       let earliestDate = new Date(sortedExisting[0].timestamp);
 
-      const minWindowStart = new Date(latestDate.getFullYear(), latestDate.getMonth() - 4, 1);
+      const minWindowStart = new Date(Date.UTC(latestDate.getUTCFullYear(), latestDate.getUTCMonth() - 4, 1));
       if (earliestDate > minWindowStart) {
         earliestDate = minWindowStart;
       }
 
-      const cursor = new Date(earliestDate.getFullYear(), earliestDate.getMonth(), 1);
+      const cursor = new Date(Date.UTC(earliestDate.getUTCFullYear(), earliestDate.getUTCMonth(), 1));
       while (cursor <= latestDate) {
-        ensureMonthBucket(cursor.getFullYear(), cursor.getMonth());
-        cursor.setMonth(cursor.getMonth() + 1);
+        ensureMonthBucket(cursor.getUTCFullYear(), cursor.getUTCMonth());
+        cursor.setUTCMonth(cursor.getUTCMonth() + 1);
       }
     }
 

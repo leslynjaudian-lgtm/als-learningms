@@ -127,13 +127,14 @@
 <script setup>
 import { ref, computed } from 'vue';
 import HelpTutorialPreview from '../components/HelpTutorialPreview.vue';
+import { getManilaTodayKey } from '../utils/manilaTime.js';
 
 const mode = ref('landing'); // 'landing' | 'tutorial' | 'completed'
 const currentStepIndex = ref(0);
 
 function addDaysIso(days) {
   const d = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-  return d.toISOString().split('T')[0];
+  return getManilaTodayKey(d);
 }
 
 const activeStartDate = addDaysIso(-5);

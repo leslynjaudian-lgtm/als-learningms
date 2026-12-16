@@ -561,6 +561,7 @@
 </template>
 
 <script setup>
+import { getManilaTodayKey } from '../utils/manilaTime.js';
 import { ref, computed, watch, onMounted } from 'vue';
 import ReportsPageHeader from '../components/ReportsPageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
@@ -577,7 +578,7 @@ const reportGenerated = ref(false);
 const loadingReport = ref(false);
 
 const pdfFilename = computed(() => {
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = getManilaTodayKey();
   return `Summary_of_Learners_Attendance_Assigned_Centers_${dateStr}.pdf`;
 });
 

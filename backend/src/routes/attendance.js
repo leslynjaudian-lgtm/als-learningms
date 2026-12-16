@@ -3,6 +3,7 @@ import prisma from '../config/prisma.js';
 import { optionalAuth } from '../middleware/authMiddleware.js';
 import { formatLearnerName } from './learners.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
+import { normalizeYmd, parseCalendarDate } from '../utils/dateUtils.js';
 import {
   resolveSchoolYear,
   validateSchoolYearParam,
@@ -185,12 +186,12 @@ router.get('/', optionalAuth, async (req, res, next) => {
     if (fromDate || toDate) {
       where.sessionDate = {};
       if (fromDate) {
-        where.sessionDate.gte = new Date(fromDate);
+        const fromParsed = parseCalendarDate(fromDate);
+        if (fromParsed) where.sessionDate.gte = fromParsed;
       }
       if (toDate) {
-        const d = new Date(toDate);
-        d.setHours(23, 59, 59, 999);
-        where.sessionDate.lte = d;
+        const toYmd = normalizeYmd(toDate);
+        if (toYmd) where.sessionDate.lte = new Date(`${toYmd}T23:59:59.999Z`);
       }
     }
 
@@ -340,17 +341,16 @@ router.post('/batch', optionalAuth, async (req, res, next) => {
     }
 
     const trimmedDate = sessionDate.trim();
-    const dateObj = /^\d{4}-\d{2}-\d{2}$/.test(trimmedDate)
-      ? new Date(`${trimmedDate}T00:00:00.000Z`)
-      : new Date(trimmedDate);
+    const reqYmd = normalizeYmd(trimmedDate);
+    const dateObj = reqYmd ? parseCalendarDate(reqYmd) : new Date(trimmedDate);
 
-    if (isNaN(dateObj.getTime())) {
+    if (!dateObj || isNaN(dateObj.getTime())) {
       return res.status(400).json({ error: 'Invalid session date format.' });
     }
 
     const startStr = new Date(activeSy.startDate).toISOString().slice(0, 10);
     const endStr = new Date(activeSy.endDate).toISOString().slice(0, 10);
-    const reqDateStr = dateObj.toISOString().slice(0, 10);
+    const reqDateStr = reqYmd || dateObj.toISOString().slice(0, 10);
     if (reqDateStr < startStr || reqDateStr > endStr) {
       return res.status(400).json({
         error: `Attendance date (${reqDateStr}) must be within the active School Year ${activeSy.name} (${startStr} to ${endStr}).`,
@@ -564,11 +564,13 @@ router.get('/summary', optionalAuth, async (req, res, next) => {
 
     if (fromDate || toDate) {
       where.sessionDate = {};
-      if (fromDate) where.sessionDate.gte = new Date(fromDate);
+      if (fromDate) {
+        const fromParsed = parseCalendarDate(fromDate);
+        if (fromParsed) where.sessionDate.gte = fromParsed;
+      }
       if (toDate) {
-        const d = new Date(toDate);
-        d.setHours(23, 59, 59, 999);
-        where.sessionDate.lte = d;
+        const toYmd = normalizeYmd(toDate);
+        if (toYmd) where.sessionDate.lte = new Date(`${toYmd}T23:59:59.999Z`);
       }
     }
 

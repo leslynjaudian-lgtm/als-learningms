@@ -635,6 +635,7 @@ import { getTeachers } from '../api/teachers.js';
 import { getLearners, getLearner } from '../api/learners.js';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { getAttendanceRecords } from '../api/reports.js';
+import { getManilaTodayKey } from '../utils/manilaTime.js';
 
 const route = useRoute();
 const { adminName } = useAdminSession();
@@ -645,7 +646,7 @@ const loadingReport = ref(false);
 const loadingLearners = ref(false);
 
 const pdfFilename = computed(() => {
-  const dateStr = new Date().toISOString().split('T')[0];
+  const dateStr = getManilaTodayKey();
   const centerPart = selectedCenter.value ? selectedCenter.value.replace(/[^a-zA-Z0-9_-]/g, '_') : 'District';
   return `Summary_of_Learners_Attendance_${centerPart}_${dateStr}.pdf`;
 });

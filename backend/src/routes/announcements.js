@@ -8,6 +8,11 @@ import {
 } from '../services/notificationService.js';
 import { logTeacherActivity } from '../utils/teacherActivityLogger.js';
 import {
+  parseManilaTimestamp,
+  formatManilaDate,
+  formatManilaTime,
+} from '../utils/dateUtils.js';
+import {
   getActiveSchoolYear,
   getSchoolYearActivityBoundary,
   getTeacherSchoolYearAssignment,
@@ -164,11 +169,7 @@ function formatAnnouncement(a) {
 
   const dateObj = new Date(a.created_at || a.createdAt);
   const dateFormatted = !isNaN(dateObj.getTime())
-    ? dateObj.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
+    ? formatManilaDate(dateObj)
     : '';
 
   const isIndividual =
@@ -219,16 +220,8 @@ function formatAnnouncement(a) {
   if (a.scheduled_at) {
     const sDate = new Date(a.scheduled_at);
     if (!isNaN(sDate.getTime())) {
-      scheduledDateFormatted = sDate.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      });
-      scheduledTimeFormatted = sDate.toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
-      });
+      scheduledDateFormatted = formatManilaDate(sDate);
+      scheduledTimeFormatted = formatManilaTime(sDate);
     }
   }
 
@@ -660,7 +653,7 @@ router.post('/', async (req, res, next) => {
 
     if (dbStatus === 'SCHEDULED') {
       const rawScheduled = req.body.scheduledAt || req.body.scheduled_at || (req.body.scheduleDate ? `${req.body.scheduleDate}T${req.body.scheduleTime || '09:00'}` : null);
-      resolvedScheduledAt = rawScheduled ? new Date(rawScheduled) : null;
+      resolvedScheduledAt = rawScheduled ? parseManilaTimestamp(rawScheduled) : null;
       if (!resolvedScheduledAt || isNaN(resolvedScheduledAt.getTime())) {
         return res.status(400).json({ error: 'Please specify a valid scheduled date and time.' });
       }
@@ -1082,7 +1075,7 @@ router.put('/:id', async (req, res, next) => {
     if (newStatus === 'SCHEDULED') {
       const rawScheduled = req.body.scheduledAt || req.body.scheduled_at || (req.body.scheduleDate ? `${req.body.scheduleDate}T${req.body.scheduleTime || '09:00'}` : null);
       if (rawScheduled) {
-        const sAt = new Date(rawScheduled);
+        const sAt = parseManilaTimestamp(rawScheduled);
         if (sAt && !isNaN(sAt.getTime())) {
           if (sAt.getTime() <= Date.now()) {
             return res.status(400).json({ error: 'Scheduled date and time must be in the future.' });
@@ -1257,7 +1250,7 @@ router.post('/:id/schedule', async (req, res, next) => {
     if (isNaN(id)) return res.status(400).json({ error: 'Invalid announcement ID' });
 
     const rawScheduled = req.body.scheduledAt || req.body.scheduled_at || (req.body.scheduleDate ? `${req.body.scheduleDate}T${req.body.scheduleTime || '09:00'}` : null);
-    const sAt = rawScheduled ? new Date(rawScheduled) : null;
+    const sAt = rawScheduled ? parseManilaTimestamp(rawScheduled) : null;
     if (!sAt || isNaN(sAt.getTime())) {
       return res.status(400).json({ error: 'Please specify a valid scheduled date and time.' });
     }

@@ -643,6 +643,7 @@ import PageHeader from '../components/PageHeader.vue';
 import { useToast } from '../composables/useToast.js';
 import AccountActionConfirmModal from '../components/AccountActionConfirmModal.vue';
 import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
+import { getManilaTodayKey } from '../utils/manilaTime.js';
 import { getLearningCenters } from '../api/learningCenters.js';
 import { getLearners, registerLearner, checkLearnerLrn, updateLearner, archiveLearner } from '../api/learners.js';
 import { getTeachers } from '../api/teachers.js';
@@ -725,7 +726,7 @@ const progressionCandidate = ref(null);
 const reEnrollMode = ref(false);
 
 function getTodayFormatted() {
-  return new Date().toISOString().split('T')[0];
+  return getManilaTodayKey();
 }
 
 const learnerForm = reactive({

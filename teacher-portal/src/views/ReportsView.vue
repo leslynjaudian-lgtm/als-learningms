@@ -291,6 +291,7 @@ const reportContentRef = ref(null);
 
 const currentDate = computed(() => {
   return new Date().toLocaleDateString('en-US', {
+    timeZone: 'Asia/Manila',
     month: 'long',
     day: 'numeric',
     year: 'numeric',

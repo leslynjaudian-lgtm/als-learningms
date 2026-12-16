@@ -2629,6 +2629,7 @@ import { getTeacherLearningCentersBySchoolYear } from '../api/schoolYears.js';
 import { getSubmissions, updateSubmission, getLearnerAssessmentScores, getLearnerModuleProgressBreakdown } from '../api/submissions.js';
 import { getRecordContext, createRecord } from '../api/records.js';
 import { validateSelectedModuleFile } from '../utils/moduleFileValidation.js';
+import { toDateKey, formatDisplayDate as formatManilaCalendarDate, formatTimestampDate } from '../utils/manilaTime.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.js';
 
@@ -4146,7 +4147,7 @@ function isDeadlinePassedFrontend(deadlineVal) {
   } else {
     const parsed = new Date(trimmed);
     if (!isNaN(parsed.getTime())) {
-      const ymd = parsed.toISOString().split('T')[0];
+      const ymd = toDateKey(trimmed);
       deadlineDate = new Date(`${ymd}T23:59:59.999+08:00`);
     }
   }
@@ -5014,33 +5015,17 @@ function navigateReviewLearner(delta) {
 
 function formatDisplayDate(dateVal) {
   if (!dateVal) return '—';
-  try {
-    if (typeof dateVal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
-      const [y, m, d] = dateVal.split('-').map(Number);
-      const dateObj = new Date(y, m - 1, d);
-      return dateObj.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      });
-    }
-    const d = new Date(dateVal);
-    if (isNaN(d.getTime())) return String(dateVal);
-    return d.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  } catch {
-    return String(dateVal);
+  const key = toDateKey(dateVal);
+  if (key && /^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    return formatManilaCalendarDate(key) || String(dateVal);
   }
+  return formatTimestampDate(dateVal) || String(dateVal);
 }
 
 function parseDateValue(dateVal) {
-  if (!dateVal) return null;
-  if (typeof dateVal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
-    const [y, m, d] = dateVal.split('-').map(Number);
-    return new Date(y, m - 1, d);
+  const key = toDateKey(dateVal);
+  if (key && /^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    return new Date(`${key}T12:00:00.000Z`);
   }
   const d = new Date(dateVal);
   return isNaN(d.getTime()) ? null : d;
@@ -5050,12 +5035,14 @@ function formatScheduleRange(startVal, endVal) {
   const startDate = parseDateValue(startVal);
   const endDate = parseDateValue(endVal);
   if (startDate && endDate) {
-    if (startDate.getFullYear() === endDate.getFullYear()) {
+    if (startDate.getUTCFullYear() === endDate.getUTCFullYear()) {
       const startPart = startDate.toLocaleDateString('en-US', {
+        timeZone: 'UTC',
         month: 'short',
         day: 'numeric',
       });
       const endPart = endDate.toLocaleDateString('en-US', {
+        timeZone: 'UTC',
         month: 'short',
         day: 'numeric',
         year: 'numeric',
@@ -5585,12 +5572,7 @@ const submissionRecordForm = reactive({
 });
 
 function formatToDateInputString(rawDate) {
-  if (!rawDate) return '';
-  const str = String(rawDate).trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
-  const parsed = new Date(str);
-  if (isNaN(parsed.getTime())) return str.split('T')[0] || '';
-  return parsed.toISOString().split('T')[0];
+  return toDateKey(rawDate);
 }
 
 async function openAddToRecordsModal() {

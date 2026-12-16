@@ -298,6 +298,7 @@ function formatFullDate(isoString) {
     const d = new Date(isoString);
     if (isNaN(d.getTime())) return '';
     return d.toLocaleString('en-US', {
+      timeZone: 'Asia/Manila',
       month: 'short',
       day: 'numeric',
       year: 'numeric',

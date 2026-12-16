@@ -9,6 +9,7 @@ import {
   belongsToSchoolYear,
 } from '../utils/schoolYearHelper.js';
 import { readAf2Records } from '../utils/af2RecordStore.js';
+import { getManilaCalendarYear } from '../utils/dateUtils.js';
 
 const router = Router();
 
@@ -64,7 +65,7 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
       }
 
       if (mIdx !== -1) {
-        let yr = new Date().getFullYear();
+        let yr = getManilaCalendarYear();
         const syStr = String(schoolYear || '').replace(/[–—]/g, '-').trim();
         if (syStr && syStr.includes('-')) {
           const [syStart, syEnd] = syStr.split('-').map(Number);
@@ -79,7 +80,7 @@ router.get('/module-progress', authenticate, requireRole(['ADMIN', 'TEACHER']), 
           if (!isNaN(parsedYr) && parsedYr > 1900) yr = parsedYr;
         }
 
-        const lastDay = new Date(yr, mIdx + 1, 0).getDate();
+        const lastDay = new Date(Date.UTC(yr, mIdx + 1, 0)).getUTCDate();
         const pad = (n) => String(n).padStart(2, '0');
         fromDate = `${yr}-${pad(mIdx + 1)}-01`;
         toDate = `${yr}-${pad(mIdx + 1)}-${pad(lastDay)}`;

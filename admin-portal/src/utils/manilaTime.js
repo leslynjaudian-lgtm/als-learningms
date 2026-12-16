@@ -143,6 +143,43 @@ export function formatTimestampDate(value) {
   return formatDisplayDate(getManilaTodayKey(d));
 }
 
+/** Formats a timestamp (e.g. createdAt) as a Manila time: "2:30 PM". */
+export function formatTimestampTime(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return String(value);
+  return d.toLocaleTimeString('en-US', {
+    timeZone: MANILA_TZ,
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+/** Formats a timestamp (e.g. createdAt, scheduledAt) in Asia/Manila: "Nov 6, 2026, 2:30 PM". */
+export function formatTimestampDateTime(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return String(value);
+  return d.toLocaleString('en-US', {
+    timeZone: MANILA_TZ,
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+/** Combines a Manila date ("YYYY-MM-DD") and time ("HH:MM") into an ISO-8601 +08:00 string. */
+export function toManilaIsoString(dateStr, timeStr = '00:00') {
+  const key = toDateKey(dateStr);
+  if (!key) return '';
+  const cleanTime = toTimeInputValue(timeStr) || '00:00';
+  return `${key}T${cleanTime}:00+08:00`;
+}
+
 /** Sort comparator: by start date, then start time. */
 export function compareSchedules(a, b) {
   const da = toDateKey(a.startDate || a.date);

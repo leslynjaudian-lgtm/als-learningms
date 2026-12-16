@@ -1023,9 +1023,15 @@ function formatAlsLevelLabel(val) {
 
 function formatDisplayDate(val) {
   if (!val) return '—';
+  const str = String(val).trim();
+  const ymd = str.match(/^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.0+)?Z)?$/);
+  if (ymd) {
+    const d = new Date(`${ymd[1]}T12:00:00.000Z`);
+    return d.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
+  }
   const d = new Date(val);
   if (isNaN(d.getTime())) return String(val);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 const activeSchoolYear = computed(() => schoolYears.value.find((s) => s.status === 'ACTIVE') || null);

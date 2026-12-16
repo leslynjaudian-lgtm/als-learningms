@@ -524,6 +524,7 @@ function formatModule(m, reqUser, targetSchoolYearId = null) {
     try {
       const d = new Date(m.createdAt);
       formattedPublishedDate = d.toLocaleDateString('en-US', {
+        timeZone: 'Asia/Manila',
         month: 'short',
         day: 'numeric',
         year: 'numeric',

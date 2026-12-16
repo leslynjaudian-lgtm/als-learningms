@@ -81,6 +81,7 @@ export function useClcData(clcSlugRef) {
     const newId = Date.now();
 
     const formattedToday = new Date().toLocaleDateString('en-US', {
+      timeZone: 'Asia/Manila',
       month: 'long',
       day: 'numeric',
       year: 'numeric',

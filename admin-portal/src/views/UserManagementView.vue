@@ -376,6 +376,7 @@
 </template>
 
 <script setup>
+import { getManilaTodayKey } from '../utils/manilaTime.js';
 import { ref, reactive, computed, onMounted } from 'vue';
 import PageHeader from '../components/PageHeader.vue';
 import ClearFiltersButton from '../components/ClearFiltersButton.vue';
@@ -529,7 +530,7 @@ function saveUser() {
     const newUser = {
       id: Date.now(),
       ...form,
-      dateRegistered: new Date().toISOString().split('T')[0],
+      dateRegistered: getManilaTodayKey(),
     };
     users.value.push(newUser);
     stats.totalUsers = users.value.length;

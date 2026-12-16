@@ -633,6 +633,7 @@ import LockedFieldTooltip from '../components/LockedFieldTooltip.vue';
 import CustomDatePicker from '../components/CustomDatePicker.vue';
 import SchoolYearFilter from '../components/SchoolYearFilter.vue';
 import { exportReportToPdf } from '../utils/pdfExport.js';
+import { getManilaTodayKey } from '../utils/manilaTime.js';
 import { useTeacherSession } from '../composables/useTeacherSession.js';
 import { useAf2Records } from '../composables/useAf2Records.js';
 import { getAssignedLearners } from '../api/learners.js';
@@ -1308,8 +1309,8 @@ const showAddModal = ref(false);
 const newRecordForm = reactive({
   moduleTitle: '',
   strandName: 'LS1 Communication Skills (English)',
-  dateStarted: new Date().toISOString().split('T')[0],
-  dateFinished: new Date().toISOString().split('T')[0],
+  dateStarted: getManilaTodayKey(),
+  dateFinished: getManilaTodayKey(),
   preTestScore: null,
   preTestTotal: 10,
   postTestScore: null,
@@ -1332,8 +1333,8 @@ function openAddRecordModal() {
   }
   newRecordForm.moduleTitle = '';
   newRecordForm.strandName = 'LS1 Communication Skills (English)';
-  newRecordForm.dateStarted = new Date().toISOString().split('T')[0];
-  newRecordForm.dateFinished = new Date().toISOString().split('T')[0];
+  newRecordForm.dateStarted = getManilaTodayKey();
+  newRecordForm.dateFinished = getManilaTodayKey();
   newRecordForm.preTestScore = null;
   newRecordForm.preTestTotal = 10;
   newRecordForm.postTestScore = null;
