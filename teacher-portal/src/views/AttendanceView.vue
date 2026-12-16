@@ -207,8 +207,15 @@
         </div>
       </div>
 
-      <!-- Existing Attendance Notice -->
-      <div v-if="attendanceType === 'SCHEDULED' && existingDateRecordsCount > 0" class="existing-date-warning" role="status">
+      <!-- Save Success / Existing Attendance Notice -->
+      <div v-if="saveSuccessMessage" class="attendance-save-success" role="status">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+          <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+        <span>{{ saveSuccessMessage }}</span>
+      </div>
+      <div v-else-if="attendanceType === 'SCHEDULED' && existingDateRecordsCount > 0" class="existing-date-warning" role="status">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"/>
           <line x1="12" y1="8" x2="12" y2="12"/>
@@ -218,7 +225,7 @@
           Existing attendance loaded for <strong>{{ existingDateRecordsCount }}</strong> learner{{ existingDateRecordsCount === 1 ? '' : 's' }} in this Learning Session. Saving will update existing statuses without creating duplicates.
         </span>
       </div>
-      <div v-else-if="attendanceType === 'MANUAL' && existingDateRecordsCount > 0" class="existing-date-warning" role="status">
+      <div v-else-if="attendanceType === 'MANUAL' && existingDateRecordsCount > 0 && !justSavedManualAttendance" class="existing-date-warning" role="status">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"/>
           <line x1="12" y1="8" x2="12" y2="12"/>
@@ -571,6 +578,7 @@ const sortOrder = ref('asc');
 const searchInput = ref('');
 const loading = ref(false);
 const saveSuccessMessage = ref('');
+const justSavedManualAttendance = ref(false);
 const errorMessage = ref('');
 const { showToast } = useToast();
 const learners = ref([]);
@@ -721,6 +729,7 @@ function resetLearnerStatuses() {
 async function onAttendanceTypeChange() {
   errorMessage.value = '';
   saveSuccessMessage.value = '';
+  justSavedManualAttendance.value = false;
   existingRecordsLearnerIds.value = new Set();
   resetLearnerStatuses();
 
@@ -739,6 +748,7 @@ async function onAttendanceTypeChange() {
 async function onLearningSessionSelected() {
   errorMessage.value = '';
   saveSuccessMessage.value = '';
+  justSavedManualAttendance.value = false;
   resetLearnerStatuses();
   existingRecordsLearnerIds.value = new Set();
 
@@ -841,11 +851,14 @@ async function checkExistingAttendanceForDate(dateStr) {
 function onSessionFieldChange() {
   errorMessage.value = '';
   saveSuccessMessage.value = '';
+  justSavedManualAttendance.value = false;
   checkExistingAttendanceForDate(attendanceDate.value);
 }
 
 watch(attendanceDate, (newDate) => {
   errorMessage.value = '';
+  saveSuccessMessage.value = '';
+  justSavedManualAttendance.value = false;
   if (attendanceType.value === 'MANUAL') {
     checkExistingAttendanceForDate(newDate);
   }
@@ -1207,16 +1220,32 @@ async function executeSaveAttendance() {
     }
     existingRecordsLearnerIds.value = updatedSet;
 
+    const savedCount = recordsToSave.length;
     const savedPresent = recordsToSave.filter((l) => l.status === 'Present').length;
     const savedAbsent = recordsToSave.filter((l) => l.status === 'Absent').length;
-    const skippedCount = eligibleMarked.length - recordsToSave.length;
+    const skippedCount = eligibleMarked.length - savedCount;
     const skippedNote =
       skippedCount > 0
         ? ` (${skippedCount} already-recorded learner${skippedCount === 1 ? '' : 's'} preserved)`
         : '';
 
+    const dateKey = toDateKey(attendanceDate.value);
+    const formattedLongDate = dateKey
+      ? new Date(`${dateKey}T12:00:00.000Z`).toLocaleDateString('en-US', {
+          timeZone: 'UTC',
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+        })
+      : attendanceDate.value;
+
+    if (!isScheduled) {
+      justSavedManualAttendance.value = true;
+    }
+    saveSuccessMessage.value = `Attendance has been successfully recorded for ${savedCount} ${savedCount === 1 ? 'learner' : 'learners'} on ${formattedLongDate}.`;
+
     showToast(
-      `Attendance saved successfully for ${recordsToSave.length} learner(s) on ${attendanceDate.value} (${savedPresent} Present, ${savedAbsent} Absent)${skippedNote}.`,
+      `Attendance saved successfully for ${savedCount} learner(s) on ${attendanceDate.value} (${savedPresent} Present, ${savedAbsent} Absent)${skippedNote}.`,
       'success'
     );
   } catch (err) {
@@ -2122,6 +2151,25 @@ async function executeSaveAttendance() {
   font-size: 0.8125rem;
   font-weight: 500;
   color: #64748b;
+}
+
+.attendance-save-success {
+  margin-top: 0.85rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: 8px;
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 0.825rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.attendance-save-success svg {
+  flex-shrink: 0;
+  color: #059669;
 }
 
 .existing-date-warning {
