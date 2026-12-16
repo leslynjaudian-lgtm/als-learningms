@@ -139,7 +139,7 @@ async function evaluateSchoolYearDeletion(client, sy, activeSy = null) {
 
   const hasTransitionSetting = Boolean(transitionSetting);
 
-  if (!resolvedActiveSy) {
+  if (!resolvedActiveSy && sy.status !== 'UPCOMING') {
     return {
       canDelete: false,
       hasHistoricalRecords: totalProtectedRecords > 0,
@@ -176,9 +176,10 @@ async function evaluateSchoolYearDeletion(client, sy, activeSy = null) {
   }
 
   const syStartMs = new Date(sy.startDate).getTime();
-  const activeStartMs = new Date(resolvedActiveSy.startDate).getTime();
+  const activeStartMs = resolvedActiveSy ? new Date(resolvedActiveSy.startDate).getTime() : NaN;
   const isFutureArchived =
     sy.status === 'ARCHIVED' &&
+    Boolean(resolvedActiveSy) &&
     !isNaN(syStartMs) &&
     !isNaN(activeStartMs) &&
     syStartMs > activeStartMs;
@@ -1009,7 +1010,7 @@ router.delete('/:id', authenticate, requireRole('ADMIN'), async (req, res, next)
       }
 
       const activeSy = await tx.schoolYear.findFirst({ where: { status: 'ACTIVE' } });
-      if (!activeSy) {
+      if (!activeSy && sy.status !== 'UPCOMING') {
         const err = new Error(
           'No active school year exists. Deletion is disabled until an active school year is set.'
         );
