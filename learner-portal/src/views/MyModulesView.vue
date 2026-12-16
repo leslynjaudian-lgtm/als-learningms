@@ -140,6 +140,9 @@
             <span class="status-badge" :class="getStatusClass(mod)">
               {{ getStatusLabel(mod) }}
             </span>
+            <span v-if="isModuleOverdue(mod)" class="status-badge status-overdue">
+              Overdue
+            </span>
           </div>
         </div>
 
@@ -159,6 +162,13 @@ import api from '../api/axios';
 import ModuleThumbnail from '../components/ModuleThumbnail.vue';
 import { formatStrandCode, formatStrandName } from '../utils/formatStrand.js';
 import { stripRichTextToPlain } from '../utils/sanitizeRichText.js';
+import {
+  isModuleCompleted,
+  isModuleInProgress,
+  isModuleOverdue,
+  getModuleFilterBucket,
+  getModuleStatusLabel,
+} from '../utils/moduleProgress.js';
 
 const props = defineProps({
   demoMode: { type: Boolean, default: false },
@@ -198,58 +208,16 @@ const allModules = computed(() => {
   );
 });
 
-function isModuleCompleted(mod) {
-  if (!mod || typeof mod !== 'object') return false;
-  const pct = Number(mod.progress ?? 0);
-  const hasSavedCompletedRecord =
-    Array.isArray(mod.learnerProgress) &&
-    mod.learnerProgress.some((lp) => lp && (lp.status === 'COMPLETED' || Boolean(lp.completedAt)));
-  return Boolean(
-    mod.completed === true ||
-      mod.progressStatus === 'COMPLETED' ||
-      Boolean(mod.completedAt) ||
-      hasSavedCompletedRecord ||
-      pct >= 100
-  );
-}
-
-function isModuleInProgress(mod) {
-  if (!mod || isModuleCompleted(mod)) return false;
-  const pct = Number(mod.progress ?? 0);
-  if (pct > 0) return true;
-
-  const hasReadingActivity = Boolean(
-    (mod.completedPages != null && Number(mod.completedPages) > 0) ||
-      (Array.isArray(mod.pagesRead) && mod.pagesRead.length > 0) ||
-      (Number(mod.highestPageReached) > 0 && Array.isArray(mod.pagesRead) && mod.pagesRead.length > 0) ||
-      mod.readingStarted === true
-  );
-
-  const hasAssessmentActivity = Boolean(
-    mod.preTestScore != null ||
-      mod.postTestScore != null ||
-      mod.hasPreTestAttempt === true ||
-      (Array.isArray(mod.assessments) && mod.assessments.some((a) => Array.isArray(a.attempts) && a.attempts.length > 0))
-  );
-
-  const hasSubmissionActivity = Boolean(
-    (Array.isArray(mod.submissions) && mod.submissions.length > 0) ||
-      mod.activitySubmitted === true
-  );
-
-  return hasReadingActivity || hasAssessmentActivity || hasSubmissionActivity;
-}
-
 const filteredModules = computed(() => {
   const list = allModules.value;
   if (currentFilter.value === 'not_started') {
-    return list.filter((m) => !isModuleCompleted(m) && !isModuleInProgress(m));
+    return list.filter((m) => getModuleFilterBucket(m) === 'not_started');
   }
   if (currentFilter.value === 'in_progress') {
-    return list.filter((m) => isModuleInProgress(m));
+    return list.filter((m) => getModuleFilterBucket(m) === 'in_progress');
   }
   if (currentFilter.value === 'completed') {
-    return list.filter((m) => isModuleCompleted(m));
+    return list.filter((m) => getModuleFilterBucket(m) === 'completed');
   }
   return list;
 });
@@ -273,9 +241,7 @@ function getModuleStrandName(mod) {
 }
 
 function getStatusLabel(mod) {
-  if (isModuleCompleted(mod)) return 'Completed';
-  if (isModuleInProgress(mod)) return 'In Progress';
-  return 'Not Started';
+  return getModuleStatusLabel(mod);
 }
 
 function getStatusClass(mod) {
@@ -658,6 +624,12 @@ onUnmounted(() => {
   background: #f0fdf4;
   color: #16a34a;
   border: 1px solid #bbf7d0;
+}
+
+.status-overdue {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
 }
 
 .module-chevron {

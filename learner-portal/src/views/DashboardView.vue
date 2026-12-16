@@ -206,6 +206,9 @@
               <div class="active-module-text-top">
                 <h3 class="active-module-title">
                   {{ mod.title }}
+                  <span v-if="isModuleOverdue(mod)" style="display:inline-flex;align-items:center;margin-left:0.4rem;padding:0.12rem 0.45rem;border-radius:999px;font-size:0.7rem;font-weight:700;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;vertical-align:middle;">
+                    Overdue
+                  </span>
                 </h3>
                 <p v-if="getModuleInstructions(mod)" class="active-module-instructions">
                   {{ getModuleInstructions(mod) }}
@@ -448,49 +451,9 @@ function extractFirstName(userObj) {
   return full.split(/\s+/)[0] || 'Learner';
 }
 
+import { isModuleCompleted, isModuleInProgress, isModuleOverdue } from '../utils/moduleProgress.js';
+
 const learnerFirstName = computed(() => extractFirstName(userStored.value));
-
-function isModuleCompleted(mod) {
-  if (!mod) return false;
-  const pct = Number(mod.progress ?? 0);
-  const hasSavedCompletedRecord =
-    Array.isArray(mod.learnerProgress) &&
-    mod.learnerProgress.some((lp) => lp && (lp.status === 'COMPLETED' || Boolean(lp.completedAt)));
-  return Boolean(
-    mod.completed === true ||
-      mod.progressStatus === 'COMPLETED' ||
-      Boolean(mod.completedAt) ||
-      hasSavedCompletedRecord ||
-      pct >= 100
-  );
-}
-
-function isModuleInProgress(mod) {
-  if (!mod || isModuleCompleted(mod)) return false;
-  const pct = Number(mod.progress ?? 0);
-  if (pct > 0) return true;
-
-  const hasReadingActivity = Boolean(
-    (mod.completedPages != null && Number(mod.completedPages) > 0) ||
-      (Array.isArray(mod.pagesRead) && mod.pagesRead.length > 0) ||
-      (Number(mod.highestPageReached) > 0 && Array.isArray(mod.pagesRead) && mod.pagesRead.length > 0) ||
-      mod.readingStarted === true
-  );
-
-  const hasAssessmentActivity = Boolean(
-    mod.preTestScore != null ||
-      mod.postTestScore != null ||
-      mod.hasPreTestAttempt === true ||
-      (Array.isArray(mod.assessments) && mod.assessments.some((a) => Array.isArray(a.attempts) && a.attempts.length > 0))
-  );
-
-  const hasSubmissionActivity = Boolean(
-    (Array.isArray(mod.submissions) && mod.submissions.length > 0) ||
-      mod.activitySubmitted === true
-  );
-
-  return hasReadingActivity || hasAssessmentActivity || hasSubmissionActivity;
-}
 
 function getModuleActionLabel(mod) {
   return isModuleInProgress(mod) ? 'Continue' : 'Start';

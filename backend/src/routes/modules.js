@@ -647,6 +647,7 @@ function formatModule(m, reqUser, targetSchoolYearId = null) {
     dueDate,
     submissionDeadline: effectiveDeadline,
     isSubmissionClosed,
+    isOverdue: Boolean(!isCompleted && isSubmissionClosed),
     strand: m.learningArea?.name || 'General Curriculum',
     strandCode: resolvedCode,
     learningAreaId: m.learningAreaId,

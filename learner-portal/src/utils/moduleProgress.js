@@ -117,12 +117,111 @@ export function calculateOverallModuleProgress({
   return Math.min(100, Math.max(0, Math.round(25 + readingProgress)));
 }
 
+import { getManilaTodayKey, toDateKey } from './manilaTime.js';
+
 /**
  * Alias matching the exact signature requested:
  * calculateModuleProgress({ preTestCompleted, postTestCompleted, activitySubmitted, highestPageReached, totalPages })
  */
 export function calculateModuleProgress(params) {
   return calculateOverallModuleProgress(params);
+}
+
+/**
+ * Authoritative module completion check.
+ * A module is Completed ONLY when all required learning steps are finished —
+ * never solely because its deadline has passed.
+ */
+export function isModuleCompleted(mod) {
+  if (!mod || typeof mod !== 'object') return false;
+
+  if (mod.steps && typeof mod.steps === 'object') {
+    const { preTest, reading, postTest, activity } = mod.steps;
+    return Boolean(preTest && reading && postTest && activity);
+  }
+
+  if (mod.completed === true || mod.progressStatus === 'COMPLETED') {
+    return true;
+  }
+  if (mod.completed === false || mod.progressStatus === 'IN_PROGRESS' || mod.progressStatus === 'NOT_STARTED') {
+    return false;
+  }
+
+  const pct = Number(mod.progress ?? 0);
+  const hasSavedCompletedRecord =
+    Array.isArray(mod.learnerProgress) &&
+    mod.learnerProgress.some((lp) => lp && (lp.status === 'COMPLETED' || Boolean(lp.completedAt)));
+
+  return Boolean(Boolean(mod.completedAt) || hasSavedCompletedRecord || pct >= 100);
+}
+
+/**
+ * Checks whether a learner has started a module without completing all required steps.
+ * Started + unfinished modules remain In Progress even after their deadline has passed.
+ */
+export function isModuleInProgress(mod) {
+  if (!mod || isModuleCompleted(mod)) return false;
+  if (mod.progressStatus === 'IN_PROGRESS') return true;
+  const pct = Number(mod.progress ?? 0);
+  if (pct > 0) return true;
+
+  const hasReadingActivity = Boolean(
+    (mod.completedPages != null && Number(mod.completedPages) > 0) ||
+      (Array.isArray(mod.pagesRead) && mod.pagesRead.length > 0) ||
+      (Number(mod.highestPageReached) > 0 && Array.isArray(mod.pagesRead) && mod.pagesRead.length > 0) ||
+      mod.readingStarted === true
+  );
+
+  const hasAssessmentActivity = Boolean(
+    mod.preTestScore != null ||
+      mod.postTestScore != null ||
+      mod.hasPreTestAttempt === true ||
+      (Array.isArray(mod.assessments) && mod.assessments.some((a) => Array.isArray(a.attempts) && a.attempts.length > 0))
+  );
+
+  const validSubmissions = Array.isArray(mod.submissions)
+    ? mod.submissions.filter((sub) => {
+        if (!sub || sub.hasSubmitted === false) return false;
+        const st = String(sub.status || '').trim().toUpperCase();
+        return st !== 'DRAFT' && st !== 'PENDING' && st !== 'PLACEHOLDER' && st !== 'IN_PROGRESS';
+      })
+    : [];
+
+  const hasSubmissionActivity = Boolean(validSubmissions.length > 0 || mod.activitySubmitted === true);
+
+  return hasReadingActivity || hasAssessmentActivity || hasSubmissionActivity;
+}
+
+/**
+ * Checks whether an unfinished module has exceeded its deadline in Asia/Manila (UTC+8).
+ * Completed modules are never marked Overdue.
+ */
+export function isModuleOverdue(mod, referenceDate = new Date()) {
+  if (!mod || isModuleCompleted(mod)) return false;
+  if (mod.isOverdue === true || mod.isSubmissionClosed === true) return true;
+
+  const rawDeadline = mod.submissionDeadline || mod.effectiveDeadline || mod.dueDate || mod.dateEnded || null;
+  const deadlineKey = toDateKey(rawDeadline);
+  if (!deadlineKey) return false;
+
+  const todayKey = getManilaTodayKey(referenceDate);
+  return todayKey > deadlineKey;
+}
+
+/**
+ * Returns the canonical filter bucket ('completed' | 'in_progress' | 'not_started')
+ * for My Learning Modules filtering.
+ */
+export function getModuleFilterBucket(mod) {
+  if (isModuleCompleted(mod)) return 'completed';
+  if (isModuleInProgress(mod)) return 'in_progress';
+  return 'not_started';
+}
+
+export function getModuleStatusLabel(mod) {
+  if (isModuleCompleted(mod)) return 'Completed';
+  if (isModuleInProgress(mod)) return 'In Progress';
+  return 'Not Started';
 }
 
 

@@ -1,5 +1,6 @@
 import { getManilaTodayKey, toDateKey } from './manilaTime.js';
-export { getManilaTodayKey, toDateKey };
+import { isModuleCompleted } from './moduleProgress.js';
+export { getManilaTodayKey, toDateKey, isModuleCompleted };
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
 const MONTHS_LONG = [
@@ -49,21 +50,6 @@ export function formatSessionTime(startTime, endTime) {
   const e = formatTime12h(endTime);
   if (s && e) return `${s} – ${e}`;
   return s || e || '—';
-}
-
-export function isModuleCompleted(mod) {
-  if (!mod) return false;
-  const pct = Number(mod.progress ?? 0);
-  const hasSavedCompleted =
-    Array.isArray(mod.learnerProgress) &&
-    mod.learnerProgress.some((lp) => lp && (lp.status === 'COMPLETED' || Boolean(lp.completedAt)));
-  return Boolean(
-    mod.completed === true ||
-      mod.progressStatus === 'COMPLETED' ||
-      Boolean(mod.completedAt) ||
-      hasSavedCompleted ||
-      pct >= 100
-  );
 }
 
 function diffDaysYmd(fromYmd, toYmd) {

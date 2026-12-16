@@ -63,8 +63,17 @@ export function calculateModuleProgress({
   const postTestDone = !hasPostTest || Boolean(postAttempt || learnerProgress?.postTestScore != null);
 
   // 4. Step 4: Activity Submission
-  // A submitted activity counts as submitted even if the teacher has not yet reviewed it
-  const hasSubmissions = (Array.isArray(submissions) && submissions.length > 0) || Boolean(learnerProgress?.activitySubmitted);
+  // A valid submitted activity counts as submitted even if the teacher has not yet reviewed it;
+  // drafts/placeholders/pending items do NOT count as submitted.
+  const validSubmissions = Array.isArray(submissions)
+    ? submissions.filter((sub) => {
+        if (!sub || sub.hasSubmitted === false) return false;
+        if (String(sub.id || '').startsWith('pending_')) return false;
+        const st = String(sub.status || '').trim().toUpperCase();
+        return st !== 'DRAFT' && st !== 'PENDING' && st !== 'PLACEHOLDER' && st !== 'IN_PROGRESS';
+      })
+    : [];
+  const hasSubmissions = validSubmissions.length > 0 || Boolean(learnerProgress?.activitySubmitted);
   const activityDone = hasSubmissions;
 
   // 2. Step 2: Read the Module
@@ -114,9 +123,16 @@ export function calculateModuleProgress({
     (Number(learnerProgress?.highestPageReached) > 0 && Array.isArray(learnerProgress?.pagesRead) && learnerProgress.pagesRead.length > 0)
   );
 
+  const allRequiredStepsDone = Boolean(preTestDone && readingDone && postTestDone && activityDone);
+
   let progressPct = 0;
-  if (activityDone || isLegitimatePriorCompletion) {
+  if (allRequiredStepsDone || isLegitimatePriorCompletion) {
     progressPct = 100;
+  } else if (activityDone) {
+    // Activity submitted, but an earlier required step (Pre-Test, Reading, or Post-Test) is incomplete
+    const completedStepCount =
+      (preTestDone ? 1 : 0) + (readingDone ? 1 : 0) + (postTestDone ? 1 : 0) + 1;
+    progressPct = Math.min(95, Math.round((completedStepCount / 4) * 100));
   } else if (postTestDone && (hasPostTest ? Boolean(postAttempt || learnerProgress?.postTestScore != null) : true) && (activityDone || postAttempt || learnerProgress?.postTestScore != null)) {
     progressPct = 75;
   } else if (!preTestDone) {
@@ -130,7 +146,7 @@ export function calculateModuleProgress({
     progressPct = Math.min(100, Math.max(0, Math.round(25 + dynamicReading)));
   }
 
-  const isCompleted = progressPct === 100;
+  const isCompleted = Boolean(allRequiredStepsDone || isLegitimatePriorCompletion);
 
   const hasAssessmentActivity = Boolean(
     preAttempt ||

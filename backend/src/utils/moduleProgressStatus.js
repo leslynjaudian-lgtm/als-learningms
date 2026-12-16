@@ -1,16 +1,9 @@
 import { calculateModuleProgress } from './progressCalculator.js';
 import { getLearnerReadingState } from './readingPagesStore.js';
-import { isSubmissionDeadlinePassed } from './dateUtils.js';
+import { isSubmissionDeadlinePassed, toManilaDateKey } from './dateUtils.js';
 
 function toYmd(val) {
-  if (!val) return null;
-  if (typeof val === 'string') {
-    const trimmed = val.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-  }
-  const d = new Date(val);
-  if (isNaN(d.getTime())) return null;
-  return d.toISOString().split('T')[0];
+  return toManilaDateKey(val) || null;
 }
 
 function getAssessmentQuestionCount(assessment) {
